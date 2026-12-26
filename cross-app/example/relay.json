@@ -1,0 +1,107 @@
+{
+  "records": [
+    {
+      "cid": "QmV8xgaLcHWCcGL53Bss5WAaYACgAXadASHU7mtCfwLAid",
+      "original": {
+        "communityPublicKey": "12D3KooWSeToT4upyQpwraE64rUG3jwEjd5h2mLMmmi2fFEDs56c",
+        "crosspost": {
+          "cid": "QmaddkmyEeqmgNFDi5CDVe3bLHuMkgkNBjRtEJ4tzEkyXF",
+          "comment": {
+            "communityPublicKey": "12D3KooWG2bJSMh8BguePbiG2dtgqLkTfsV8gtuVe7ZMxCxkUjxx",
+            "content": "One correction for our seminar. The new introduction is in the revised text at https://www.gutenberg.org/ebooks/42324",
+            "depth": 1,
+            "parentCid": "QmVmGm5pE5G5VheE8mugRc5FEBHQTfhuYeesAqsw2shsoj",
+            "postCid": "QmVmGm5pE5G5VheE8mugRc5FEBHQTfhuYeesAqsw2shsoj",
+            "protocolVersion": "1.0.0",
+            "pseudonymityMode": "per-post",
+            "signature": {
+              "publicKey": "in1G6moQAdzcncQgoFhjPz52/LC4abuRxpL9p5bOeHw",
+              "signature": "3Jdc/5iqCXq6ZN5QbUudzVM30m0qzTOH1O/meDgTEqDQy3ih8ZUHWEfUOzlooR07QsrralVLNYrexAOV+bvdAw",
+              "signedPropertyNames": [
+                "spoiler",
+                "content",
+                "parentCid",
+                "postCid",
+                "communityPublicKey",
+                "protocolVersion",
+                "timestamp"
+              ],
+              "type": "ed25519"
+            },
+            "spoiler": false,
+            "timestamp": 1798309446
+          }
+        },
+        "depth": 0,
+        "protocolVersion": "1.0.0",
+        "signature": {
+          "publicKey": "Qo+vdgod0Wgn9NCEAl3S3XH1etN124ki0BdG3dSAil8",
+          "signature": "G07n45/Qjrn3m2wdAkRUX1wK0Q77bhkumRykSWWNsdsaWukOraPWcSUDo+6xtN8cgYYlSCadKf3RaQLwLscOCQ",
+          "signedPropertyNames": [
+            "title",
+            "crosspost",
+            "communityPublicKey",
+            "protocolVersion",
+            "timestamp"
+          ],
+          "type": "ed25519"
+        },
+        "timestamp": 1798310721,
+        "title": "Frankenstein seminar. Can anyone check this against the book?"
+      }
+    },
+    {
+      "cid": "Qmd6mvsjN61HT2VRrF1EzhC9JjX2oXFWMKBvh3DDQREtaq",
+      "original": {
+        "author": {
+          "wallets": {
+            "eth": {
+              "address": "0xa9B8fa66DA3d7a277a3e4A28042cf3A3Ed931684",
+              "signature": {
+                "signature": "0x3a05097c5d470a451b9f5db189d985f0ab0c51bbfcc4df6ccc4759256d9ff85d4e5216e209af873fd51d4bd8294caae0554c0e21b90607acc6a9870c747438411b",
+                "type": "eip191"
+              },
+              "timestamp": 1798310725
+            }
+          }
+        },
+        "communityPublicKey": "12D3KooWSeToT4upyQpwraE64rUG3jwEjd5h2mLMmmi2fFEDs56c",
+        "content": "Confirmed. In my plain text the year is 1831 on line 55 and INTRODUCTION. is on line 60. SHA-256 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5",
+        "depth": 1,
+        "nsfw": false,
+        "parentCid": "QmV8xgaLcHWCcGL53Bss5WAaYACgAXadASHU7mtCfwLAid",
+        "postCid": "QmV8xgaLcHWCcGL53Bss5WAaYACgAXadASHU7mtCfwLAid",
+        "protocolVersion": "1.0.0",
+        "signature": {
+          "publicKey": "fhNy3FSjhEyCXITDnRRUcxVBlQsSDaKfYKcz7CZYcIY",
+          "signature": "yY8gMeGiaCZ/SJOZty8t5lIHOmVuQLUhh+FxTQHIlYVrthI0L6MgPMJqsh7yZImoNOwJfjKbgp0FwC0vpuMpAQ",
+          "signedPropertyNames": [
+            "spoiler",
+            "nsfw",
+            "content",
+            "parentCid",
+            "postCid",
+            "author",
+            "communityPublicKey",
+            "protocolVersion",
+            "timestamp"
+          ],
+          "type": "ed25519"
+        },
+        "spoiler": false,
+        "timestamp": 1798310726
+      }
+    }
+  ],
+  "hits": {
+    "q=Frankenstein": [
+      "QmV8xgaLcHWCcGL53Bss5WAaYACgAXadASHU7mtCfwLAid"
+    ],
+    "q=42324": [],
+    "url=42324": [],
+    "q=1831": [
+      "Qmd6mvsjN61HT2VRrF1EzhC9JjX2oXFWMKBvh3DDQREtaq"
+    ],
+    "q=correction": []
+  }
+}

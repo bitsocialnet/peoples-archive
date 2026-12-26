@@ -17,6 +17,7 @@ BUILDS = ROOT / "local/cross"
 sys.path.insert(0, str(ROOT / "handoff"))
 from community import daemon, isolated, kubo
 from reader import require
+sys.path.pop(0)
 
 
 def attach(home, others):
@@ -49,11 +50,12 @@ def actor(home, swarm, peers, title=None, pseudonymous=False):
                 check_private(home)
         finally:
             try:
-                p.communicate(input=b"stop\n", timeout=12)
+                p.communicate(input=b"stop\n", timeout=30)
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-            require(p.returncode == 0, f"{mode} did not stop cleanly")
+                raise RuntimeError(f"{mode} did not exit within 30 seconds")
+            require(p.returncode == 0, f"{mode} exited with status {p.returncode}")
 
 
 class Site(SimpleHTTPRequestHandler):

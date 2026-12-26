@@ -17,7 +17,19 @@ async function request(url) {
   return response.json();
 }
 try {
-  if (mode === 'crawl') {
+  if (mode === 'read-relay') {
+    assert.ok(!process.env.PKC_RPC_URL);
+    const { posts } = await request('/api/posts');
+    assert.equal(posts.length, 1);
+    const { replies } = await request('/api/posts/' + posts[0].cid);
+    assert.equal(replies.length, 1);
+    const records = [...posts, ...replies].map((p) => ({ cid: p.cid, original: JSON.parse(p.raw).comment }));
+    const hits = {};
+    for (const q of ['q=Frankenstein', 'q=42324', 'url=42324', 'q=1831', 'q=correction']) {
+      hits[q] = (await request('/api/search?' + q)).posts.map((p) => p.cid);
+    }
+    process.stdout.write(JSON.stringify({ records, hits }));
+  } else if (mode === 'crawl' || mode === 'crawl-relay') {
     assert.match(process.env.PKC_RPC_URL, /^ws:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}$/);
     const { harvestComment } = await import('../../bitsocial-discovery/src/harvest.ts');
     const { syncCommunities, tick } = await import('../local/cross/indexer/server/dist/crawler/crawler.js');
@@ -26,14 +38,16 @@ try {
     await tick();
     const { posts } = await request('/api/posts');
     assert.equal(posts.length, 1, 'expected one post in the first community');
-    const next = [...harvestComment(posts[0]).mentions].filter((k) => k.startsWith('12D3KooW') && k !== first);
-    assert.equal(next.length, 1);
-    syncCommunities([first, next[0]]);
-    await tick();
+    if (mode === 'crawl') {
+      const next = [...harvestComment(posts[0]).mentions].filter((k) => k.startsWith('12D3KooW') && k !== first);
+      assert.equal(next.length, 1);
+      syncCommunities([first, next[0]]);
+      await tick();
+    }
     const counts = storedCounts();
     console.log('Indexer archived', counts);
-    assert.equal(counts.communities, 2);
-    assert.equal(counts.comments, 4);
+    assert.equal(counts.communities, mode === 'crawl' ? 2 : 1);
+    assert.equal(counts.comments, mode === 'crawl' ? 4 : 2);
   } else if (mode === 'read') {
     assert.ok(!process.env.PKC_RPC_URL);
     const byTitle = await request('/api/search?q=Frankenstein&replies=false');

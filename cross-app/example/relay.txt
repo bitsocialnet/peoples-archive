@@ -1,0 +1,8 @@
+Selected QmaddkmyEeqmgNFDi5CDVe3bLHuMkgkNBjRtEJ4tzEkyXF from the offline Indexer capture
+Fresh community accepted the embedded reply via pkc-js QmV8xgaLcHWCcGL53Bss5WAaYACgAXadASHU7mtCfwLAid
+Seedit showed Origin unconfirmed and linked https://www.gutenberg.org/ebooks/42324
+A fresh Seedit session checked the file and posted line numbers and a digest
+Third host offline. Reopening its separate Indexer database
+New Indexer returned the exact original correction and fresh response Qmd6mvsjN61HT2VRrF1EzhC9JjX2oXFWMKBvh3DDQREtaq
+Search results {'q=Frankenstein': 1, 'q=42324': 0, 'url=42324': 0, 'q=1831': 1, 'q=correction': 0}
+PASS  replay at local/cross/relay-z6eba8tk/relay.json
