@@ -18,9 +18,13 @@ build_client() {
     (
         cd "$target"
         corepack yarn install --immutable --mode=skip-build
+        if test "$client" = "5chan"; then
+            export DIRECTORIES_SOURCE_PATH=src/data/5chan-directories VITE_COMMIT_REF="$revision"
+        fi
         YARN_ENABLE_NETWORK=0 corepack yarn build
         test -f build/index.html
     )
 }
 build_client seedit 208ffad7232378e99edba5fc67ca6aab6ed048e7
 build_client bitsocial-forum 89e304b1294693a3f85a9caed26304b10ce033d6
+build_client 5chan a8bdf37c6c1457afc46b532ac0436f534b804fb6
