@@ -1,6 +1,14 @@
 # People’s Archive
 
-**Find the right edition. See who cited it, what they disputed and which evidence survived.**
+**Find the right edition, check its source and recover it from other readers.**
+
+[Mac desktop app and test guide](desktop/README.md) · [Shutdown test](desktop/example/acceptance.txt) · [Desktop screenshot](desktop/example/browse.png)
+
+The local Mac build can discover independently signed catalogues through Bitsocial, search on this device and download a complete book over BitTorrent. Open the app and choose **Start private trial**. Search for `Frankenstein 1831` after the original publisher stops. **Read book** works offline. **Seed book** is a separate choice.
+
+The controlled test went further. A second cold desktop recovered that same edition after all three publishers and their torrent seeds were removed. The Bitsocial directory, private DHT routers, two explicitly pinned IPFS catalogues and a reader who opted into seeding remained. All processes ran on one physical Mac.
+
+## Separate discussion experiment
 
 [Open the offline demonstration](cross-app/index.html) · [Why Bitsocial changes the decision](research/ecosystem.md) · [What actually worked](research/cross-app.md)
 
@@ -41,9 +49,9 @@ python3 -IB handoff/git_control.py
 
 **Try the separate search study.** Open [study/index.html](study/index.html) in a browser. On the original Mac, `local/peoples-archive.html` includes 79,823 Gutenberg records plus three Wikisource references. Compare the two editions, save one and make a note. Filter by Wikisource for an 1823 lead. This offline UI has its own sample data. It does not import the signed history.
 
-## Should this become an app?
+## What remains to prove?
 
-**Start the small reader and the shared citation work.** Assuming successful Bitsocial apps and a working chain, the strongest reason is that a contribution in one app can improve a source page in another. Zhicang can share in that advantage. Reuse existing preservation and search projects. A full standalone service still needs evidence of independent adoption, better decisions and lasting custody.
+**Connect the small reader to shared citations.** Assuming successful Bitsocial apps and a working chain, the strongest reason is that a contribution in one app can improve a source page in another. Zhicang can share in that advantage. The desktop and citation experiments are still separate. A full standalone service still needs evidence of independent adoption, better decisions and lasting custody.
 
 The [client design](research/client.md) targets the draft BSIP-23 requirements. This replay is an experiment. The [20-question comparison](research/field-study.md) sets out how to test the benefit against existing readers and ordinary source pages. No human study has run.
 

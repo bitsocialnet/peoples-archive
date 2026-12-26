@@ -1,0 +1,71 @@
+People’s Archive for macOS · private loopback tests · 2026-12-26 UTC
+App and test sources at 2850470a03e5cde9292c7406918fbf4a35f9924c
+One Apple silicon Mac. All accounts, directory keys and profiles are disposable.
+Electron 44.10.1 · Node 26.12.1 · Python 3.11.15 worker · Python 3.12.16 lab
+pkc-js 0.0.198 · Kubo 0.43.2 · libtorrent 2.1.1 · ModelSwarm 14c2a9a
+
+Test commands from the repository root, after node desktop/build.mjs
+node --test desktop/tests/catalogue.test.mjs
+local/lab-env/bin/python -Bu desktop/tests/late.py
+local/lab-env/bin/python -Bu desktop/tests/acceptance.py
+node desktop/tests/trial.mjs
+local/lab-env/bin/python -Bu desktop/tests/discovery.py 'local/desktop/People’s Archive-darwin-arm64/People’s Archive.app/Contents/Resources/native'
+
+Combined test output in command order
+
+✔ a matching, unavailable snapshot remains searchable with a cache label (0.605083ms)
+✔ a removed, changed or invalid announcement never inherits an older result (0.253375ms)
+✔ a fork blocks the ambiguous revision and an unambiguous successor replaces it (0.124542ms)
+✔ sharing uses current routing only for a matching edition, file and swarm (0.100542ms)
+✔ disallow remote, unauthenticated or malformed node addresses (0.770375ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144.831125
+DHT candidates during the same download 1
+DHT candidates during the same download 2
+PASS · stale first reply · second endpoint discovered during transfer · 465869 bytes
+Published First Editions · 12D3KooWHReKgkXan6CWW2k3zJ1LFLerS96GTSnXqFDqjNcq9Uiz · QmWr4kgtq9T9cJuQcGnCABVRNCmgbwSEdh2EZBJL1sBx5s
+{"event": "connecting"}
+{"event": "candidates", "count": 1}
+{"event": "complete", "downloaded": 465869, "uploaded": 0}
+Northstar retained 465869 bytes from the original via BitTorrent
+Published Northstar Library · 12D3KooWCByY9KT5L3KUFzk28Bs1qS8e2mGBr498a67owuuek36g · QmNuiTGT9Uy7yvLDpAw92sZCWJQFC7Bq79ViCyrhyTKWpQ
+Published Riverbank Books · 12D3KooWJWwrfKQPyAaNbiMhRpVkFaJKbEyXApba3Joue1AerboJ · QmbFDsNZkUNLumAzDhacYGzPXjgay1HJsjTg2kG8y3EahU
+Original PKC, IPFS and seed stopped. Original storage retired.
+Fresh PKC reader connected. Discovering via 12D3KooWRT6vQCAefJkG3pvdQkYm7woZnkqqgedeKo5SCtYrQRSM
+GUI discovered 3 publishers, verified 2 catalogues, found 3 editions
+1831 Frankenstein QmNuiTGT9Uy7yvLDpAw92sZCWJQFC7Bq79ViCyrhyTKWpQ v1 e49af25b2511e6f52feb51ca7319ebd52ebfc146 v2 16dc1cc1341c51f61b2c766f5890b76569ac31396f049b4be2d077892b1dc500
+After loss · Northstar upload 465869 · desktop download 465869
+Book SHA-256 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5
+All three publishers and all original seeds gone · first reader pins two IPFS catalogues
+Second cold desktop · same signed post · DHT found first desktop
+First desktop was sole seed · second received 465869 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5
+Gutenberg #46 searchable · cancel and no-seed timeout · no additional file
+All network processes stopped · offline relaunch, full text search and reading passed
+PASS · packaged desktop · private loopback · one Mac
+Private trial · 1818 Frankenstein from Riverbank Books · 438113 verified bytes
+PASS · in-app trial · cold start, selected secondary source and offline restart
+Published First Editions · 12D3KooWJBh7wcNGLPdJbmE3DKFRdNHp8criqYc5q29aYWE7J5M7 · QmNXiZyp8bHRLe3AxZnWdezG57NsnNhEgyB1tcgU8dRS17
+{"event": "connecting"}
+{"event": "candidates", "count": 1}
+{"event": "complete", "downloaded": 465869, "uploaded": 0}
+Northstar retained 465869 bytes from the original via BitTorrent
+Published Northstar Library · 12D3KooWReMS15y8GsZRYami1Tra5kDDQi4cV5A1qFLzqKfaLLM7 · QmaVreMAtr5NFnj83mwe1AqpiqjKSWEjztRKWYhi2v2m3x
+Published Riverbank Books · 12D3KooWGh5vCgcXmYNYx7KHFPzjRDZz1LcxJDn7SwRPRkkwd4zT · QmXqmG3hxREG6BrLH7ngukiTbcWN851URDYMpezDt9BumZ
+Original PKC, IPFS and seed stopped. Original storage retired.
+Fresh PKC reader connected. Discovering via 12D3KooWFpjdJkzDA1Uo2G541TquidZPDVJi2VecCHUB6TTXyCAT
+First Editions unavailable 12D3KooWJBh7wcNGLPdJbmE3DKFRdNHp8criqYc5q29aYWE7J5M7 0
+Northstar Library verified 12D3KooWReMS15y8GsZRYami1Tra5kDDQi4cV5A1qFLzqKfaLLM7 2
+Riverbank Books verified 12D3KooWGh5vCgcXmYNYx7KHFPzjRDZz1LcxJDn7SwRPRkkwd4zT 2
+Discovery and tamper checks passed
+connecting
+candidates
+candidates
+Downloaded { downloaded: 465869, uploaded: 0 } sha256 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5
+Passed metadata rejection, private transfer, restart, sharing lifecycle and file tamper checks
+Surviving source uploaded 465869 payload bytes
