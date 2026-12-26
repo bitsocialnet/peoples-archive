@@ -1,0 +1,7 @@
+# Python 3.12. Public upstream sources are separately pinned by prepare.py.
+cryptography==50.0.1
+libtorrent==2.1.1
+pydantic==2.14.4
+pyyaml==6.0.5
+pypinyin==0.56.0
+httpx==0.29.0
