@@ -1,0 +1,151 @@
+import { app, BrowserWindow, ipcMain, session, shell, Menu } from 'electron';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Controller } from './controller.mjs';
+
+const startup = process.env.PA_CONNECTION;
+delete process.env.PA_CONNECTION;
+app.setName('People’s Archive');
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-sync');
+app.commandLine.appendSwitch('disable-breakpad');
+
+let window,
+  controller,
+  closing = false;
+const here = join(app.getAppPath(), 'ui/index.html');
+const origin = pathToFileURL(here).href;
+function send(state) {
+  if (window && !window.isDestroyed()) window.webContents.send('archive:change', state);
+}
+
+async function start() {
+  const profile = app.getPath('userData');
+  controller = new Controller(join(profile, 'library'), join(process.resourcesPath, 'native'), send);
+  await controller.load();
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.on('will-download', (event) => event.preventDefault());
+  session.defaultSession.webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
+    (_details, callback) => callback({ cancel: true }),
+  );
+
+  ipcMain.handle('archive:action', (_event, action, arg, key) => {
+    if (
+      !window ||
+      window.isDestroyed() ||
+      _event.sender !== window.webContents ||
+      _event.senderFrame !== window.webContents.mainFrame ||
+      _event.senderFrame.url !== origin
+    )
+      return false;
+    switch (action) {
+      case 'view':
+        return controller.view();
+      case 'refresh':
+        return controller.refresh();
+      case 'connect':
+        return controller.connect(arg);
+      case 'download':
+      case 'seed':
+        return controller.start(action, arg, key);
+      case 'stop':
+        return controller.stop();
+      case 'read':
+      case 'reveal': {
+        try {
+          const { bytes, path } = controller.library.open(arg);
+          if (action === 'read') return bytes.toString('utf8');
+          shell.showItemInFolder(path);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      default:
+        return false;
+    }
+  });
+
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { role: 'editMenu' },
+      {
+        label: 'View',
+        submenu: [
+          {
+            label: 'Search',
+            accelerator: 'CmdOrCtrl+F',
+            click: () => window.webContents.send('archive:search'),
+          },
+          { label: 'Refresh catalogues', accelerator: 'CmdOrCtrl+R', click: () => controller.refresh() },
+          { type: 'separator' },
+          { role: 'resetZoom' },
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { role: 'togglefullscreen' },
+        ],
+      },
+      { role: 'windowMenu' },
+    ]),
+  );
+  window = new BrowserWindow({
+    title: 'People’s Archive',
+    width: 1240,
+    height: 814,
+    minWidth: 970,
+    minHeight: 650,
+    backgroundColor: '#f6f7f5',
+    show: false,
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 18, y: 19 },
+    webPreferences: {
+      preload: join(app.getAppPath(), 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      webviewTag: false,
+      allowRunningInsecureContent: false,
+    },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  window.once('ready-to-show', () => window.show());
+  if (startup) {
+    try {
+      if (!controller.connect(JSON.parse(startup))) controller.problem = 'connection';
+    } catch {
+      controller.problem = 'connection';
+    }
+  }
+  await window.loadFile(here);
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    if (window && !window.isDestroyed()) {
+      window.restore();
+      window.focus();
+    }
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', (event) => {
+    if (!controller || closing) return;
+    event.preventDefault();
+    closing = true;
+    controller.close().finally(() => app.quit());
+  });
+  app
+    .whenReady()
+    .then(start)
+    .catch(() => {
+      console.error('Unable to start People’s Archive.');
+      app.exit(1);
+    });
+}
