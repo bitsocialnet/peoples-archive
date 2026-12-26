@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 const sdk = createRequire(resolve(process.env.PKC_ROOT ?? '../gitcommons', 'package.json'));
-const [mode, api, dataPath, title] = process.argv.slice(2);
+const [mode, api, dataPath, title, policy] = process.argv.slice(2);
 assert.match(api, /^http:\/\/127\.0\.0\.1:\d+\/api\/v0$/);
 const pkcOptions = {
   dataPath, kuboRpcClientsOptions: [api], pubsubKuboRpcClientsOptions: [api],
@@ -22,7 +22,8 @@ const serve = async (label) => {
   const community = await pkc.createCommunity({});
   community.on('error', note);
   try {
-    await community.edit({title: label, settings: {challenges: []}});
+    const features = policy === 'per-post' ? {pseudonymityMode:'per-post'} : {};
+    await community.edit({title: label, features, settings: {challenges: []}});
     await community.start();
     for (let i=0; !community.updatedAt && i<120; i++) await delay(200);
     assert.ok(community.updatedAt, 'empty community not published');

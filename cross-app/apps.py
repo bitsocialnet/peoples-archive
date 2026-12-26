@@ -27,6 +27,25 @@ def post(rpc, address, community, title, body, link=None):
         return result
 
 
+def reply(rpc, cid, text):
+    with browser("5chan", rpc) as (origin, run):
+        state = action(run, """
+            await page.goto(input.url);
+            await page.getByText('Read the 1818 Frankenstein for our seminar', {exact:true}).first().waitFor({timeout:18000});
+            await page.getByRole('button',{name:/post a reply/i}).first().click({timeout:6000});
+            const box = page.locator('textarea:visible').first();
+            await box.fill(input.text,{timeout:8000});
+            await page.getByRole('button',{name:/^post$/i}).first().click({timeout:8000});
+            await box.waitFor({state:'hidden',timeout:12000});
+            await page.waitForTimeout(3000);
+            const body=await page.locator('body').innerText();
+            return {shown:body.includes(input.text.slice(0,30)),sample:body.slice(-1250)};
+        """, url=origin + "#/thread/" + cid, text=text)
+        print("5chan reply form submitted", state["shown"])
+        if not state["shown"]:
+            print(state["sample"])
+
+
 def forum(rpc, address):
     """Use only the first community's key. Discover the second by reading the first post."""
     with browser("bitsocial-forum", rpc) as (origin, run):
@@ -39,9 +58,11 @@ def forum(rpc, address):
                 await topic.click({timeout:19000});
                 const article=page.locator('article#post-1');
                 await article.waitFor({timeout:13000});
+                if(input.expectReply) await page.locator('article#post-2').waitFor({timeout:12000});
                 return {cid:page.url().split('/t/').pop(),title:await page.locator('h1').last().innerText(),
-                  body:await article.innerText(), links:await article.locator('a').evaluateAll(as=>as.map(a=>a.href))};
-            """, url=origin + "#/c/" + current)
+                  body:await article.innerText(), links:await article.locator('a').evaluateAll(as=>as.map(a=>a.href)),
+                  replies:await page.locator('article:not(#post-1)').allInnerTexts()};
+            """, url=origin + "#/c/" + current, expectReply=index == 0)
             result.append(record)
             print("Forum opened", record["cid"], record["title"], record["links"])
             if index == 0:

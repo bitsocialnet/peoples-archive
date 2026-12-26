@@ -32,13 +32,13 @@ def check_private(home):
 
 
 @contextmanager
-def actor(home, swarm, peers, title=None):
+def actor(home, swarm, peers, title=None, pseudonymous=False):
     mode = "community" if title else "node"
     with daemon(home, swarm) as api:
         attach(home, peers)
         args = ["node", str(HERE / "actor.mjs"), mode, api, str(home / "data")]
         if title:
-            args.append(title)
+            args.extend([title, "per-post" if pseudonymous else "ordinary"])
         p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=isolated(home))
         try:
             require(select.select([p.stdout], [], [], 40)[0], "no response from local actor")
@@ -102,7 +102,7 @@ def browser(client, rpc):
             try:
                 return json.loads(value)
             except ValueError as exc:
-                raise RuntimeError("Unexpected browser response " + value[:450]) from exc
+                raise RuntimeError("Unexpected browser response " + raw[-720:]) from exc
 
         command(wrapper, "open", "--wait=30", session, "about:blank", "--browser=chrome", "--config=" + str(config),
                 timeout=80)
