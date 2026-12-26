@@ -5,3 +5,5 @@ pydantic==2.14.4
 pyyaml==6.0.5
 pypinyin==0.56.0
 httpx==0.29.0
+cbor2==6.3.0
+base58==2.2.0
