@@ -1,0 +1,28 @@
+// Expects only a community key and a local RPC URL on stdin.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { discover } from '../src/bitsocial.mjs';
+import { editions, restore, readHead, withSnapshot } from '../src/catalogue.mjs';
+
+const config = JSON.parse(readFileSync(0, 'utf8'));
+const { indexes, rejected } = await discover(config);
+for (const index of indexes) console.log(index.head.name, index.status, index.author, index.books.length);
+assert.equal(indexes.length, 3);
+assert.equal(new Set(indexes.map((i) => i.author)).size, 3);
+assert.equal(rejected, 0);
+assert.deepEqual(
+  indexes.map((x) => x.status),
+  ['unavailable', 'verified', 'verified'],
+);
+const rows = editions(indexes);
+assert.equal(rows.length, 3);
+assert.equal(rows.find((b) => b.year === 1818).sources.length, 2);
+const index = indexes[1];
+const { record } = index;
+assert.deepEqual((await restore(record)).books, index.books);
+await assert.rejects(
+  readHead(record.directory, { ...record, raw: record.raw.replace('Northstar', 'Stolen') }),
+);
+await assert.rejects(withSnapshot(index, record.snapshot.replace('1831', '1888')));
+await assert.rejects(withSnapshot(index, indexes[2].record.snapshot));
+console.log('Discovery and tamper checks passed');
