@@ -23,7 +23,8 @@ try {
     ['v1', '0'.repeat(40)],
     ['bytes', 300],
     ['torrent', 'AAAA'],
-    ['port', 0],
+    ['routers', [0]],
+    ['routers', []],
   ]) {
     const changed = { ...row, [key]: value };
     const index = { ...source, books: [changed] };

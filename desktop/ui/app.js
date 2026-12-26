@@ -286,7 +286,9 @@ function bookDetail(b) {
         : job.phase === 'stopping'
           ? 'Stopping…'
           : job.action === 'download'
-            ? 'Connecting to peer…'
+            ? job.candidates
+              ? 'Trying ' + plural(job.candidates, 'peer') + '…'
+              : 'Finding BitTorrent peers…'
             : 'Verifying copy…';
     actions = `<div class="working"><span>${dot('verified')}${working}</span><button class="quiet" data-action="stop" ${disabled(job.phase === 'stopping')}>${icon('stop')} Stop</button></div>
       ${job.peer ? `<p class="hint">Listening on <code id="seed-peer">${esc(job.peer)}</code></p>` : ''}`;
@@ -305,8 +307,8 @@ function bookDetail(b) {
     note = `<p class="hint">Sharing stopped · ${bytes(job.uploaded)} sent</p>`;
   const sources = local
     ? `<div class="receipt">${icon('verified')}<span>Verified on this Mac<small>${esc(source.name)} · ${local.downloaded.toLocaleString('en-US')} bytes via BitTorrent</small></span></div>`
-    : `<div class="source-heading"><label for="source">Download source</label><button class="link" data-action="proof">Verify source ${icon('info')}</button></div>
-    <div class="source">${icon('nodes')}<select id="source" aria-label="Download source"${disabled(active || filter)}>${choices}</select>${icon('down')}</div>`;
+    : `<div class="source-heading"><label for="source">Catalogue source</label><button class="link" data-action="proof">Verify source ${icon('info')}</button></div>
+    <div class="source">${icon('nodes')}<select id="source" aria-label="Catalogue source"${disabled(active || filter)}>${choices}</select>${icon('down')}</div>`;
   $('detail').innerHTML = `<div class="jacket">${cover(b)}</div>
   <div class="metadata">
     <h2>${esc(b.title)}</h2><p class="author">${esc(b.author)}</p>
@@ -333,7 +335,7 @@ function proof(b) {
     <p class="hint">The signature identifies the publisher. Check the key and edition independently. Downloaded files are checked against both torrent IDs and the file digest.</p>
     <dl>${fact('Source', source.name)}${fact('Publisher key', source.key)}
       ${fact('Bitsocial post', source.post)}${fact('IPFS catalogue', source.cid)}
-      ${fact('BitTorrent peer', '127.0.0.1:' + source.port)}${fact('BitTorrent v1', source.v1)}${fact('BitTorrent v2', source.v2)}
+      ${fact('Peer discovery', 'Private BitTorrent DHT · ' + source.routers.length + ' bootstrap nodes')}${fact('BitTorrent v1', source.v1)}${fact('BitTorrent v2', source.v2)}
       ${fact('File SHA-256', b.sha256)}${fact('File size', b.bytes.toLocaleString('en-US') + ' bytes')}</dl>`,
   );
 }

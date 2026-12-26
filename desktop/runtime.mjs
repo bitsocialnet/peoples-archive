@@ -50,6 +50,7 @@ export function bundleRuntime(native) {
   for (const name of ['__init__', 'engine', 'packing', 'hybrid', 'cache', 'manifest', 'formats'])
     cpSync(join(modelswarm, 'cli/src/modelswarm', name + '.py'), join(native, 'modelswarm', name + '.py'));
   cpSync(join(import.meta.dirname, 'src/torrent.py'), join(native, 'torrent.py'));
+  cpSync(join(import.meta.dirname, 'src/peer_discovery.py'), join(native, 'peer_discovery.py'));
   const prefix = execFileSync(
     binary,
     ['-IBS', '-c', "import sys; sys.path.insert(0,'.'); import torrent; print(sys.base_prefix)"],

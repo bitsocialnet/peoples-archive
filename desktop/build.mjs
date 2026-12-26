@@ -85,6 +85,7 @@ try {
     'desktop/lab/select.mjs',
     'desktop/lab/publish.mjs',
     'desktop/src/torrent.py',
+    'desktop/src/peer_discovery.py',
     'desktop/src/bitsocial.mjs',
     'desktop/src/catalogue.mjs',
     'cross-app/actor.mjs',

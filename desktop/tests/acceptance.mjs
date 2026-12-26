@@ -68,7 +68,7 @@ async function exercise({ client, page, capture }) {
   assert.equal(await results.count(), 2);
   await search.fill('frankenstein 1818');
   assert.equal(await results.count(), 1);
-  const select = page.getByRole('combobox', { name: 'Download source' });
+  const select = page.getByRole('combobox', { name: 'Catalogue source' });
   assert.equal(await select.locator('option').count(), 2);
   await select.selectOption({ label: 'Riverbank Books' });
   await button('File details').click();
@@ -116,9 +116,15 @@ async function exercise({ client, page, capture }) {
   assert.equal(body.length, 465869);
   const { record, downloaded } = JSON.parse(readFileSync(join(folder, 'source.json')));
   const row = JSON.parse(record.snapshot).books.find((r) => r.pg === 42324);
+  assert.ok(!('port' in row) && row.routers.length === 3);
   assert.equal(downloaded, body.length);
   assert.equal(record.snapshot.includes('*** START OF'), false);
   assert.equal(existsSync(join(folder, 'metadata.torrent')), false);
+  if (mode === 'successor') {
+    await capture('successor');
+    await report('received', { post: record.post, bytes: downloaded, sha256: digest(body) });
+    return;
+  }
   await capture('downloaded');
   await read();
   await report('downloaded', {
@@ -132,9 +138,8 @@ async function exercise({ client, page, capture }) {
   await button('Seed book').click();
   await button('Start seeding').click();
   await page.locator('#seed-peer').waitFor();
-  const peer = await page.locator('#seed-peer').innerText();
   await capture('seeding');
-  await report('seed', { peer });
+  await report('seed');
   await button('Stop').click();
   await page.getByText(/Sharing stopped/).waitFor();
   await expectText(card, '455.0 KB sent');
@@ -145,7 +150,7 @@ async function exercise({ client, page, capture }) {
   await button('Stop').click();
   await page.getByText('Transfer cancelled.', { exact: true }).waitFor();
   await button('Download with BitTorrent').click();
-  await page.getByText(/No seed responded/).waitFor({ timeout: 18000 });
+  await page.getByText(/No seed responded/).waitFor();
   await capture('missing-seed');
   assert.deepEqual(readdirSync(savedAt), names);
   assert.deepEqual(readdirSync(join(profile, 'library')).sort(), ['books', 'catalogue.json']);
@@ -158,7 +163,7 @@ async function exercise({ client, page, capture }) {
 }
 
 try {
-  const config = mode === 'online' ? await receive() : null;
+  const config = mode === 'offline' ? null : await receive();
   if (config) {
     assert.deepEqual(Object.keys(config).sort(), ['directory', 'rpc']);
     assert.deepEqual(readdirSync(profile), []);

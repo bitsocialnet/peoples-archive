@@ -1,5 +1,4 @@
 """Cold-start desktop acceptance. All credentials, accounts and bytes are disposable."""
-import base64
 import hashlib
 import json
 from pathlib import Path
@@ -7,14 +6,13 @@ import select
 import subprocess
 import sys
 import tempfile
-import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lab"))
-from network import ROOT, network, source, hybrid, lt, require
+from network import ROOT, network, source, require
 
 
-def observe(profile, live=None):
-    mode = "online" if live else "offline"
+def observe(profile, live=None, successor=None):
+    mode = "successor" if successor else "online" if live else "offline"
     client = subprocess.Popen(["node", "desktop/tests/acceptance.mjs", profile, mode],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=ROOT, text=True)
     events = []
@@ -25,7 +23,7 @@ def observe(profile, live=None):
 
     try:
         if live:
-            send(live.connection)
+            send(successor or live.connection)
         while True:
             require(select.select([client.stdout], [], [], 90)[0], "no response from GUI")
             line = client.stdout.readline()
@@ -47,15 +45,15 @@ def observe(profile, live=None):
                 print("After loss · Northstar upload", event["bytes"], "· desktop download", event["bytes"])
                 print("Book SHA-256", event["sha256"])
             elif event["event"] == "seed":
-                row = live.north.seeds[42324].row
-                torrent = lt.torrent_info(base64.b64decode(row["torrent"]))
-                with tempfile.TemporaryDirectory() as temp:
-                    target = Path(temp).resolve()
-                    stats = hybrid.exchange(torrent, target, 0, [hybrid.address(event["peer"])],
-                                            15, lambda *args, **kwargs: None, threading.Event())
-                    data = (target / "pg-42324/book.txt").read_bytes()
-                    require(stats["downloaded"] == len(data) and data == source(42324), "reader bytes differ")
-                    print("Only the GUI seeded · independent recipient", len(data), hashlib.sha256(data).hexdigest())
+                require(set(event) == {"event"}, "test passed peer information out of band")
+                with live.after_publishers() as node, tempfile.TemporaryDirectory() as temp:
+                    observe(Path(temp).resolve(), live, successor=node)
+            elif event["event"] == "received":
+                data = next((profile / "library/books").glob("*/book.txt")).read_bytes()
+                require(event["post"] == live.north.post and data == source(42324) and
+                        len(data) == event["bytes"], "successor bytes or source differed")
+                print("Second cold desktop · same signed post · DHT found first desktop")
+                print("First desktop was sole seed · second received", len(data), hashlib.sha256(data).hexdigest())
             elif event["event"] == "missing":
                 print("Gutenberg #46 searchable · cancel and no-seed timeout · no additional file")
             elif event["event"] == "offline":
@@ -64,7 +62,7 @@ def observe(profile, live=None):
                 raise RuntimeError("Unexpected client event")
             send({"ok": True})
         require(client.wait(timeout=15) == 0, "desktop acceptance failed")
-        required = ["downloaded", "seed", "missing"] if live else ["offline"]
+        required = ["received"] if successor else ["downloaded", "seed", "missing"] if live else ["offline"]
         require(events == required, "test incomplete")
     finally:
         client.stdin.close()

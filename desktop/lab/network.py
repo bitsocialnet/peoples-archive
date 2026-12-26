@@ -20,21 +20,22 @@ from reader import require
 from transport import hybrid, lt, packing
 sys.path.insert(0, str(ROOT / "desktop/src"))
 from torrent import transfer
+import peer_discovery
 
 
-def run_seed(meta, parent, queue, stop):
+def run_seed(meta, parent, routers, queue, stop):
     def ready(event, **details):
         if event == "seeding":
             queue.put(int(details["peer"].split(":")[-1]))
 
-    stats = hybrid.exchange(lt.torrent_info(meta), parent, 0, [], 86400, ready, stop)
+    stats = peer_discovery.seed(lt.torrent_info(meta), parent, routers, ready, stop)
     queue.put(stats)
 
 
 class Seed:
     """One real libtorrent process, with a copy that belongs only to it."""
 
-    def __init__(self, path, pg, retained=None):
+    def __init__(self, path, pg, routers, retained=None):
         title, author, year, sha256 = BOOKS[pg]
         folder = path / f"pg-{pg}"
         folder.mkdir(parents=True)
@@ -46,16 +47,16 @@ class Seed:
         ids = packing.identity(info)
         self.row = dict(title=title, author=author, pg=pg, year=year, sha256=sha256,
                         bytes=text.stat().st_size, v1=ids["infohash_v1"], v2=ids["infohash_v2"],
-                        torrent=base64.b64encode(meta).decode())
+                        torrent=base64.b64encode(meta).decode(), routers=routers)
         ctx = multiprocessing.get_context("spawn")
         self.queue = ctx.Queue()
         self.stop = ctx.Event()
-        self.process = ctx.Process(target=run_seed, args=(meta, path, self.queue, self.stop))
+        self.process = ctx.Process(target=run_seed, args=(meta, path, routers, self.queue, self.stop))
         self.stats = None
 
     def start(self):
         self.process.start()
-        self.row["port"] = self.queue.get(timeout=15)
+        self.port = self.queue.get(timeout=15)
 
     def close(self):
         if self.stats is None:
@@ -81,12 +82,12 @@ class Indexer:
     seeds: dict
 
 
-def publish(stack, directory, key, swarm, parent, name, books, retained=None):
+def publish(stack, directory, key, swarm, routers, parent, name, books, retained=None):
     home = parent / "node"
     node = stack.enter_context(actor(home, swarm, [directory]))
     seeds = {}
     for pg in books:
-        seed = Seed(parent / "seeds", pg, (retained or {}).get(pg))
+        seed = Seed(parent / "seeds", pg, routers, (retained or {}).get(pg))
         stack.callback(seed.close)
         seed.start()
         seeds[pg] = seed
@@ -132,6 +133,29 @@ class Network:
     original: Indexer
     north: Indexer
     river: Indexer
+    publishers: ExitStack
+    swarm: str
+    root: Path
+
+    @contextmanager
+    def after_publishers(self):
+        # Pin only what the first reader actually fetched while browsing.
+        # No catalogue or book address is passed to the second reader.
+        keeper = self.root / "new-reader"
+        stored = set(kubo(keeper, "refs", "local").decode().splitlines())
+        for index in (self.north, self.river):
+            # Kubo lists its blockstore using raw CIDv1 regardless of the
+            # original DAG-PB codec. Preserve the hash when comparing.
+            raw = kubo(keeper, "cid", "format", "-v=1", "--mc=raw", "-b=base32", index.cid).decode().strip()
+            require(raw in stored, "reader did not retain the retrieved IPFS block")
+            kubo(keeper, "pin", "add", index.cid)
+        self.publishers.close()
+        require(not self.north.home.exists() and not self.river.home.exists(), "publisher storage still present")
+        print("All three publishers and all original seeds gone · first reader pins two IPFS catalogues")
+        fresh = self.root / "successor"
+        require(not fresh.exists(), "successor is warm")
+        with actor(fresh, self.swarm, [self.root / "directory"]) as node:
+            yield dict(**node, directory=self.connection["directory"])
 
 
 @contextmanager
@@ -141,22 +165,33 @@ def network(progress=lambda _: None):
     with tempfile.TemporaryDirectory(prefix="pa-net-") as temp, ExitStack() as live:
         base = Path(temp).resolve()
         swarm = secrets.token_hex(32)
+        routers = []
+        for _ in range(3):
+            node = peer_discovery.router(routers)
+            live.callback(node.pause)
+            routers.append(node.listen_port())
+        peer_discovery.check_routers(routers)
         directory = base / "directory"
         key = live.enter_context(actor(directory, swarm, [], "Open library directory"))["key"]
+        publishers = live.enter_context(ExitStack())
+        pub_home = Path(publishers.enter_context(tempfile.TemporaryDirectory(dir=base)))
         progress("publish")
         with tempfile.TemporaryDirectory(dir=base) as old, ExitStack() as first:
-            original = publish(first, directory, key, swarm, Path(old), "First Editions", [42324])
+            original = publish(first, directory, key, swarm, routers, Path(old), "First Editions", [42324])
             for name in ("north", "river"):
-                (base / name).mkdir()
+                (pub_home / name).mkdir()
             progress("acquire")
             copy = acquire(directory, key, swarm, 42324, original, Path(old))
             progress("index")
-            north = publish(live, directory, key, swarm, base / "north", "Northstar Library", [42324, 41445],
-                            retained={42324: copy})
-            river = publish(live, directory, key, swarm, base / "river", "Riverbank Books", [41445, 46])
+            north = publish(publishers, directory, key, swarm, routers, pub_home / "north",
+                            "Northstar Library", [42324, 41445], retained={42324: copy})
+            river = publish(publishers, directory, key, swarm, routers, pub_home / "river",
+                            "Riverbank Books", [41445, 46])
             require(len({i.author for i in [original, north, river]}) == 3, "publisher identity reused")
             require(original.seeds[42324].row["v2"] == north.seeds[42324].row["v2"], "different book")
-            require(original.seeds[42324].row["port"] != north.seeds[42324].row["port"], "same seed")
+            require(original.seeds[42324].port != north.seeds[42324].port, "same seed")
+            require(all(seed.port not in routers for index in (original, north, river)
+                        for seed in index.seeds.values()), "bootstrap accidentally named a seed")
             progress("retire")
         require(not Path(old).exists() and original.seeds[42324].process.exitcode == 0, "origin still running")
         require(original.seeds[42324].stats["uploaded"] == north.seeds[42324].row["bytes"],
@@ -167,5 +202,5 @@ def network(progress=lambda _: None):
         require(not fresh.exists(), "reader is warm")
         node = live.enter_context(actor(fresh, swarm, [directory]))
         print("Fresh PKC reader connected. Discovering via", key)
-        yield Network(dict(**node, directory=key), original, north, river)
+        yield Network(dict(**node, directory=key), original, north, river, publishers, swarm, base)
         check_private(directory)

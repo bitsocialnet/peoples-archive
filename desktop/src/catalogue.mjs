@@ -56,7 +56,7 @@ export async function readHead(directory, { post, raw }) {
 
 function checkBook(b) {
   check(
-    fields(b, ['title', 'author', 'year', 'pg', 'bytes', 'sha256', 'v1', 'v2', 'torrent', 'port']) &&
+    fields(b, ['title', 'author', 'year', 'pg', 'bytes', 'sha256', 'v1', 'v2', 'torrent', 'routers']) &&
       label(b.title, 200) &&
       label(b.author, 140) &&
       int(b.year, 9999) &&
@@ -70,7 +70,10 @@ function checkBook(b) {
       b.torrent.length > 0 &&
       b.torrent.length <= 65536 &&
       Buffer.from(b.torrent, 'base64').toString('base64') === b.torrent &&
-      int(b.port, 65535, 1024),
+      Array.isArray(b.routers) &&
+      int(b.routers.length, 5) &&
+      b.routers.every((p) => int(p, 65535, 1024)) &&
+      new Set(b.routers).size === b.routers.length,
   );
 }
 
@@ -130,18 +133,16 @@ export function editions(indexes) {
           bytes: b.bytes,
           sources: [],
         });
-      rows
-        .get(id)
-        .sources.push({
-          key: index.author,
-          name: index.head.name,
-          post: index.record.post,
-          revision: index.head.revision,
-          cid: index.head.cid,
-          v1: b.v1,
-          v2: b.v2,
-          port: b.port,
-        });
+      rows.get(id).sources.push({
+        key: index.author,
+        name: index.head.name,
+        post: index.record.post,
+        revision: index.head.revision,
+        cid: index.head.cid,
+        v1: b.v1,
+        v2: b.v2,
+        routers: b.routers,
+      });
     }
   }
   return [...rows.values()].sort((a, b) => a.title.localeCompare(b.title) || b.year - a.year);

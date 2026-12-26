@@ -117,9 +117,10 @@ export class Controller {
     } else if (action !== 'seed' || !this.library.saved.has(id)) return false;
     const abort = new AbortController();
     const job = { id, action, key: source?.author, phase: 'starting' };
-    const report = ({ event, peer }) => {
+    const report = ({ event, peer, count }) => {
       if (!abort.signal.aborted && event === 'seeding') Object.assign(job, { phase: 'seeding', peer });
       else if (!abort.signal.aborted && event === 'connecting') job.phase = 'connecting';
+      else if (!abort.signal.aborted && event === 'candidates') job.candidates = count;
       this.update();
     };
     this.problem = '';

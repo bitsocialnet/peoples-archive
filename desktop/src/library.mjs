@@ -64,7 +64,7 @@ function worker(runtime, folder, book, action, report, signal) {
       kill ??= setTimeout(() => child.kill('SIGKILL'), 3000);
     };
     signal.addEventListener('abort', stop, { once: true });
-    const watchdog = setTimeout(stop, action === 'seed' ? 86425000 : 30000);
+    const watchdog = setTimeout(stop, action === 'seed' ? 86425000 : 45000);
     child.stdin.on('error', () => {});
     child.on('error', () => {
       reason = 'worker';

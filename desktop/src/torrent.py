@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import libtorrent as lt
 from modelswarm import hybrid, packing
 from modelswarm.cache import _open_regular
+import peer_discovery
 
 
 class Stop:
@@ -31,9 +32,9 @@ def emit(event, **details):
 
 
 def inspect_torrent(folder, book):
+    peer_discovery.check_routers(book["routers"])
     if (type(book["pg"]) is not int or not 1 <= book["pg"] <= 99999999
             or type(book["bytes"]) is not int or not 1 <= book["bytes"] <= 16 * 1024 * 1024
-            or type(book["port"]) is not int or not 1024 <= book["port"] <= 65535
             or len(book["torrent"]) > 65536):
         raise ValueError("Invalid book fields")
     path = folder / "metadata.torrent"
@@ -65,13 +66,12 @@ def transfer(folder, book, action, stop):
     torrent, path = inspect_torrent(folder, book)
     if action == "seed":
         verify(path, book)
-        stats = hybrid.exchange(torrent, folder, 0, [], 86400, emit, stop)
+        stats = peer_discovery.seed(torrent, folder, book["routers"], emit, stop)
     elif action == "download":
         if path.parent.exists():
             raise ValueError("Nonempty staging directory")
-        peer = ("127.0.0.1", book["port"])
         emit("connecting")
-        stats = hybrid.exchange(torrent, folder, 0, [peer], 9, emit, stop)
+        stats = peer_discovery.receive(torrent, folder, book["routers"], emit, stop)
         if stats["downloaded"] < book["bytes"]:
             raise ValueError("Incomplete payload")
         verify(path, book)

@@ -35,7 +35,7 @@ export async function desktop(profile, config, run) {
     assert.equal(await client.evaluate(({ app }) => app.getPath('userData')), profile);
     assert.equal(await client.evaluate(() => process.env.PA_CONNECTION), undefined);
     page = await client.firstWindow({ timeout: 14000 });
-    page.setDefaultTimeout(16000);
+    page.setDefaultTimeout(35000);
     page.on('pageerror', (error) => errors.push(error.message.slice(0, 200)));
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text().slice(0, 200));
