@@ -49,4 +49,6 @@ The [BSIP-23](https://github.com/bitsocialnet/BSIPs/blob/4992876d6f8176e996a3c56
 
 ## What to implement first
 
-A single independent reader should be able to take the ordinary records and an approved source list, show the cross-thread citation and export the evidence for somebody else. The next **new** work would be the return path into a second maintained app, plus real source correction and removal handling. Avoid a chain dependency, dedicated book host, custom index engine, global identity score or separate acquisition infrastructure until the [field comparison](field-study.md) justifies it.
+The [third group test](cross-app.md#could-a-new-group-continue-after-both-original-groups-disappeared) showed that an independent tool can take the selected reply back into an ordinary app. The next step is letting someone using that app **discover** the evidence from a source they already have open. A simple action such as “Who cited this edition?” beside an existing book link could open the matching notes, the original thread where available and a choice of communities. Index the source URL in the embedded record and the digest in the answer separately. Count an embedded copy of the same CID once. Give the user a deliberate choice before sharing evidence into another group.
+
+Test that action with fresh contributions and real correction, edit and removal handling. Avoid a chain dependency, dedicated book host, custom index engine, global identity score or separate acquisition infrastructure until the [field comparison](field-study.md) justifies it.

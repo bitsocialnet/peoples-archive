@@ -4,13 +4,15 @@
 
 [Open the offline demonstration](cross-app/index.html) · [Why Bitsocial changes the decision](research/ecosystem.md) · [What actually worked](research/cross-app.md)
 
-In the demonstration, a 5chan reply in an 1818 *Frankenstein* thread points to the 1831 printing. A Seedit contributor in another community cites that same edition. Switch from **First reading** to **After shutdown** to see a conflicting answer posted after the first library reader was gone. Check the opening pages to decide which claim holds up.
+In the demonstration, a 5chan reply in an 1818 *Frankenstein* thread points to the 1831 printing. A Seedit contributor in another community cites that same edition. Switch from **First reading** to **After shutdown** to see a conflicting answer posted after the first library reader was gone. Choose **New group** to see how another community picked up the correction, checked the book and added evidence after both original groups had disappeared.
 
 This is a research repository for `peoplesarchive.bso`. There is no public service, deployment or affiliation with Anna’s Archive. The experiments used one physical Mac, disposable identities, scripted choices, private peers and separately retained public-domain texts. No books are tracked here. A reader needs a surviving copy and a way to find it.
 
 ## What survives?
 
-**Discussion.** In four complete trials, scripts posted four messages through ordinary Seedit and 5chan forms. Neither app needed a People’s Archive installation. A fresh Bitsocial Forum session read the discussions. A separately operated Indexer process saved the four records before the community hosts went away. An independent importer attached those records to the correct books in Zhicang. [Trial log](cross-app/example/session.txt) · [Reproduction guide](cross-app/README.md)
+**Discussion.** In five complete trials, scripts posted four messages through ordinary Seedit and 5chan forms. Neither app needed a People’s Archive installation. A fresh Bitsocial Forum session read the discussions. A separately operated Indexer process saved the four records before the community hosts went away. An independent importer attached those records to the correct books in Zhicang. [Trial log](cross-app/example/session.txt) · [Reproduction guide](cross-app/README.md)
+
+**An independent continuation.** A small pkc-js script shared the signed 5chan reply in a new community. A fresh Seedit session saw the original link and responded with line numbers and a file digest. The new group’s Indexer kept the reply inside the crosspost, yet searches for the Gutenberg ID returned zero results. An [eight-file replay](cross-app/README.md#recover-from-the-last-group-alone) recovered the exact edition from the new group and the approved catalogue alone. [Third group log](cross-app/example/relay.txt)
 
 **Catalogue and files.** A separate experiment tested custody and succession.
 
