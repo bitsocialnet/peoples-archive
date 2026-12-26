@@ -1,0 +1,124 @@
+{
+  "records": [
+    {
+      "cid": "QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP",
+      "parentCid": null,
+      "title": "Read the 1818 Frankenstein for our seminar",
+      "content": "This is the first edition. Compare the later introduction in s/12D3KooWDAdc1ADFXKqxKtmYzg2HKrKfdce4cuCFDWG1rgJ5YSc1.",
+      "link": "https://www.gutenberg.org/ebooks/41445",
+      "community": "12D3KooWQwS35Zdm7snGepYWisevS6z1avkjaFXcggNELBeFkGiv",
+      "original": {
+        "communityPublicKey": "12D3KooWQwS35Zdm7snGepYWisevS6z1avkjaFXcggNELBeFkGiv",
+        "content": "This is the first edition. Compare the later introduction in s/12D3KooWDAdc1ADFXKqxKtmYzg2HKrKfdce4cuCFDWG1rgJ5YSc1.",
+        "depth": 0,
+        "link": "https://www.gutenberg.org/ebooks/41445",
+        "protocolVersion": "1.0.0",
+        "pseudonymityMode": "per-post",
+        "signature": {
+          "publicKey": "iqAwK8+xqKB60hQBvQ7102hVXSHM46vrd76aDh5FgrE",
+          "signature": "vTHad5SmRHbCmx4qVFW429A529r4ywZkPU1cPVkXnobGlQR4BPAGBFL+RqNQ1dUalhjYMhKvaJ33j+tErHWhAA",
+          "signedPropertyNames": [
+            "content",
+            "title",
+            "link",
+            "communityPublicKey",
+            "protocolVersion",
+            "timestamp"
+          ],
+          "type": "ed25519"
+        },
+        "timestamp": 1798308676,
+        "title": "Read the 1818 Frankenstein for our seminar"
+      }
+    },
+    {
+      "cid": "QmTa6E92EdCt13a3YYUwg85Fv6DCBt2Kcr1BDT72xYqtu1",
+      "parentCid": null,
+      "title": "Which Frankenstein has the later introduction?",
+      "content": "Use the revised edition from 1831. The seminar link points to the earlier text.",
+      "link": "https://www.gutenberg.org/ebooks/42324",
+      "community": "12D3KooWDAdc1ADFXKqxKtmYzg2HKrKfdce4cuCFDWG1rgJ5YSc1",
+      "original": {
+        "author": {
+          "wallets": {
+            "eth": {
+              "address": "0xE657c3B38F19b52b5C74eF758783061A3Fe695e7",
+              "signature": {
+                "signature": "0xc576b13479a86ea5808e663018ffd2e78dd1dae9dad694e55b89bb07ea0c389771fe0d279feb87523d6f5236d76d5037959d5aabef3bf6b2b436e3f8e10178911b",
+                "type": "eip191"
+              },
+              "timestamp": 1798308681
+            }
+          }
+        },
+        "communityPublicKey": "12D3KooWDAdc1ADFXKqxKtmYzg2HKrKfdce4cuCFDWG1rgJ5YSc1",
+        "content": "Use the revised edition from 1831. The seminar link points to the earlier text.",
+        "depth": 0,
+        "link": "https://www.gutenberg.org/ebooks/42324",
+        "protocolVersion": "1.0.0",
+        "signature": {
+          "publicKey": "fYaFcqteo+Ei+sXGqVHFumkjyaDonXQuQC5MOCSCB6o",
+          "signature": "KUOiEWqJR7nlaHhDO/aeLpTcliM/HLyThl9joCtI/DwpxxF2fqIxsPWpsKS5PfVvhjakPU4yCP5nKtmlaMJ4Dw",
+          "signedPropertyNames": [
+            "content",
+            "title",
+            "link",
+            "author",
+            "communityPublicKey",
+            "protocolVersion",
+            "timestamp"
+          ],
+          "type": "ed25519"
+        },
+        "timestamp": 1798308681,
+        "title": "Which Frankenstein has the later introduction?"
+      }
+    },
+    {
+      "cid": "QmZ6p8QEgNHEnhTkoSuTMQKvtP2haSNXqBKRMHfWm5tbXG",
+      "parentCid": "QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP",
+      "title": null,
+      "content": "One correction for our seminar. The new introduction is in the revised text at https://www.gutenberg.org/ebooks/42324",
+      "link": null,
+      "community": "12D3KooWQwS35Zdm7snGepYWisevS6z1avkjaFXcggNELBeFkGiv",
+      "original": {
+        "communityPublicKey": "12D3KooWQwS35Zdm7snGepYWisevS6z1avkjaFXcggNELBeFkGiv",
+        "content": "One correction for our seminar. The new introduction is in the revised text at https://www.gutenberg.org/ebooks/42324",
+        "depth": 1,
+        "parentCid": "QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP",
+        "postCid": "QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP",
+        "protocolVersion": "1.0.0",
+        "pseudonymityMode": "per-post",
+        "signature": {
+          "publicKey": "r+RGTeMZRD9RGlFeJ2fwpsayptIR2E4Q8XoDX5Of1mI",
+          "signature": "q0T+yfPoVSIzM6bXLRIXFT9KwIsXgxTcw2gDtfkLezbr01t80sWvQR5KPX40u6EQpURqghu/i64Xzx/S9y/kBA",
+          "signedPropertyNames": [
+            "spoiler",
+            "content",
+            "parentCid",
+            "postCid",
+            "communityPublicKey",
+            "protocolVersion",
+            "timestamp"
+          ],
+          "type": "ed25519"
+        },
+        "spoiler": false,
+        "timestamp": 1798308686
+      }
+    }
+  ],
+  "hits": {
+    "text": [
+      "QmZ6p8QEgNHEnhTkoSuTMQKvtP2haSNXqBKRMHfWm5tbXG"
+    ],
+    "link": [
+      "QmTa6E92EdCt13a3YYUwg85Fv6DCBt2Kcr1BDT72xYqtu1"
+    ],
+    "both": [],
+    "subject": [
+      "QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP",
+      "QmTa6E92EdCt13a3YYUwg85Fv6DCBt2Kcr1BDT72xYqtu1"
+    ]
+  }
+}

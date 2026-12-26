@@ -1,0 +1,13 @@
+Seedit accepted Gothic literature QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP
+Seedit accepted Textual criticism QmTa6E92EdCt13a3YYUwg85Fv6DCBt2Kcr1BDT72xYqtu1
+5chan reply form submitted True
+Verified QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP QmTa6E92EdCt13a3YYUwg85Fv6DCBt2Kcr1BDT72xYqtu1 QmZ6p8QEgNHEnhTkoSuTMQKvtP2haSNXqBKRMHfWm5tbXG from one community address
+OUTAGE  People's Archive client, node and temporary storage gone
+Forum opened QmYx2ovp5chKWjcREMvy1ELsRmNje5vp8FauPyqGsFruVP Read the 1818 Frankenstein for our seminar ['https://www.gutenberg.org/ebooks/41445']
+Forum opened QmTa6E92EdCt13a3YYUwg85Fv6DCBt2Kcr1BDT72xYqtu1 Which Frankenstein has the later introduction? ['https://www.gutenberg.org/ebooks/42324']
+Forum recovered the two original links and the correction
+Independent Indexer crawled both groups starting with the first address
+OUTAGE  all community nodes and their storage gone
+Indexer hits by query {'text': 1, 'link': 1, 'both': 0, 'subject': 2}
+Indexer search after restart returned 2 posts and 1 reply. Original JSON objects retained 3/3
+PASS  replay at local/cross/run-a3snof65/discussion.json
