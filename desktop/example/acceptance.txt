@@ -1,11 +1,11 @@
 People’s Archive for macOS · private loopback tests · 2026-12-26 UTC
-App and test sources at 2850470a03e5cde9292c7406918fbf4a35f9924c
+App and test sources at d48d193ef93b19874a984361bc11bb3a208594eb
 One Apple silicon Mac. All accounts, directory keys and profiles are disposable.
 Electron 44.10.1 · Node 26.12.1 · Python 3.11.15 worker · Python 3.12.16 lab
 pkc-js 0.0.198 · Kubo 0.43.2 · libtorrent 2.1.1 · ModelSwarm 14c2a9a
 
 Test commands from the repository root, after node desktop/build.mjs
-node --test desktop/tests/catalogue.test.mjs
+node --test desktop/tests/catalogue.test.mjs desktop/tests/talk.test.mjs
 local/lab-env/bin/python -Bu desktop/tests/late.py
 local/lab-env/bin/python -Bu desktop/tests/acceptance.py
 node desktop/tests/trial.mjs
@@ -13,33 +13,35 @@ local/lab-env/bin/python -Bu desktop/tests/discovery.py 'local/desktop/People’
 
 Combined test output in command order
 
-✔ a matching, unavailable snapshot remains searchable with a cache label (0.605083ms)
-✔ a removed, changed or invalid announcement never inherits an older result (0.253375ms)
-✔ a fork blocks the ambiguous revision and an unambiguous successor replaces it (0.124542ms)
-✔ sharing uses current routing only for a matching edition, file and swarm (0.100542ms)
-✔ disallow remote, unauthenticated or malformed node addresses (0.770375ms)
-ℹ tests 5
+✔ a matching, unavailable snapshot remains searchable with a cache label (0.790417ms)
+✔ a removed, changed or invalid announcement never inherits an older result (0.294125ms)
+✔ a fork blocks the ambiguous revision and an unambiguous successor replaces it (0.132292ms)
+✔ sharing uses current routing only for a matching edition, file and swarm (0.116584ms)
+✔ disallow remote, unauthenticated or malformed node addresses (0.841333ms)
+✔ recorded messages reach only the editions they cite (40.791833ms)
+✔ changed text, a wrong community and a wrong thread are dropped (4.595ms)
+ℹ tests 7
 ℹ suites 0
-ℹ pass 5
+ℹ pass 7
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 144.831125
+ℹ duration_ms 185.490541
 DHT candidates during the same download 1
 DHT candidates during the same download 2
 PASS · stale first reply · second endpoint discovered during transfer · 465869 bytes
-Published First Editions · 12D3KooWHReKgkXan6CWW2k3zJ1LFLerS96GTSnXqFDqjNcq9Uiz · QmWr4kgtq9T9cJuQcGnCABVRNCmgbwSEdh2EZBJL1sBx5s
+Published First Editions · 12D3KooWQmBkXk6z832ALrXav1iDCm1bnEPMH82JgyqdUacXwGU1 · QmZsm62gXNVAuwgWasnvCY35nyPpbCSxf4B6i5U3KKgofX
 {"event": "connecting"}
 {"event": "candidates", "count": 1}
 {"event": "complete", "downloaded": 465869, "uploaded": 0}
 Northstar retained 465869 bytes from the original via BitTorrent
-Published Northstar Library · 12D3KooWCByY9KT5L3KUFzk28Bs1qS8e2mGBr498a67owuuek36g · QmNuiTGT9Uy7yvLDpAw92sZCWJQFC7Bq79ViCyrhyTKWpQ
-Published Riverbank Books · 12D3KooWJWwrfKQPyAaNbiMhRpVkFaJKbEyXApba3Joue1AerboJ · QmbFDsNZkUNLumAzDhacYGzPXjgay1HJsjTg2kG8y3EahU
+Published Northstar Library · 12D3KooWG5X7o2zb2KrAapMXKtgBozmSX4c8T3ywoNkUzkw88Tsm · QmTuheivdkEgtyvDsdCb8EeG2iJKBMRA6f9WexXUrZmw3i
+Published Riverbank Books · 12D3KooWALi4esom63pYAK8zGcB6pFdmcd35b3pRLCMi7NGyVKyx · QmfVTMvTjVoQrr1GkSuHFPBxmwrdD8S6b4vXxgRmNdu2qw
 Original PKC, IPFS and seed stopped. Original storage retired.
-Fresh PKC reader connected. Discovering via 12D3KooWRT6vQCAefJkG3pvdQkYm7woZnkqqgedeKo5SCtYrQRSM
+Fresh PKC reader connected. Discovering via 12D3KooWHUTgqfamKkaCMDCQsxNhKaTF3KMsJGCrFmjuaUGy17Yu
 GUI discovered 3 publishers, verified 2 catalogues, found 3 editions
-1831 Frankenstein QmNuiTGT9Uy7yvLDpAw92sZCWJQFC7Bq79ViCyrhyTKWpQ v1 e49af25b2511e6f52feb51ca7319ebd52ebfc146 v2 16dc1cc1341c51f61b2c766f5890b76569ac31396f049b4be2d077892b1dc500
+1831 Frankenstein QmTuheivdkEgtyvDsdCb8EeG2iJKBMRA6f9WexXUrZmw3i v1 e49af25b2511e6f52feb51ca7319ebd52ebfc146 v2 16dc1cc1341c51f61b2c766f5890b76569ac31396f049b4be2d077892b1dc500
 After loss · Northstar upload 465869 · desktop download 465869
 Book SHA-256 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5
 All three publishers and all original seeds gone · first reader pins two IPFS catalogues
@@ -48,20 +50,21 @@ First desktop was sole seed · second received 465869 a94b1be5cf19ad0b9965577b86
 Gutenberg #46 searchable · cancel and no-seed timeout · no additional file
 All network processes stopped · offline relaunch, full text search and reading passed
 PASS · packaged desktop · private loopback · one Mac
+Five layouts, three navigation styles, built-in and custom themes
 Private trial · 1818 Frankenstein from Riverbank Books · 438113 verified bytes
 PASS · in-app trial · cold start, selected secondary source and offline restart
-Published First Editions · 12D3KooWJBh7wcNGLPdJbmE3DKFRdNHp8criqYc5q29aYWE7J5M7 · QmNXiZyp8bHRLe3AxZnWdezG57NsnNhEgyB1tcgU8dRS17
+Published First Editions · 12D3KooWPH65wL2fWZGtAaV4qHGS9xKZiSk946WsvvpuLu3aGzKX · QmayHjQfnKpEwD9DAXbz7A5ayfeP8eFxvR9Zj22kWvvuGq
 {"event": "connecting"}
 {"event": "candidates", "count": 1}
 {"event": "complete", "downloaded": 465869, "uploaded": 0}
 Northstar retained 465869 bytes from the original via BitTorrent
-Published Northstar Library · 12D3KooWReMS15y8GsZRYami1Tra5kDDQi4cV5A1qFLzqKfaLLM7 · QmaVreMAtr5NFnj83mwe1AqpiqjKSWEjztRKWYhi2v2m3x
-Published Riverbank Books · 12D3KooWGh5vCgcXmYNYx7KHFPzjRDZz1LcxJDn7SwRPRkkwd4zT · QmXqmG3hxREG6BrLH7ngukiTbcWN851URDYMpezDt9BumZ
+Published Northstar Library · 12D3KooWJp6Umh5t21ReVDwMwFxsP3YSq2DcE3BFya2ojNyLsZVJ · QmPRsvtrDxsxpJDA9sq61vnV87WXZ3q7Rve9FVQdSjsWc8
+Published Riverbank Books · 12D3KooWMGWTG5yYcxu8Gxim6F3iJ5wYGc1FdbVPUbcVEKuxPLyQ · QmTy9wrdnQrG6Y8RctPKHi5ZoG82KmTfjjmeiDwfukHxSx
 Original PKC, IPFS and seed stopped. Original storage retired.
-Fresh PKC reader connected. Discovering via 12D3KooWFpjdJkzDA1Uo2G541TquidZPDVJi2VecCHUB6TTXyCAT
-First Editions unavailable 12D3KooWJBh7wcNGLPdJbmE3DKFRdNHp8criqYc5q29aYWE7J5M7 0
-Northstar Library verified 12D3KooWReMS15y8GsZRYami1Tra5kDDQi4cV5A1qFLzqKfaLLM7 2
-Riverbank Books verified 12D3KooWGh5vCgcXmYNYx7KHFPzjRDZz1LcxJDn7SwRPRkkwd4zT 2
+Fresh PKC reader connected. Discovering via 12D3KooWESvwWdiVHNmZqg98HudRsxoBoZytiisNU5J7f14VwaxX
+First Editions unavailable 12D3KooWPH65wL2fWZGtAaV4qHGS9xKZiSk946WsvvpuLu3aGzKX 0
+Northstar Library verified 12D3KooWJp6Umh5t21ReVDwMwFxsP3YSq2DcE3BFya2ojNyLsZVJ 2
+Riverbank Books verified 12D3KooWMGWTG5yYcxu8Gxim6F3iJ5wYGc1FdbVPUbcVEKuxPLyQ 2
 Discovery and tamper checks passed
 connecting
 candidates

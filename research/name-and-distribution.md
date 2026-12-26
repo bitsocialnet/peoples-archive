@@ -1,6 +1,6 @@
 # People’s Archive
 
-Tommaso chose **People’s Archive** and reported purchasing **`peoplesarchive.bso`** on December 26, 2026. The repository is `peoples-archive`. This is a naming decision only. No wallet access, DNS purchase, contenthash update or public deployment is part of the study. A reader must be able to recover the catalogue even after the name expires.
+Tom chose **People’s Archive** and reported purchasing **`peoplesarchive.bso`** on December 26, 2026. The repository is `peoples-archive`. This is a naming decision only. No wallet access, DNS purchase, contenthash update or public deployment is part of the study. A reader must be able to recover the catalogue even after the name expires.
 
 | Candidate | What it communicates | Decision |
 |---|---|---|
