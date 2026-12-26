@@ -37,13 +37,12 @@ def reply(rpc, cid, text):
             await box.fill(input.text,{timeout:8000});
             await page.getByRole('button',{name:/^post$/i}).first().click({timeout:8000});
             await box.waitFor({state:'hidden',timeout:12000});
-            await page.waitForTimeout(3000);
-            const body=await page.locator('body').innerText();
-            return {shown:body.includes(input.text.slice(0,30)),sample:body.slice(-1250)};
+            await page.waitForFunction(prefix => document.body.innerText.includes(prefix), input.text.slice(0,30),
+                                       {timeout:14000});
+            return true;
         """, url=origin + "#/thread/" + cid, text=text)
-        print("5chan reply form submitted", state["shown"])
-        if not state["shown"]:
-            print(state["sample"])
+        require(state, "5chan reply did not appear")
+        print("5chan reply form submitted", state)
 
 
 def dispute(rpc, cid, text):

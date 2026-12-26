@@ -1,4 +1,5 @@
 """Follow one recorded correction into a new reading group on a new private network."""
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -12,8 +13,8 @@ from trial import INDEX_NODE, LOADER, client, execute, read_notes
 TITLE = "Frankenstein seminar. Can anyone check this against the book?"
 
 
-def select():
-    archive = json.loads((HERE / "example/indexer.json").read_bytes())
+def select(path):
+    archive = json.loads(path.read_bytes())
     with tempfile.TemporaryDirectory() as home:
         notes = read_notes(home, archive)
     citation, = [n for n in notes.values() if n["pg"] == 42324 and n["parentPg"] == 41445]
@@ -57,8 +58,8 @@ def respond(rpc, key):
         return view, text
 
 
-def run():
-    copy = select()
+def run(path):
+    copy = select(path)
     print("Selected", copy["cid"], "from the offline Indexer capture")
     swarm = secrets.token_hex(32)
     with tempfile.TemporaryDirectory() as temp:
@@ -92,4 +93,7 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("indexer", nargs="?", type=Path, default=HERE / "example/indexer.json",
+                        help="the Indexer capture from a four-message lab trial")
+    run(parser.parse_args().indexer)
