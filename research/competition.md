@@ -43,6 +43,8 @@ This is strong prior art for the longer-term universal library idea. We found ne
 
 ## Decision rule
 
+The subsequent [Bitsocial review](ecosystem.md) adds social reading alternatives and the [Zhicang importer](cross-app.md#could-zhicang-do-the-same-thing) tests whether a rival reader can reuse the same corrections.
+
 Before an installer, new chain, hosted index or more domain purchases, test the following with redistributable works.
 
 1. Make a catalogue usable in an existing client.

@@ -1,14 +1,32 @@
 # People’s Archive
 
-**Can you still find the right edition after the people running the library disappear?**
+**Find the right edition. See who cited it, what they disputed and which evidence survived.**
+
+[Open the offline demonstration](cross-app/index.html) · [Why Bitsocial changes the decision](research/ecosystem.md) · [What actually worked](research/cross-app.md)
+
+In the demonstration, a 5chan reply in an 1818 *Frankenstein* thread points to the 1831 printing. A Seedit contributor in another community cites that same edition. Switch from **First reading** to **After shutdown** to see a conflicting answer posted after the first library reader was gone. Check the opening pages to decide which claim holds up.
+
+This is a research repository for `peoplesarchive.bso`. There is no public service, deployment or affiliation with Anna’s Archive. The experiments used one physical Mac, disposable identities, scripted choices, private peers and separately retained public-domain texts. No books are tracked here. A reader needs a surviving copy and a way to find it.
+
+## What survives?
+
+**Discussion.** In three complete four-message trials, people using ordinary Seedit and 5chan forms contributed to the same reader without installing it. A fresh Bitsocial Forum session read the discussions. A separately operated Indexer process saved the four records before the community hosts went away. An independent importer attached those records to the correct books in Zhicang. [Trial log](cross-app/example/session.txt) · [Reproduction guide](cross-app/README.md)
+
+**Catalogue and files.** A separate experiment tested custody and succession.
 
 In three local trials, a Mac and a fresh Linux virtual machine recovered a catalogue from a surviving peer. The original publishers and their Bitsocial communities were gone. A new curator added the 1831 *Frankenstein* alongside the 1818 edition under a new key. Readers could refuse that update, keep searching, then accept it and open both texts.
 
 [Results and limitations](research/handoff.md) · [Trial transcript](handoff/example/session.txt) · [Reproduction guide](handoff/README.md)
 
-This is a research repository. The name is `peoplesarchive.bso`. There is no public service, deployment or affiliation with Anna’s Archive. The trial used one physical Mac, scripted trust choices, private peers and three complete Gutenberg texts held outside Git. A reader needs a surviving copy and a way to find it.
-
 ## Try it locally
+
+Open [cross-app/index.html](cross-app/index.html) directly in a browser. The file is self-contained. To check the saved discussion signatures on the original Mac, run the following from the repository root. See the [experiment guide](cross-app/README.md) for the required sibling source and more checks.
+
+```sh
+node --test cross-app/reader.test.mjs
+node cross-app/reader.mjs
+node cross-app/snapshot.mjs --books local/readers-sources
+```
 
 **Replay the handoff.** On the original Mac run the following from the repository root. The first command checks the preserved signatures and reader choice offline. The second runs the same editorial handoff with ordinary signed Git bundles, using temporary keys. See the [guide](handoff/README.md) for a clean checkout.
 
@@ -21,7 +39,9 @@ python3 -IB handoff/git_control.py
 
 ## Should this become an app?
 
-**Hold off.** Zhicang demonstrated succession and delivered recommendations for unfamiliar curators through its own signed discussion feed. Git handled signed history. Existing clients searched the recovered records. The remaining opportunity is helping readers judge conflicting recommendations and reuse the evidence across libraries. An independent operator must be able to repeat the recovery and keep contributing without the original team. A successful local test cannot establish that.
+**Start the small reader and the shared citation work.** Assuming successful Bitsocial apps and a working chain, the strongest reason is that a contribution in one app can improve a source page in another. Zhicang can share in that advantage. Reuse existing preservation and search projects. A full standalone service still needs evidence of independent adoption, better decisions and lasting custody.
+
+The [client design](research/client.md) targets the draft BSIP-23 requirements. This replay is an experiment. The [20-question comparison](research/field-study.md) sets out how to test the benefit against existing readers and ordinary source pages. No human study has run.
 
 ## Research
 

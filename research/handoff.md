@@ -53,6 +53,8 @@ The signed history and catalogue are replayable. The transcript records transien
 
 ## Decision
 
+**Follow-up.** This decision covered recovery alone. The later [cross-app experiment](cross-app.md) tested a different reason to start. See the [current recommendation](ecosystem.md).
+
 **Skip the standalone client for now.** Test whether an independent maintainer can reuse one correction or edition distinction in an existing reader using only the signed data, public documentation and that reader’s own trust choice. Give them a conflicting alternative and an unavailable work. The strongest result would be that they maintain the next revision after we leave.
 
 Use the same 20 ambiguous references for the existing tools, a signed Git bundle and a Bitsocial feed. Score wrong editions, justified uncertainty, time to choose and successful restores from another operator’s storage. If Git plus an existing reader serves the participants equally well, keep the simplest integration. A wider product needs evidence that people can find, evaluate and retain independent collections more reliably with it.
