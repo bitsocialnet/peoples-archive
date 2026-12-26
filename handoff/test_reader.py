@@ -9,7 +9,7 @@ from contextlib import closing
 
 from cryptography.exceptions import InvalidSignature
 
-from publish import append, bridge, cross_check, header
+from curator import append, bridge, cross_check, header
 from reader import compact, digest, install, open_work, verify
 
 
