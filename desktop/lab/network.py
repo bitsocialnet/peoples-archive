@@ -130,7 +130,7 @@ def network():
         print("Original PKC, IPFS and seed stopped. Original storage retired.")
         fresh = base / "new-reader"
         require(not fresh.exists(), "reader is warm")
-        node = live.enter_context(actor(fresh, swarm, [directory, north.home, river.home]))
+        node = live.enter_context(actor(fresh, swarm, [directory]))
         print("Fresh PKC reader connected. Discovering via", key)
         yield Network(dict(**node, directory=key), original, north, river)
         check_private(directory)
