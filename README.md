@@ -1,14 +1,14 @@
-# Shelfmesh
+# People’s Archive
 
 **Search many libraries. Keep the catalogue.**
 
 A desktop library browser for finding the right edition across independent catalogues. Keep searching offline after a site goes away. Use Bitsocial to follow people who know a collection well and to share corrections that help the next reader.
 
-Working name. Independent research begun December 26, 2026. No affiliation with Anna’s Archive. No public release, service, registration or hosting.
+Independent research begun December 26, 2026. No affiliation with Anna’s Archive. The project name is `peoplesarchive.bso`. No public release, gateway, service or hosting is configured here.
 
 ## Try it locally
 
-Open [the small offline study](study/index.html). On the original Mac, open `local/shelfmesh.html` for the larger 79,823-record Gutenberg sample plus three hand-curated Wikisource references. The large generated copy stays outside Git. No server, wallet, account or setup is needed to search.
+Open [the small offline study](study/index.html). On the original Mac, open `local/peoples-archive.html` for the larger 79,823-record Gutenberg sample plus three hand-curated Wikisource references. The large generated copy stays outside Git. No server, wallet, account or setup is needed to search.
 
 Compare the first and revised editions of *Frankenstein*. Save one and make a note. Filter by Wikisource to see the third, metadata-only lead. This is a working UI experiment. The PKC signature and SQLite recovery tests are separate from it. Live syncing and automatic edition matching remain open.
 
@@ -25,7 +25,7 @@ The project can avoid custody of books. The reader stores metadata. Libraries su
 - [What disappeared, what survived and how the old interface worked](research/annas-archive.md)
 - [The reader experience, Bitsocial architecture, failure cases and rights decisions](research/design.md)
 - [Measured offline search, signed corrections and SQLite rollback](research/experiment.md)
-- [Naming, .bso availability and a zero-domain launch](research/name-and-distribution.md)
+- [Name, .bso registration and desktop distribution](research/name-and-distribution.md)
 - [A separate proposal for community mirrors on the Bitsocial Projects page](research/mirrors.md)
 
 ## The next decision

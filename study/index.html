@@ -9,7 +9,7 @@
     />
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" href="data:," />
-    <title>Shelfmesh · Catalogue study</title>
+    <title>People’s Archive · Catalogue study</title>
     <style>
       :root {
         --ink: #172e47;
@@ -482,7 +482,7 @@
           >
             <path d="M2 5v21l16 5 16-5V5l-16 5zM18 10v21M2 12l16 5 16-5M2 19l16 5 16-5M2 5l16-4 16 4" />
           </svg>
-          Shelfmesh
+          People’s Archive
         </div>
         <form role="search">
           <svg
@@ -792,12 +792,13 @@
         e.textContent = text;
         return e;
       }
-      const storageKey = 'shelfmesh-study-v1';
+      const storageKey = 'peoples-archive-study-v1';
       let saved = new Set(),
         notes = {},
         durable = true;
       try {
-        const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+        // Keep notes if this origin still has data from the original study.
+        const data = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem('shelfmesh-study-v1') ?? '{}');
         saved = new Set(data.saved || []);
         notes = data.notes || {};
       } catch {

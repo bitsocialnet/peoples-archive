@@ -23,7 +23,7 @@ const input = readFileSync(page, 'utf8')
 const records = JSON.parse(input);
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const manifest = JSON.stringify({
-  schema: 'shelfmesh/study/1',
+  schema: 'peoples-archive/study/1',
   collection: 'pg-selection',
   sequence: 1,
   bytes: Buffer.byteLength(input),
@@ -54,7 +54,7 @@ try {
 
   const release = await localRecord(curator, curator.address, {
     title: 'Study catalogue, revision 1',
-    content: JSON.stringify({ schema: 'shelfmesh/announcement-study/1', manifestDigest: sha256(manifest) }),
+    content: JSON.stringify({ schema: 'peoples-archive/announcement-study/1', manifestDigest: sha256(manifest) }),
   });
   const verified = await verifyPublisherRecord(release.raw, release.cid, curator.address);
   assert.equal(JSON.parse(verified.content).manifestDigest, sha256(manifest));
@@ -78,7 +78,7 @@ try {
   assert.notEqual(thread.cid, release.cid);
 
   const correction = {
-    schema: 'shelfmesh/note-study/1',
+    schema: 'peoples-archive/note-study/1',
     record: 'pg:41445',
     editionYear: 1818,
     evidence: 'https://www.gutenberg.org/ebooks/41445',

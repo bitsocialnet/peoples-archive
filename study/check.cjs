@@ -4,12 +4,12 @@ const path = require('node:path');
 const { existsSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const [engine, root = '.'] = process.argv.slice(2);
-assert.ok(existsSync('study/index.html'), 'Run from the root of Shelfmesh');
+assert.ok(existsSync('study/index.html'), 'Run from the root of People’s Archive');
 const { [engine]: runner } = createRequire(path.resolve(root, 'package.json'))('playwright');
 (async () => {
   const browser = await runner.launch({ headless: true });
   try {
-    for (const file of ['study/index.html', 'local/shelfmesh.html'].filter(existsSync)) {
+    for (const file of ['study/index.html', 'local/peoples-archive.html'].filter(existsSync)) {
       const wide = file.startsWith('local');
       const p = await browser.newPage({ viewport: { width: 1360, height: 940 }, offline: true });
       p.setDefaultTimeout(4500);

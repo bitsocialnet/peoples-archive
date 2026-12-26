@@ -45,7 +45,7 @@ if __name__ == "__main__":
     output = render((ROOT / "study/index.html").read_text(encoding="utf-8"), rows)
     local = ROOT / "local"
     local.mkdir(exist_ok=True)
-    target = local / "shelfmesh.html"
+    target = local / "peoples-archive.html"
     target.write_text(output, encoding="utf-8")
     print("Input SHA-256", hashlib.sha256(path.read_bytes()).hexdigest())
     print(len(rows), "Gutenberg records in", target, target.stat().st_size, "bytes")
