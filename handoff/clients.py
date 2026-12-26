@@ -71,6 +71,7 @@ def read_in_zhicang(home, files, row):
     sys.path.insert(0, str(UPSTREAM / "zhicang"))
     import library
     import migrator
+    import reader_hub
     shelf = files / "shelf.xml"
     entries = migrator.parse_opds_feed(shelf.read_bytes())["entries"]
     label = f"{row['title']} ({row['year']})"
@@ -88,7 +89,11 @@ def read_in_zhicang(home, files, row):
         require(doc["id"] == row["sha256"], "library imported another file")
     with closing(library.Library(home)) as reopened:
         open_work(row, reopened.read(row["sha256"]))
-    print(f"Zhicang OPDS + Library  {label}  {len(work)} verified bytes after reopening")
+        manifest = reader_hub.read_manifest(reopened, row["sha256"])
+        chapter = reader_hub.read_chapter(reopened, row["sha256"])
+        require(manifest["kind"] == "ebook" and manifest["format"] == "text/plain", "unsupported reading format")
+        require(chapter["book_title"] == label and f"[eBook #{selection}]" in chapter["text"], "wrong reader text")
+    print(f"Zhicang OPDS + Library  {label}  {len(work)} bytes verified, {len(chapter['text'])} characters in reader")
 
 
 def openbooksearch(folder):

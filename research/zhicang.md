@@ -32,3 +32,17 @@ The control simulates keys on a single Mac. In the two federations the test supp
 **Decision.** A new consensus system would duplicate work. Test an independently verifiable route from a reader's retained checkpoint through a separately chosen curator to a precise edition in ordinary clients. A [Git bundle](https://git-scm.com/docs/git-bundle) plus signed history can also preserve and fork records. The additional value of a Bitsocial experiment must be reuse of an existing reader identity and its decisions across software. The [comparison](competition.md) separates the other documentary checks from this execution. We did not run every competitor or establish that a custom installation could never accomplish the same thing.
 
 **Follow-up.** The [full trial](handoff.md) subsequently used Zhicang’s existing OPDS parser and Library API to reopen the two real editions. Our adapter supplied the missing link between those operations. The independent Git control passed too.
+
+## Can an existing contact introduce a new publisher?
+
+**Yes.** In a separate [referral experiment](../handoff/referral.py), four Zhicang installations pinned different combinations of two Netnews nodes before either new catalogue key existed. Both nodes used [ordinary articles](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L1163-L1192) in `zhicang.library`. Both recommended a continuation of the same checkpoint. The two new curators described the same 1831 work with different titles. Each small signed history fit in a single article body.
+
+The two publishers’ temporary stores disappeared before delivery. A courier supplied both public event envelopes in reverse order through Zhicang’s [signed import](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L1280-L1364). We reopened the readers’ libraries before inspecting the proposals. Neither a successor address nor the original editor’s private key was an input to the selection step.
+
+| Previously pinned nodes | Native Zhicang result | Reader decision in our code |
+|---|---|---|
+| Only the first or only the second | Accepted the pinned node’s event, rejected the other and ignored a duplicate | Each reader recovered a different proposed key. A signed recommendation alone did not authorize the update. Each import succeeded after simulated consent. |
+| Both | Accepted both articles | Reported a conflict. No automatic selection. |
+| Neither | Rejected both senders | No proposal. |
+
+This tests previously known **nodes**, whose signing identity can differ from the displayed sender. Zhicang transported and authenticated the posts. Our experiment supplied the recommendation convention, PKC verifier and editorial policy. The [native event importer](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/native/ziokt/content_fabric.py#L678-L722) limits article bodies to [8,192 encoded bytes](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/native/ziokt/content_fabric.py#L39-L42) in this path. Larger collections would need a separate retained object and a reference. There was no live HTTP sync, public directory or test with strangers. This reduces the case for building another social service.

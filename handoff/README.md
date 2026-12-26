@@ -55,10 +55,11 @@ Tested with Python 3.12.16, Node 26.12.1, Kubo 0.43.2 on PATH as `ipfs`, and lib
 
 ```sh
 local/lab-env/bin/python -B handoff/test_reader.py
+local/lab-env/bin/python -IB handoff/referral.py
 local/lab-env/bin/python -Bu handoff/trial.py --communities
 ```
 
-Omit `--communities` to skip community relaying while keeping PKC signing, hybrid transfers, offline IPFS and Mac client checks. Each successful trial prints a new path under `local/runs/`. It contains the public history, choices, exported catalogues, an OPDS feed and copies of the three texts. Do not mistake it for a private application backup.
+The [referral control](referral.py) separately checks whether previously pinned Zhicang peers can introduce unknown curators. No HTTP service is involved. Omit `--communities` from the last command to skip community relaying while keeping PKC signing, hybrid transfers, offline IPFS and Mac client checks. Each successful trial prints a new path under `local/runs/`. It contains the public history, choices, exported catalogues, an OPDS feed and copies of the three texts. Do not mistake it for a private application backup.
 
 ## Include a blank Linux reader
 
