@@ -13,7 +13,7 @@ export function citation({link,title,content}) {
   const pattern = /^https:\/\/www\.gutenberg\.org\/ebooks\/([1-9]\d{0,8})$/;
   if (link !== undefined && (typeof link !== 'string' || !pattern.test(link))) return null;
   const tokens = [title,content].filter(Boolean).join(' ').split(/\s+/);
-  const links = tokens.filter(word=>/^https?:/i.test(word)).map(word=>word.replace(/[.,!?]$/,''));
+  const links = tokens.filter(word=>/https?:/i.test(word)).map(word=>word.replace(/[.,!?]$/,''));
   if (link) links.push(link);
   const targets = new Set(links.map(url=>pattern.exec(url)?.[1]));
   if (targets.size !== 1 || targets.has(undefined)) return null;
@@ -47,6 +47,7 @@ export async function read(input) {
   const add = (record,key,thread=null) => {
     assert.match(record.cid,/^Qm[1-9A-HJ-NP-Za-km-z]{44}$/);
     const wire = JSON.parse(record.raw);
+    assert.ok(wire.title === undefined || typeof wire.title === 'string', 'unsupported title');
     const pg = citation(wire);
     if (!catalogue.some(row=>row.pg===pg)) return;
     if (wire.spoiler || wire.nsfw || wire.crosspost || wire.gallery) return;
@@ -74,7 +75,7 @@ export async function read(input) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const json = process.argv[2] ?? new URL('example/discussion.json',import.meta.url);
+  const json = process.argv[2] ?? new URL('example/indexer.json',import.meta.url);
   const notes = await read(JSON.parse(readFileSync(json === '-' ? 0 : json,'utf8')));
   if (json === '-') process.stdout.write(JSON.stringify(notes));
   else for (const note of notes) {

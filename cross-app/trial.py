@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from lab import BUILDS, HERE, ROOT, actor, require
-from apps import forum, post, reply
+from apps import dispute, forum, post, reply
 
 LOADER = ROOT.parent / "bitsocial-discovery/node_modules/tsx/dist/esm/index.mjs"
 INDEX_NODE = os.environ.get("INDEX_NODE", "node")
@@ -17,6 +17,12 @@ SECOND = "Textual criticism"
 LINK_A = "https://www.gutenberg.org/ebooks/41445"
 LINK_B = "https://www.gutenberg.org/ebooks/42324"
 NOTE = "One correction for our seminar. The new introduction is in the revised text at " + LINK_B
+DISPUTE = "I disagree. This copy is from 1818 and has no new introduction. " + LINK_B
+
+
+def read_notes(home, data):
+    result = execute(["node", HERE / "reader.mjs", "-"], home, json.dumps(data))
+    return {note["cid"]: note for note in json.loads(result)}
 
 
 def execute(args, home, stdin, rpc="", database=None):
@@ -76,14 +82,23 @@ def experiment(output, db):
                     require(wire["pseudonymityMode"] == "per-post" and not wire.get("author", {}).get("wallets"),
                             "expected thread alias without wallet fields")
                 print("Verified", one, two, correction["cid"], "from one community address")
+                early = read_notes(home, sources)
+                require(early[one]["pg"] == 41445 and early[two]["pg"] == early[correction["cid"]]["pg"] == 42324,
+                        "wrong edition")
+                require(early[correction["cid"]]["parentPg"] == 41445, "lost thread context")
+                print("Reader associated two citations with #42324 across both groups")
             print("OUTAGE  People's Archive client, node and temporary storage gone")
+            # A reader who shares the second thread can still dispute the date there.
+            with client(swarm, peers) as (_, rpc):
+                dispute(rpc, two, DISPUTE)
             # Neither reader gets the publication IDs or the first reader's collected data.
             with client(swarm, peers) as (_, rpc):
                 viewed = forum(rpc, entry)
                 require([p["cid"] for p in viewed] == [one, two], "Forum found different posts")
                 require([p["links"] for p in viewed] == [[LINK_A], [LINK_B]], "Forum lost citations")
                 require(any(NOTE in r for r in viewed[0]["replies"]), "Forum lost reply")
-                print("Forum recovered the two original links and the correction")
+                require(any(DISPUTE in r for r in viewed[1]["replies"]), "Forum lost new dispute")
+                print("Forum recovered the two original links, correction and subsequent dispute")
             with client(swarm, peers) as (home, rpc):
                 require(not db.exists(), "indexer was warm")
                 execute([INDEX_NODE, "--import", LOADER, HERE / "indexer.mjs", "crawl"], home, entry, rpc, db)
@@ -95,7 +110,8 @@ def experiment(output, db):
     indexed = {record["cid"]: record for record in archived["records"]}
     hits = archived["hits"]
     print("Indexer hits by query", {key: len(rows) for key, rows in hits.items()})
-    require(set(indexed) == {one, two, correction["cid"]}, "missing archived contribution")
+    late, = set(indexed) - set(early)
+    require(indexed[late]["content"] == DISPUTE and indexed[late]["parentCid"] == two, "lost dispute")
     exact = 0
     for entry in (first_post, second_post, correction):
         saved = indexed[entry["cid"]]
@@ -103,11 +119,16 @@ def experiment(output, db):
         for field in ("title", "content", "link", "parentCid"):
             require(saved[field] == original.get(field), f"indexer mismatch in {field}")
         exact += saved.get("original") == original
-    print(f"Indexer search after restart returned 2 posts and 1 reply. Original JSON objects retained {exact}/3")
+    print(f"Indexer search after restart returned 2 posts and 2 replies. Earlier JSON objects retained {exact}/3")
     require(exact == 3, "archive missing original publication data")
-    require(hits["text"] == [correction["cid"]] and hits["link"] == [two] and not hits["both"],
+    require(set(hits["text"]) == {correction["cid"], late} and hits["link"] == [two] and not hits["both"],
             "recheck the Indexer search comparison")
     require(set(hits["subject"]) == {one, two}, "unexpected title search")
+    with tempfile.TemporaryDirectory() as offline:
+        final = read_notes(offline, archived)
+    require(len(final) == 4 and all(final[k] == note for k,note in early.items()), "lost original evidence")
+    require(final[late]["pg"] == 42324 and final[late]["content"] == DISPUTE, "disagreement suppressed")
+    print("Offline replay from Indexer originals verified all four records including", late)
     output.write_text(json.dumps(sources, ensure_ascii=False, indent=2) + "\n")
     output.with_name("indexer.json").write_text(json.dumps(archived, ensure_ascii=False, indent=2) + "\n")
     print("PASS  replay at", output.relative_to(ROOT))

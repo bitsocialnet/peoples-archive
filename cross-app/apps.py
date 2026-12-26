@@ -46,6 +46,21 @@ def reply(rpc, cid, text):
             print(state["sample"])
 
 
+def dispute(rpc, cid, text):
+    """Submit a contrary claim through stock Seedit after the first reader exits."""
+    with browser("seedit", rpc) as (origin, run):
+        action(run, """
+            await page.goto(input.url);
+            await page.getByText('Which Frankenstein has the later introduction?', {exact:true}).first().waitFor({timeout:18000});
+            const form = page.locator('section[aria-labelledby="modern-comments-heading"] form').first();
+            await form.locator('textarea').fill(input.text,{timeout:10000});
+            await form.locator('button[type=submit]').click({timeout:7000});
+            await page.getByText(input.text.slice(0,32),{exact:false}).last().waitFor({timeout:14000});
+            return true;
+        """, url=origin + "#/comments/" + cid, text=text)
+        print("Seedit submitted a competing claim after the first reader exited")
+
+
 def forum(rpc, address):
     """Use only the first community's key. Discover the second by reading the first post."""
     with browser("bitsocial-forum", rpc) as (origin, run):
@@ -58,11 +73,11 @@ def forum(rpc, address):
                 await topic.click({timeout:19000});
                 const article=page.locator('article#post-1');
                 await article.waitFor({timeout:13000});
-                if(input.expectReply) await page.locator('article#post-2').waitFor({timeout:12000});
+                await page.locator('article#post-2').waitFor({timeout:12000});
                 return {cid:page.url().split('/t/').pop(),title:await page.locator('h1').last().innerText(),
                   body:await article.innerText(), links:await article.locator('a').evaluateAll(as=>as.map(a=>a.href)),
                   replies:await page.locator('article:not(#post-1)').allInnerTexts()};
-            """, url=origin + "#/c/" + current, expectReply=index == 0)
+            """, url=origin + "#/c/" + current)
             result.append(record)
             print("Forum opened", record["cid"], record["title"], record["links"])
             if index == 0:

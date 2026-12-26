@@ -30,7 +30,7 @@ try {
     const counts = storedCounts();
     console.log("Indexer archived",counts);
     assert.equal(counts.communities,2);
-    assert.equal(counts.comments,3);
+    assert.equal(counts.comments,4);
   } else if (mode === 'read') {
     assert.ok(!process.env.PKC_RPC_URL);
     const byTitle = await request('/api/search?q=Frankenstein&replies=false');
@@ -39,16 +39,19 @@ try {
     assert.equal(byTitle.total,2);
     assert.equal(byUrl.total,2);
     assert.equal(corrections.total,1);
-    const [reply] = corrections.posts;
-    const thread = await request('/api/posts/' + reply.post_cid);
-    assert.equal(thread.replies[0].cid,reply.cid);
+    const replies = [];
+    for (const root of byTitle.posts) {
+      const thread = await request('/api/posts/' + root.cid);
+      assert.equal(thread.replies.length,1);
+      replies.push(...thread.replies);
+    }
     // Let the upstream search compete fairly. Can one ordinary search find both references?
     const text = await request('/api/search?q=42324');
     const link = await request('/api/search?url=42324');
     const both = await request('/api/search?q=42324&url=42324');
     const subject = await request('/api/search?q=Frankenstein');
     const searches = {text,link,both,subject};
-    const records = [...byTitle.posts,reply].map(row=>({
+    const records = [...byTitle.posts,...replies].map(row=>({
       cid:row.cid, parentCid:row.parent_cid, title:row.title, content:row.content, link:row.link,
       community:row.community_address, original:JSON.parse(row.raw ?? 'null')?.comment,
     }));
