@@ -95,12 +95,16 @@ def run(folder):
         public[stage + "-catalogue"] = folder / stage / "editions.jsonl"
     for pg in ("46", "41445", "42324"):
         public[pg] = folder / "books" / f"{pg}.txt"
+    boot(policy, lambda key: choice if key == "choice" else public[key].read_bytes())
+
+
+def boot(policy, fetch, expected=None):
     with tempfile.TemporaryDirectory(dir=RUNTIME) as temp:
         image = Path(temp) / "initrd"
         with image.open("xb") as out:
             ramdisk(out, policy)
         args = [str(RUNTIME / "boot"), KERNEL, str(image)]
-        payloads = {"choice": choice}
+        payloads = {}
         passed = False
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as vm:
             watchdog = Timer(60, vm.kill)
@@ -112,11 +116,12 @@ def run(folder):
                         if "Kernel panic" in line:
                             raise RuntimeError(line)
                         print(line, flush=True)
-                        passed |= line.startswith("GUEST PASS ")
+                        if line.startswith("GUEST PASS "):
+                            passed = expected is None or line == "GUEST PASS " + expected
                         continue
                     _, key, offset = line.split()
                     if key not in payloads:
-                        payloads[key] = public[key].read_bytes()
+                        payloads[key] = fetch(key)
                     start = int(offset)
                     block = payloads[key][start:start+2048]
                     vm.stdin.write((base64.b64encode(block) if block else b".") + b"\n")

@@ -1,4 +1,5 @@
 """One-machine handoff with local-only hybrid torrents and offline Kubo repositories."""
+import argparse
 from copy import deepcopy
 from pathlib import Path
 import shutil
@@ -29,19 +30,19 @@ def publish_to(peer, home, phase, bundle):
     return transfer(stage, peer, phase) / "history.json"
 
 
-def founding(peer, backup):
+def founding(peer, backup, relay):
     with tempfile.TemporaryDirectory() as temp:
         origin = Path(temp).resolve()
         initialize(origin)
         first, a = add_edition(origin, 46)
         policy = {"root": a["digest"], "follow": {}}
-        second, b = add_edition(origin, 41445, first, policy)
+        second, b = add_edition(origin, 41445, relay(first), policy)
         require(a["address"] != b["address"], "expected different signers")
         # Explicit reader choice, handed over separately from the retained data.
         policy["follow"][a["digest"]] = b["address"]
         policy["checkpoint"] = b["digest"]
         verify(second, policy)
-        publish_to(peer, origin, "before", second)
+        publish_to(peer, origin, "before", relay(second))
         for pg in (46, 41445):
             transfer(origin / str(pg), peer, f"deposit {pg}")
     require(not origin.exists(), "original store still present")
@@ -63,6 +64,7 @@ def recover(pg, editions, peer, home):
     (home / "books").mkdir(exist_ok=True)
     (home / "books" / f"{pg}.txt").write_bytes(data)
     print(f"Missing -> readable  Gutenberg #{pg}  {len(data)} bytes  SHA-256 {digest(data)[:12]}")
+    return data
 
 
 def denied(path, incoming, policy, reason):
@@ -75,11 +77,49 @@ def denied(path, incoming, policy, reason):
     raise RuntimeError(f"expected refusal for {reason}")
 
 
-def run(home, result):
+def cold_guest(backup, bridge, approved, head):
+    from guest.boot import boot
+    initialize(bridge)
+    # No book, history, DB or successor key in the boot image.
+    trust = deepcopy(approved)
+    choice = trust["follow"].pop(trust["checkpoint"]).encode()
+    snapshots = {}
+
+    def on_request(key):
+        if key in ("before", "after"):
+            folder = transfer(backup / key, bridge, "guest " + key)
+            history = (folder / "history.json").read_bytes()
+            # This host knows the test scenario. The guest makes its own independent decision.
+            snapshots[key], _ = verify(history, approved)
+            return history
+        if key in ("before-catalogue", "after-catalogue"):
+            return snapshot(snapshots[key.split("-")[0]].values())
+        if key == "choice":
+            return choice
+        if key in ("46", "41445", "42324"):
+            return recover(int(key), snapshots["after" if "after" in snapshots else "before"], backup, bridge)
+        raise ValueError("unexpected guest request")
+
+    boot(trust, on_request, expected=head)
+
+
+def run(home, result, communities=False, guest=False):
+    hubs = set()
+
+    def relay(bundle):
+        if not communities:
+            return bundle
+        from community import roundtrip
+        data, address = roundtrip(bundle)
+        require(address not in hubs, "unexpected hub reuse")
+        hubs.add(address)
+        return data
+
+
     with tempfile.TemporaryDirectory() as temp:
         first_keeper = Path(temp).resolve()
         backup = home / "retainer"
-        policy = founding(first_keeper, backup)
+        policy = founding(first_keeper, backup, relay)
     require(not first_keeper.exists(), "first keeper still online")
     print("OUTAGE  origin and first retainer gone, signers A and B have exited")
     reader = home / "reader"
@@ -99,7 +139,7 @@ def run(home, result):
         initialize(successor)
         received = transfer(backup / "before", successor, "inherit") / "history.json"
         updated, c = add_edition(successor, 42324, received.read_bytes(), policy)
-        publish_to(backup, successor, "after", updated)
+        publish_to(backup, successor, "after", relay(updated))
         transfer(successor / "42324", backup, "deposit 1831")
     require(not successor.exists(), "successor store still present")
     current = (transfer(backup / "after", reader, "new catalogue") / "history.json").read_bytes()
@@ -116,6 +156,10 @@ def run(home, result):
     recover(46, editions, backup, reader)
     cids = cross_check(current)
     require(len(set(cids)) == 3 and c["cid"] == cids[-1], "publication CID mismatch")
+    if communities:
+        require(len(hubs) == 3, "missing community round trip")
+    if guest:
+        cold_guest(backup, home / "serial", approved, new_head)
     # Retain public input for a separate, repeatable cold boot. Do not copy any databases or keys.
     result.mkdir()
     (result / "reader-choice.json").write_text(compact(approved))
@@ -125,13 +169,17 @@ def run(home, result):
         (result / stage / "editions.jsonl").write_bytes(snapshot(selected.values()))
     shutil.copytree(reader / "books", result / "books")
     (result / "books/shelf.xml").write_bytes(clients.feed(editions, result / "books"))
-    print("PASS  three independent signers, two disappeared stores, three works, current head", new_head)
+    print("PASS  three distinct signing keys, three verified works, current head", new_head)
     print("Replay inputs", result.relative_to(ROOT))
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--communities", action="store_true", help="Relay each revision through a fresh private PKC community")
+    parser.add_argument("--guest", action="store_true", help="Serve a new ARM Linux VM directly from the last retainer")
+    args = parser.parse_args()
     runs = ROOT / "local/runs"
     runs.mkdir(exist_ok=True, parents=True)
     result = Path(tempfile.mkdtemp(dir=runs)) / "replay"
     with tempfile.TemporaryDirectory() as temp:
-        run(Path(temp).resolve(), result)
+        run(Path(temp).resolve(), result, args.communities, args.guest)

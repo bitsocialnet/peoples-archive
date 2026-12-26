@@ -83,8 +83,7 @@ def rebuild(peer, raw):
     raise ValueError("history limit")
 
 
-def roundtrip(bundle, policy):
-    verify(bundle, policy)
+def roundtrip(bundle):
     chain = json.loads(bundle)
     with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
         host, peer = Path(temp) / "host", Path(temp) / "reader"
@@ -129,9 +128,9 @@ def roundtrip(bundle, policy):
 if __name__ == "__main__":
     replay = Path(sys.argv[1])
     choice = json.loads((replay / "reader-choice.json").read_bytes())
-    earlier, a = roundtrip((replay / "before/history.json").read_bytes(), choice)
+    earlier, a = roundtrip((replay / "before/history.json").read_bytes())
     _, old = verify(earlier, choice)
-    later, b = roundtrip((replay / "after/history.json").read_bytes(), choice)
+    later, b = roundtrip((replay / "after/history.json").read_bytes())
     _, head = verify(later, choice, old)
     require(a != b, "expected replacement hub")
     print("PASS  replacement community, same original records, accepted head", head)
