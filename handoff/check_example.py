@@ -12,6 +12,23 @@ EXAMPLE = Path(__file__).resolve().parent / "example"
 FINAL = "0664dd17f79e356104621ef990e5954017364ca18d44e7fcc45ec92702576a56"
 
 
+def check_copies(editions, books):
+    verified = 0
+    for pg, edition in editions.items():
+        try:
+            data = (books / f"{pg}.txt").read_bytes()
+            open_work(edition, data)
+        except FileNotFoundError:
+            print(f"Missing #{pg}     citation only")
+        except ValueError as exc:
+            print(f"Refused #{pg}     {exc}")
+        else:
+            verified += 1
+            print(f"Verified #{pg}    {len(data):,} bytes")
+    print(f"Readable copies    {verified}/{len(editions)}")
+    return verified == len(editions)
+
+
 def search(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         return db.execute("""SELECT -source_id, year FROM books WHERE id IN
@@ -44,14 +61,17 @@ def check(books):
         published = (EXAMPLE / "editions.jsonl").read_bytes()
         require(snapshot(editions.values()) == published, "different data supplied to Vellum")
         print("Signed catalogue  ", digest(published))
-        if books:
-            for pg, edition in editions.items():
-                text = open_work(edition, (books / f"{pg}.txt").read_bytes())
-                print(f"Verified #{pg}    {len(text):,} characters")
         print("PASS  signed history", head)
+        if books is None:
+            print("Catalogue only. No book availability tested.")
+            return True
+        complete = check_copies(editions, books)
+        require(search(db) == [(41445, "1818"), (42324, "1831")], "lost citation")
+        return complete
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--books", type=Path, help="directory of intact, separately held Gutenberg texts")
-    check(parser.parse_args().books)
+    if not check(parser.parse_args().books):
+        raise SystemExit("Incomplete collection. Both edition records are still searchable.")

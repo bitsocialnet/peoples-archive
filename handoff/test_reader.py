@@ -42,6 +42,25 @@ class Handoff(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             verify(self.first, dict(self.policy, checkpoint=self.head))
 
+    def test_two_successors_can_disagree(self):
+        # A fourth signer also extends the same parent. A valid signature and the
+        # same revision number cannot displace an accepted sibling.
+        other, alternate = append(self.second, self.policy, row(4))
+        fork = deepcopy(self.policy)
+        fork["follow"][self.head] = alternate["address"]
+        with self.assertRaisesRegex(ValueError, "approval"):
+            verify(other, self.chosen)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "swarmholler.db"
+            original, head = install(path, self.third, self.chosen)
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                install(path, other, fork)
+            branch, tip = install(Path(work) / "other.db", other, fork)
+            self.assertEqual(list(original), [1, 2, 3])
+            self.assertEqual(list(branch), [1, 2, 4])
+            self.assertNotEqual(tip, head)
+            self.assertEqual(install(path, self.third, self.chosen), (original, head))
+
     def test_wrong_parent_and_replay(self):
         third = json.loads(self.third)
         with self.assertRaisesRegex(ValueError, "ancestry"):
