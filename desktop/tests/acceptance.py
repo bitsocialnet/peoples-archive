@@ -39,12 +39,12 @@ def observe(profile, live=None):
                         "unexpected publisher")
                 require(all(event[key] == seed.row[key] for key in ["sha256", "v1", "v2", "bytes"]),
                         "incorrect selected edition")
-                require(live.original.seeds[42324].stats["uploaded"] == 0, "original provided payload")
+                require(live.original.seeds[42324].process.exitcode == 0, "original still live")
                 require(seed.close()["uploaded"] == event["bytes"], "survivor upload did not match")
                 require(live.river.seeds[46].close()["uploaded"] == 0, "negative control was fetched")
                 print("GUI discovered 3 publishers, verified 2 catalogues, found 3 editions")
                 print("1831 Frankenstein", event["post"], "v1", event["v1"], "v2", event["v2"])
-                print("Original upload 0 · Northstar upload", event["bytes"], "· desktop download", event["bytes"])
+                print("After loss · Northstar upload", event["bytes"], "· desktop download", event["bytes"])
                 print("Book SHA-256", event["sha256"])
             elif event["event"] == "seed":
                 row = live.north.seeds[42324].row

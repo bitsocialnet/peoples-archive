@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import threading
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "cross-app"), str(ROOT / "handoff")]
@@ -17,6 +18,8 @@ from lab import actor, check_private, isolated, kubo
 from editions import BOOKS, source
 from reader import require
 from transport import hybrid, lt, packing
+sys.path.insert(0, str(ROOT / "desktop/src"))
+from torrent import transfer
 
 
 def run_seed(meta, parent, queue, stop):
@@ -31,12 +34,14 @@ def run_seed(meta, parent, queue, stop):
 class Seed:
     """One real libtorrent process, with a copy that belongs only to it."""
 
-    def __init__(self, path, pg):
+    def __init__(self, path, pg, retained=None):
         title, author, year, sha256 = BOOKS[pg]
         folder = path / f"pg-{pg}"
         folder.mkdir(parents=True)
         text = folder / "book.txt"
-        text.write_bytes(source(pg))
+        data = retained.read_bytes() if retained else source(pg)
+        require(hashlib.sha256(data).hexdigest() == sha256, "retained edition changed")
+        text.write_bytes(data)
         meta, info = packing.build(folder.name, {text.name: text}, "indexed")
         ids = packing.identity(info)
         self.row = dict(title=title, author=author, pg=pg, year=year, sha256=sha256,
@@ -76,12 +81,12 @@ class Indexer:
     seeds: dict
 
 
-def publish(stack, directory, key, swarm, parent, name, books):
+def publish(stack, directory, key, swarm, parent, name, books, retained=None):
     home = parent / "node"
     node = stack.enter_context(actor(home, swarm, [directory]))
     seeds = {}
     for pg in books:
-        seed = Seed(parent / "seeds", pg)
+        seed = Seed(parent / "seeds", pg, (retained or {}).get(pg))
         stack.callback(seed.close)
         seed.start()
         seeds[pg] = seed
@@ -96,8 +101,29 @@ def publish(stack, directory, key, swarm, parent, name, books):
     if result.returncode:
         raise RuntimeError(result.stderr.replace(node["rpc"], "[private node]")[:1800])
     entry = Indexer(name, home, cid=cid, seeds=seeds, **json.loads(result.stdout))
-    print("Published", name, "·", len(books), "editions ·", entry.post)
+    print("Published", name, "·", entry.author, "·", entry.post)
     return entry
+
+
+def acquire(directory, key, swarm, pg, original, folder):
+    # Keep only verified bytes, not a local copy of the old announcement DAG.
+    # Each new publisher will pack, sign and serve its own independent snapshot.
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        home = Path(temp) / "acquisition"
+        with actor(home, swarm, [directory]) as node:
+            request = dict(**node, directory=key, pg=pg, sha256=BOOKS[pg][3])
+            result = subprocess.run(["node", "desktop/lab/select.mjs"], cwd=ROOT, timeout=40,
+                                    input=json.dumps(request), text=True, capture_output=True, env=isolated(home))
+            require(result.returncode == 0 and result.stdout, "could not discover the original edition")
+            selected = json.loads(result.stdout)
+            require(selected["post"] == original.post and selected["author"] == original.author,
+                    "unexpected original publisher")
+            transfer(Path(temp), selected["book"], "download", threading.Event())
+            output = folder / f"retained-{pg}.txt"
+            (Path(temp) / f"pg-{pg}/book.txt").rename(output)
+    require(hashlib.sha256(output.read_bytes()).hexdigest() == BOOKS[pg][3], "bad acquisition")
+    print("Northstar retained", output.stat().st_size, "bytes from the original via BitTorrent")
+    return output
 
 
 @dataclass
@@ -110,8 +136,8 @@ class Network:
 
 @contextmanager
 def network():
-    # Keep the independent directory up throughout. No reader exists while the
-    # original is running. Peer links bootstrap IPFS, never pass book metadata.
+    # Keep the independent directory up throughout. The final desktop reader
+    # and its PKC node do not exist during the initial preservation transfer.
     with tempfile.TemporaryDirectory(prefix="pa-net-") as temp, ExitStack() as live:
         base = Path(temp).resolve()
         swarm = secrets.token_hex(32)
@@ -121,12 +147,16 @@ def network():
             original = publish(first, directory, key, swarm, Path(old), "First Editions", [42324])
             for name in ("north", "river"):
                 (base / name).mkdir()
-            north = publish(live, directory, key, swarm, base / "north", "Northstar Library", [42324, 41445])
+            copy = acquire(directory, key, swarm, 42324, original, Path(old))
+            north = publish(live, directory, key, swarm, base / "north", "Northstar Library", [42324, 41445],
+                            retained={42324: copy})
             river = publish(live, directory, key, swarm, base / "river", "Riverbank Books", [41445, 46])
             require(len({i.author for i in [original, north, river]}) == 3, "publisher identity reused")
             require(original.seeds[42324].row["v2"] == north.seeds[42324].row["v2"], "different book")
             require(original.seeds[42324].row["port"] != north.seeds[42324].row["port"], "same seed")
         require(not Path(old).exists() and original.seeds[42324].process.exitcode == 0, "origin still running")
+        require(original.seeds[42324].stats["uploaded"] == north.seeds[42324].row["bytes"],
+                "original transfer did not match retained copy")
         print("Original PKC, IPFS and seed stopped. Original storage retired.")
         fresh = base / "new-reader"
         require(not fresh.exists(), "reader is warm")
