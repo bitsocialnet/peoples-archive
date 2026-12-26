@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="data:," />
+    <title>Frankenstein | People’s Archive</title>
+    <style>
+      :root {
+        --ink: #142d46;
+        --muted: #516475;
+        --teal: #00665b;
+        --mist: #eff5f5;
+        --line: #d3dfe2;
+        --paper: #fff;
+        --serif: Charter, 'Iowan Old Style', Georgia, serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font:
+          16px/1.48 'Avenir Next',
+          'Segoe UI',
+          sans-serif;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      a,
+      summary,
+      .action {
+        color: var(--teal);
+        cursor: pointer;
+        text-underline-offset: 0.2em;
+      }
+      button {
+        background: none;
+        border: 0;
+        padding: 0;
+      }
+      button:hover,
+      a:hover,
+      summary:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+      }
+      :focus-visible {
+        outline: 3px solid #296bb1;
+        outline-offset: 4px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      fieldset {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--serif);
+        font-weight: 600;
+        line-height: 1.13;
+      }
+      h1 {
+        font-size: clamp(39px, 4.2vw, 60px);
+        letter-spacing: -0.043em;
+      }
+      h2 {
+        font-size: 29px;
+        letter-spacing: -0.024em;
+      }
+      h3 {
+        font-size: 21px;
+        letter-spacing: -0.01em;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      .bar,
+      main,
+      footer {
+        width: min(1170px, 91vw);
+        margin-inline: auto;
+      }
+      .bar,
+      .mast,
+      .meta,
+      .options,
+      .head,
+      .filters,
+      .record-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .bar {
+        min-height: 72px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        font: 700 26px/1.1 var(--serif);
+        letter-spacing: -0.034em;
+      }
+      .bar .action {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .mast {
+        padding: clamp(24px, 3vw, 42px) 0 28px;
+        align-items: center;
+      }
+      .by {
+        font: 21px/1.3 var(--serif);
+        color: var(--muted);
+        margin-top: 5px;
+      }
+      fieldset {
+        padding: 0;
+        border: 0;
+        min-width: 0;
+      }
+      .stage {
+        text-align: right;
+      }
+      .stage legend {
+        float: left;
+        width: 100%;
+        margin-bottom: 6px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .options {
+        clear: both;
+        gap: 0;
+        justify-content: flex-end;
+      }
+      .options label {
+        position: relative;
+        cursor: pointer;
+      }
+      .options input {
+        position: absolute;
+        opacity: 0;
+      }
+      .options span {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 9px 16px;
+        border: 1px solid #abc0c3;
+      }
+      .options label:first-child span {
+        border-radius: 8px 0 0 8px;
+      }
+      .options label:last-child span {
+        border-radius: 0 8px 8px 0;
+        border-left: 0;
+      }
+      .options input:checked + span {
+        background: var(--ink);
+        color: #fff;
+        border-color: var(--ink);
+      }
+      .options input:focus-visible + span {
+        outline: 3px solid #296bb1;
+        outline-offset: 4px;
+        position: relative;
+        z-index: 1;
+      }
+      .options label:hover span {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .spread {
+        display: grid;
+        grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+        gap: clamp(32px, 5vw, 76px);
+        align-items: start;
+      }
+      .editions {
+        display: flex;
+        justify-content: center;
+        align-items: stretch;
+        gap: clamp(16px, 2.1vw, 36px);
+        background: #e8f0f2;
+        border-radius: 12px;
+        padding: 26px 26px 0;
+      }
+      .edition {
+        width: 44%;
+        padding: 0 0 15px;
+        position: relative;
+        display: grid;
+        justify-items: center;
+        align-content: start;
+      }
+      .edition::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 8%;
+        width: 84%;
+        height: 4px;
+        background: transparent;
+        border-radius: 6px 6px 0 0;
+      }
+      .edition[aria-pressed='true']::after {
+        background: var(--teal);
+      }
+      .edition[aria-pressed='true'] .year {
+        color: var(--teal);
+      }
+      .edition:hover {
+        text-decoration: none;
+      }
+      .jacket {
+        position: relative;
+        display: block;
+        width: min(90%, 150px);
+        aspect-ratio: 0.705;
+        isolation: isolate;
+        border-radius: 4px 2px 2px 4px;
+        overflow: hidden;
+        color: #ffe7b2;
+        background: #203956;
+        box-shadow:
+          2px 2px 2px #12263933,
+          5px 9px 12px -5px #142b494f,
+          inset 2px 1px 2px #fff3,
+          inset -2px 0 2px #05193242;
+      }
+      .edition:last-child .jacket {
+        background: #0b514d;
+      }
+      .jacket::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: linear-gradient(
+          90deg,
+          #0003,
+          transparent 3%,
+          #ffffff13 5%,
+          #0003 6.5%,
+          #fff1 7.5%,
+          transparent 9%
+        );
+      }
+      .jacket svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .year {
+        font: 600 24px/1 var(--serif);
+        margin: 18px 0 3px;
+      }
+      .descriptor {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .jacket {
+          transition: transform 0.18s ease-out;
+        }
+        .edition:hover .jacket {
+          transform: translateY(-4px);
+        }
+      }
+      .opening {
+        padding-top: 24px;
+      }
+      .opening p {
+        margin-block: 10px;
+        font-size: 16px;
+      }
+      .opening summary {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .opening details {
+        margin-top: 16px;
+      }
+      .headings {
+        display: grid;
+        gap: 4px;
+        margin: 12px 0;
+        font-size: 14px;
+      }
+      .headings div {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .headings div span:last-child {
+        color: var(--muted);
+      }
+      code {
+        font:
+          13px/1.55 ui-monospace,
+          Menlo,
+          monospace;
+        overflow-wrap: anywhere;
+        display: block;
+        color: var(--muted);
+      }
+      .notes {
+        min-width: 0;
+      }
+      .head {
+        padding: 0 0 14px;
+        align-items: baseline;
+      }
+      .head .count {
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .filters {
+        gap: 5px 22px;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        font-size: 14px;
+      }
+      .filters label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        min-height: 34px;
+      }
+      input[type='checkbox'] {
+        accent-color: var(--teal);
+        width: 17px;
+        height: 17px;
+        margin: 0;
+      }
+      .info {
+        background: var(--mist);
+        padding: 11px 15px;
+        margin-top: 14px;
+        border-radius: 6px;
+        font-size: 14px;
+        color: #294e53;
+      }
+      article {
+        padding: 19px 0;
+        overflow-wrap: anywhere;
+      }
+      article + article {
+        border-top: 1px solid var(--line);
+      }
+      .meta {
+        font-size: 14px;
+        color: var(--muted);
+        gap: 6px 9px;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+      }
+      .meta b {
+        color: var(--teal);
+        font-weight: 650;
+      }
+      .meta .new {
+        color: #874311;
+        margin-left: auto;
+        font-weight: 600;
+      }
+      article h3 {
+        margin: 8px 0 0;
+      }
+      article p {
+        font-size: 16px;
+        margin-top: 7px;
+      }
+      .record-line {
+        align-items: flex-start;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        margin-top: 9px;
+        gap: 10px 20px;
+        font-size: 14px;
+      }
+      .record-line .action {
+        text-decoration: underline;
+      }
+      .record {
+        padding: 10px 12px 0 0;
+        font-size: 14px;
+      }
+      .record code {
+        margin-bottom: 6px;
+      }
+      .caution {
+        border-inline-start: 3px solid #b46518;
+        padding-left: 12px;
+        font-size: 14px;
+        color: #80400c;
+        margin-block: 12px;
+      }
+      .empty {
+        padding: 32px 0;
+        max-width: 37ch;
+      }
+      .empty p {
+        margin-bottom: 10px;
+      }
+      footer {
+        padding: 22px 0 35px;
+        margin-top: 30px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 14px;
+      }
+      dialog {
+        width: min(480px, 91vw);
+        color: var(--ink);
+        border: 0;
+        border-radius: 13px;
+        padding: 28px;
+        line-height: 1.55;
+      }
+      dialog p {
+        margin-block: 16px;
+      }
+      dialog::backdrop {
+        background: #0b21365c;
+      }
+      dialog button {
+        display: block;
+        margin-left: auto;
+        background: var(--ink);
+        color: white;
+        padding: 8px 18px;
+        border-radius: 6px;
+      }
+      @media (max-width: 850px) {
+        .spread {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 36px;
+        }
+        .bar,
+        main,
+        footer {
+          max-width: 626px;
+        }
+        .mast {
+          flex-wrap: wrap;
+          gap: 16px;
+        }
+        .stage {
+          text-align: left;
+        }
+        .stage legend {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        .options span {
+          padding: 9px 11px;
+        }
+        .editions {
+          padding: 20px 14px 0;
+        }
+        .edition {
+          width: 43%;
+        }
+        .jacket {
+          width: min(87%, 125px);
+        }
+        .head {
+          padding-bottom: 7px;
+        }
+      }
+      @media (max-width: 580px) {
+        .bar {
+          min-height: 62px;
+        }
+        .brand {
+          font-size: 22px;
+          gap: 6px;
+        }
+        .brand svg {
+          width: 23px;
+        }
+        .bar .action {
+          font-size: 14px;
+        }
+        .bar .action span {
+          display: none;
+        }
+        .options span {
+          padding-inline: 13px;
+        }
+        .mast {
+          padding-block: 20px;
+        }
+        .by {
+          font-size: 19px;
+        }
+        .descriptor {
+          font-size: 13px;
+        }
+        .year {
+          font-size: 21px;
+          margin-top: 14px;
+        }
+        .filters {
+          gap: 3px 14px;
+        }
+        .filters label {
+          font-size: 13px;
+        }
+        .head h2 {
+          font-size: 24px;
+        }
+        .opening {
+          padding-top: 18px;
+        }
+        .spread {
+          gap: 28px;
+        }
+        .edition {
+          padding-bottom: 12px;
+        }
+        .opening p {
+          font-size: 15px;
+        }
+        .meta .new {
+          margin-left: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <pattern id="gilt" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+          <path d="M1 0v3" stroke="currentColor" stroke-width=".8" />
+        </pattern>
+        <symbol id="binding" viewBox="0 0 170 241">
+          <g fill="none" stroke="currentColor">
+            <path d="M19 11h140v219H19z" opacity=".8" />
+            <path d="M23 18q3 0 3-3h126q0 3 3 3v205q-3 0-3 3H26q0-3-3-3z" stroke-width=".6" />
+            <path d="M27 81h124M27 184h124M27 188h124M56 48h66" stroke-width=".45" />
+            <path d="M29 22q10-2 14 2m-14-2q-2 9 2 14m118-14q-10-2-14 2m14-2q2 9-2 14" />
+            <circle cx="89" cy="33" r="3" />
+            <path d="M84 33H61m33 0h23m-28-5v10" stroke-width=".65" />
+            <path d="M28 178L59 144 77 161 107 123 126 146 136 141 151 158v21H28z" fill="url(#gilt)" />
+            <path
+              d="M29 153L49 132 55 139 68 123 87 144m-25 34 29-34 7 11 8-7 12 16 6-3 16 18m-74-2 15-24 8-8 9 21m9-42-5 16 7-5 2 3 5-2 10 10M57 145l-4 9 7-4 4 5 1-4"
+            />
+            <path
+              d="M30 106h37m-30 4h15m49-17h39m-6 7h15m-38 9h15m-84 3h34m41 4h16m-77-19h16m52 35h13M40 118h10"
+              stroke-width=".55"
+            />
+          </g>
+          <g fill="currentColor" font-family="Georgia,serif" text-anchor="middle">
+            <text x="89" y="65" font-size="16.5" letter-spacing=".15">Frankenstein</text>
+            <text x="89" y="76" font-size="6.8" font-style="italic">The Modern Prometheus</text>
+            <text x="89" y="217" font-size="8.5" letter-spacing=".45">Mary Shelley</text>
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <svg width="30" height="33" viewBox="0 0 34 36" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" fill="none">
+              <path d="M3 5h6v26H3zM13 3h6v28h-6zM3 11h6m4 14h6" />
+              <path d="M21 7l5-1.6 7 24-5 1.6zM23 13l5-1.6" stroke="#00665b" />
+            </g>
+          </svg>
+          People’s Archive
+        </div>
+        <button class="action" id="about" aria-label="About this offline trial">
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <path d="M10 11h2v6m-2 0h4m-2-9V6" />
+          </svg>
+          <span>About this offline trial</span>
+        </button>
+      </div>
+    </header>
+    <main>
+      <div class="mast">
+        <div>
+          <h1>Frankenstein</h1>
+          <p class="by">Mary Wollstonecraft Shelley</p>
+        </div>
+        <fieldset class="stage">
+          <legend>Discussion snapshot</legend>
+          <div class="options">
+            <label><input type="radio" name="stage" value="before" /><span>First reading</span></label>
+            <label><input type="radio" name="stage" value="after" checked /><span>After shutdown</span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="spread">
+        <section aria-label="Compare editions">
+          <div class="editions" role="group" aria-label="Choose an edition">
+            <button class="edition" data-pg="41445" aria-pressed="false">
+              <span class="jacket">
+                <svg viewBox="0 0 170 241" aria-hidden="true">
+                  <use href="#binding" />
+                  <g fill="currentColor">
+                    <path d="M94 94a15 15 0 1 0 10 23 15 15 0 0 1-10-23Z" />
+                    <path d="m52 87 1 4 4 1-4 1-1 4-1-4-4-1 4-1zm68 30 1 4 4 1-4 1-1 4-1-4-4-1 4-1z" />
+                    <text x="89" y="205" font-size="14" font-family="Georgia,serif" text-anchor="middle">
+                      1818
+                    </text>
+                  </g>
+                </svg>
+              </span>
+              <span class="year">1818</span><span class="descriptor">First edition</span>
+            </button>
+            <button class="edition" data-pg="42324" aria-pressed="true">
+              <span class="jacket">
+                <svg viewBox="0 0 170 241" aria-hidden="true">
+                  <use href="#binding" />
+                  <g fill="currentColor">
+                    <path d="M96 84 78 110 86 108 75 125 82 121 77 137 95 113 86 116 96 101 87 104Z" />
+                    <path d="M94 103l28-7-10 5 20-3-28 8 6-5zM81 118l-22 2 5 4-19 1 25 1-6-5z" />
+                    <text x="89" y="205" font-size="14" font-family="Georgia,serif" text-anchor="middle">
+                      1831
+                    </text>
+                  </g>
+                </svg>
+              </span>
+              <span class="year">1831</span><span class="descriptor">Revised edition</span>
+            </button>
+          </div>
+          <div class="opening" aria-live="polite">
+            <h3 id="answer"></h3>
+            <p id="proof"></p>
+            <a id="source" rel="noreferrer" target="_blank"></a>
+            <details id="file">
+              <summary>Check the opening pages</summary>
+              <div id="headings" class="headings"></div>
+              <p>
+                Line numbers refer to the plain text used in the trial. Its SHA-256 digest identifies this
+                particular copy.
+              </p>
+              <code id="digest"></code>
+            </details>
+          </div>
+        </section>
+        <section class="notes" aria-labelledby="discussion">
+          <div class="head">
+            <h2 id="discussion"></h2>
+            <span class="count" id="count" aria-live="polite"></span>
+          </div>
+          <div class="filters" role="group" aria-label="Include reading groups">
+            <label><input type="checkbox" value="Gothic literature" checked />Gothic literature</label>
+            <label><input type="checkbox" value="Textual criticism" checked />Textual criticism</label>
+          </div>
+          <p class="info" id="info"></p>
+          <div id="messages"></div>
+          <div class="empty" hidden>
+            <p id="empty"></p>
+            <button class="action" id="show">Show both groups</button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      Offline replay of a private test on 26 December 2026. All four comments were scripted. The two covers are
+      illustrations.
+    </footer>
+    <dialog id="method" aria-labelledby="aboutTitle">
+      <h2 id="aboutTitle">How the notes travelled</h2>
+      <p>
+        Two readers posted Gutenberg links in Seedit. A third used 5chan to reply in the 1818 thread with a link to
+        the 1831 text. The first snapshot joins those three messages by the edition each one cites.
+      </p>
+      <p>
+        The People’s Archive reader then shut down. A fourth reader disputed the date in Seedit. Bitsocial Forum
+        found both threads. A separate Bitsocial Indexer kept all four messages before both communities shut down
+        too.
+      </p>
+      <p>
+        We verified the signatures and record IDs at export. The app labels come from the test log. The reading
+        groups ran on one Mac with disposable identities. This page never connects to a node or downloads books.
+      </p>
+      <button id="close" type="button">Close</button>
+    </dialog>
+    <script id="snapshot" type="application/json">
+      {
+        "works": [
+          {
+            "author": "Mary Wollstonecraft Shelley",
+            "bytes": 438113,
+            "cid": "bafybeiagi4q74q6rbomuhbw5iaovfmcqrmw4hr2ue6e662elbi3435j3fi",
+            "pg": 41445,
+            "sha256": "85a886149fa00299886418735122ffe3948bd9c1a14d9c501047787b5067db88",
+            "title": "Frankenstein",
+            "year": 1818
+          },
+          {
+            "author": "Mary Wollstonecraft Shelley",
+            "bytes": 465869,
+            "cid": "bafybeiayxsnlphnce4bddsopnokuysii5ht3rxcprwvs6cfrivnmesloya",
+            "pg": 42324,
+            "sha256": "a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5",
+            "title": "Frankenstein",
+            "year": 1831
+          }
+        ],
+        "notes": [
+          {
+            "pg": 42324,
+            "cid": "QmWYenWyz9GVvS8GJnXtt1DouwgQ7chP8Z98uhVPCXwS44",
+            "community": "12D3KooWJshyS2dcJz8xzCYGXXHJoMnkuM9HS3KFDcZCN8WBUUpT",
+            "title": "Which Frankenstein has the later introduction?",
+            "content": "Use the revised edition from 1831. The seminar link points to the earlier text.",
+            "thread": null,
+            "parentPg": null,
+            "alias": false,
+            "source": "Textual criticism",
+            "app": "Seedit",
+            "after": false
+          },
+          {
+            "pg": 42324,
+            "cid": "QmTsxp2ZF58wub6PB8NwSxL3THM1pzXevXwk5PgdqDK1jP",
+            "community": "12D3KooWB19Xntjd8kazq9xBLY148kczAPVaYPsT3tVAAYfR7A3H",
+            "title": "",
+            "content": "One correction for our seminar. The new introduction is in the revised text at https://www.gutenberg.org/ebooks/42324",
+            "thread": "QmRp4vdm9DLUiuo4ZKSHbcvLaL3yTgfQEQ5nW4788aASfF",
+            "parentPg": 41445,
+            "alias": true,
+            "source": "Gothic literature",
+            "app": "5chan",
+            "after": false
+          },
+          {
+            "pg": 42324,
+            "cid": "QmZqXutajghKxuq7Br6JR42MKXzgqiTHqErNLTvwHM1Roq",
+            "community": "12D3KooWJshyS2dcJz8xzCYGXXHJoMnkuM9HS3KFDcZCN8WBUUpT",
+            "title": "",
+            "content": "I disagree. This copy is from 1818 and has no new introduction. https://www.gutenberg.org/ebooks/42324",
+            "thread": "QmWYenWyz9GVvS8GJnXtt1DouwgQ7chP8Z98uhVPCXwS44",
+            "parentPg": 42324,
+            "alias": false,
+            "source": "Textual criticism",
+            "app": "Seedit",
+            "after": true
+          },
+          {
+            "pg": 41445,
+            "cid": "QmRp4vdm9DLUiuo4ZKSHbcvLaL3yTgfQEQ5nW4788aASfF",
+            "community": "12D3KooWB19Xntjd8kazq9xBLY148kczAPVaYPsT3tVAAYfR7A3H",
+            "title": "Read the 1818 Frankenstein for our seminar",
+            "content": "This is the first edition. Compare the later introduction in s/12D3KooWJshyS2dcJz8xzCYGXXHJoMnkuM9HS3KFDcZCN8WBUUpT.",
+            "thread": null,
+            "parentPg": null,
+            "alias": true,
+            "source": "Gothic literature",
+            "app": "Seedit",
+            "after": false
+          }
+        ]
+      }
+    </script>
+    <script>
+      'use strict';
+      const byId = (id) => document.getElementById(id);
+      const { works, notes } = JSON.parse(byId('snapshot').textContent);
+      const buttons = [...document.querySelectorAll('.edition')];
+      const groups = [...document.querySelectorAll('.filters input')];
+      let selected = 42324;
+      function element(tag, text, cls) {
+        const el = document.createElement(tag);
+        if (text) el.textContent = text;
+        if (cls) el.className = cls;
+        return el;
+      }
+      function showBook(pg, move = false) {
+        selected = pg;
+        for (const button of buttons)
+          button.setAttribute('aria-pressed', String(Number(button.dataset.pg) === pg));
+        const book = works.find((work) => work.pg === pg);
+        const revised = book.year === 1831;
+        byId('answer').textContent = revised
+          ? 'Shelley added an introduction in 1831.'
+          : 'The first edition opens with a preface.';
+        byId('proof').textContent = revised
+          ? 'The title page credits the author with a new introduction. It begins on line 60, before the preface.'
+          : 'The 1818 text goes from the dedication to the preface and the first letter. The later introduction is absent.';
+        byId('source').href = 'https://www.gutenberg.org/ebooks/' + pg;
+        byId('source').textContent = 'Project Gutenberg #' + pg + ' ↗';
+        byId('digest').textContent = book.sha256;
+        byId('headings').replaceChildren();
+        const sections = revised
+          ? [
+              ['Title page dated 1831', 55],
+              ['Introduction', 60],
+              ['Preface', 269],
+              ['Letter I', 341],
+            ]
+          : [
+              ['Title page dated 1818', 55],
+              ['Preface', 78],
+              ['Letter I', 149],
+            ];
+        for (const [name, line] of sections) {
+          const row = element('div');
+          row.append(element('span', name), element('span', 'Line ' + line));
+          byId('headings').append(row);
+        }
+        byId('discussion').textContent = 'Notes on the ' + book.year + ' edition';
+        render();
+        if (move) {
+          const active = document.querySelector('.edition[aria-pressed=true]');
+          active.focus({ preventScroll: true });
+          active.scrollIntoView({ block: 'center' });
+        }
+      }
+      function message(note) {
+        const article = element('article');
+        const meta = element('div', '', 'meta');
+        meta.append(element('b', note.app), element('span', note.source));
+        if (note.after) meta.append(element('span', 'After shutdown', 'new'));
+        article.append(meta);
+        if (note.title) article.append(element('h3', note.title));
+        const ref = 'https://www.gutenberg.org/ebooks/' + note.pg;
+        let body = note.content.replace(' at ' + ref, ' at Gutenberg #' + note.pg).replace(' ' + ref, '');
+        for (const source of notes) body = body.replace('s/' + source.community, source.source);
+        article.append(element('p', body.trim().replace(/([^.!?])$/, '$1.')));
+        if (note.after)
+          article.append(
+            element(
+              'p',
+              'The date conflicts with the 1831 title page. The opening pages include the introduction.',
+              'caution',
+            ),
+          );
+        const line = element('div', '', 'record-line');
+        const summary = element('button', 'View record', 'action');
+        const record = element('div', '', 'record');
+        record.hidden = true;
+        record.id = 'id-' + note.cid;
+        summary.setAttribute('aria-controls', record.id);
+        summary.setAttribute('aria-expanded', 'false');
+        summary.onclick = () => {
+          record.hidden = !record.hidden;
+          summary.textContent = record.hidden ? 'View record' : 'Hide record';
+          summary.setAttribute('aria-expanded', String(!record.hidden));
+        };
+        if (note.parentPg && note.parentPg !== note.pg) {
+          const parent = works.find((w) => w.pg === note.parentPg);
+          const jump = element('button', 'From the ' + parent.year + ' thread', 'action');
+          jump.onclick = () => showBook(parent.pg, true);
+          line.append(jump);
+        }
+        const elsewhere = notes.find((reply) => reply.thread === note.cid && reply.pg !== note.pg);
+        if (elsewhere) {
+          const target = works.find((w) => w.pg === elsewhere.pg);
+          const jump = element('button', 'Read the reply about ' + target.year, 'action');
+          jump.onclick = () => showBook(target.pg, true);
+          line.append(jump);
+        }
+        line.append(summary);
+        record.append(
+          element(
+            'div',
+            note.alias
+              ? 'Thread alias. The community supplied the signing key.'
+              : 'Public signing key. No personal identity was checked.',
+          ),
+          element('p', note.content),
+          element('p', 'Gutenberg #' + note.pg + ' cited in ' + (note.thread ? 'the reply.' : 'the link field.')),
+        );
+        for (const [label, value] of [
+          ['Record ID', note.cid],
+          ['Thread ID', note.thread],
+          ['Community key', note.community],
+        ]) {
+          if (value) record.append(element('b', label), element('code', value));
+        }
+        article.append(line, record);
+        return article;
+      }
+      function render() {
+        const after = document.querySelector('input[name=stage]:checked').value === 'after';
+        const enabled = groups.filter((g) => g.checked).map((g) => g.value);
+        const visible = notes.filter(
+          (n) => n.pg === selected && (after || !n.after) && enabled.includes(n.source),
+        );
+        byId('count').textContent = visible.length + (visible.length === 1 ? ' note' : ' notes');
+        byId('info').textContent = after
+          ? 'The Indexer kept both threads, including a new reply written after People’s Archive closed.'
+          : 'The first reader followed a mention from Gothic literature to Textual criticism and found both editions.';
+        byId('messages').replaceChildren(...visible.map(message));
+        document.querySelector('.empty').hidden = visible.length !== 0;
+        byId('empty').textContent = enabled.length
+          ? 'This group has no direct citation for this edition.'
+          : 'Both groups are hidden. The catalogue still shows the edition and its source.';
+      }
+      byId('show').onclick = () => {
+        for (const g of groups) g.checked = true;
+        render();
+        groups[0].focus();
+      };
+      byId('about').onclick = () => byId('method').showModal();
+      byId('close').onclick = () => byId('method').close();
+      for (const button of buttons) button.onclick = () => showBook(Number(button.dataset.pg));
+      for (const filter of document.querySelectorAll('input')) filter.onchange = render;
+      showBook(selected);
+    </script>
+  </body>
+</html>
