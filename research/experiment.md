@@ -11,7 +11,7 @@ Open [the compact study](../study/index.html) in a browser. The larger rendition
 * The [Wikisource versions list](https://en.wikisource.org/w/index.php?title=Frankenstein,_or_the_Modern_Prometheus&oldid=12297017) adds an 1823 lead. Three entries are manually described, and exactly two edition matches are hand-curated. This is a tiny second source, with no automatic entity resolution. The [Frankenstein Variorum](https://frankensteinvariorum.org/) is an example of a richer resource an edition specialist could point readers to.
 * The complete study starts from 79,826 records and groups two pairs. Its default query returns 10 results from 12 records. The compact copy has 25 Gutenberg rows and three Wikisource entries. The initial expectation of nine results failed on the full sample. A contributor to record 10414 is A. F. Frankenstein. Title hits now precede contributor-only matches, which remain discoverable.
 
-Headless Chromium and WebKit opened both sizes offline in isolated contexts. The checks exercised exact Gutenberg ID, source, language, media type, no results, paging on the larger file, mobile navigation at 375 px, note separation, saved items after reload and zero external page requests. The larger file was 9,519,511 bytes. A measured run took about 0.20 seconds from starting navigation to the load event in each engine. Across six warm example searches per engine, synchronous input handling took 3.3–8.9 ms in Chromium and 5–8 ms in WebKit. Those times exclude painting and are observations on this Mac, not performance targets. Provider navigation is intentionally outside this test.
+Headless Chromium and WebKit opened both sizes offline in isolated contexts. The checks exercised exact Gutenberg ID, source, language, media type, no results, paging on the larger file, mobile navigation at 375 px, note separation, saved items after reload and zero external page requests. The larger file was 9,519,511 bytes. Two measured runs took 0.20–0.21 seconds from starting navigation to the load event in each engine. Across six warm example searches per engine per run, synchronous input handling took 3.3–10 ms in Chromium and 4–8 ms in WebKit. Those times exclude painting and are observations on this Mac, not performance targets. Provider navigation is intentionally outside this test.
 
 ## 2. Can Bitsocial carry useful proof without carrying every record?
 
@@ -36,7 +36,7 @@ Rough sizing at this sample's 213 bytes per indexed row would give 2.13 GB for 1
 
 ## Reproduce
 
-From the repository root. The compact copy and Python restore test need no package install. The full rebuild uses the [catalogue CSV](https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv). It checks the reference examples before replacing the ignored local HTML. Use an archived CSV with the digest above for exact reproduction. New totals can change the example assertions.
+From the repository root. The compact copy and Python restore test need no package install. The full rebuild uses the [catalogue CSV](https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv). It checks the reference examples before replacing the ignored local HTML. The exact input is retained outside Git on the original Mac as `local/pg_catalog-2026-12-20.csv.gz`. Decompress it to obtain the CSV with the digest above. New totals can change the example assertions.
 
 ```sh
 python3 study/restore.py
