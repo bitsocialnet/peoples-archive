@@ -22,6 +22,7 @@ The project can avoid custody of books. The reader stores metadata. Libraries su
 
 ## Research
 
+- [Which projects can already keep a library running?](research/competition.md)
 - [What disappeared, what survived and how the old interface worked](research/annas-archive.md)
 - [The reader experience, Bitsocial architecture, failure cases and rights decisions](research/design.md)
 - [Measured offline search, signed corrections and SQLite rollback](research/experiment.md)
