@@ -4,6 +4,8 @@ import { Library } from './library.mjs';
 
 export class Controller {
   indexes = [];
+  // Held for this session only, so a later removal by the community sticks.
+  talk = [];
   title = '';
   connection = null;
   status = 'offline';
@@ -42,6 +44,7 @@ export class Controller {
         available: books.length,
       })),
       rows: editions(this.indexes),
+      talk: this.talk,
       saved: this.library.rows().map((row) => ({ ...row, canSeed: !!this.activeSwarm(row.id) })),
       damaged: this.library.damaged,
       job: this.job,
@@ -61,6 +64,7 @@ export class Controller {
       return false;
     }
     if (this.indexes[0]?.record.directory !== next.directory) this.indexes = [];
+    this.talk = [];
     this.connection = next;
     this.title = '';
     return this.refresh();
@@ -78,6 +82,7 @@ export class Controller {
       signal: abort.signal,
       onProgress: (result) => {
         this.indexes = includeCached(result.indexes, previous);
+        this.talk = result.talk;
         this.title = result.title;
         this.rejected = result.rejected;
         this.limited = result.limited;

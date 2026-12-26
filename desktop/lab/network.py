@@ -106,6 +106,17 @@ def publish(stack, directory, key, swarm, routers, parent, name, books, retained
     return entry
 
 
+def discuss(directory, key, swarm, parent):
+    # Readers write from a node of their own, apart from every publisher.
+    home = parent / "readers"
+    with actor(home, swarm, [directory]) as node:
+        result = subprocess.run(["node", "desktop/lab/discuss.mjs"], cwd=ROOT, timeout=60,
+                                input=json.dumps(dict(**node, communityPublicKey=key)),
+                                env=isolated(home), capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.replace(node["rpc"], "[private node]")[:1800])
+
+
 def acquire(directory, key, swarm, pg, original, folder):
     # Keep only verified bytes, not a local copy of the old announcement DAG.
     # Each new publisher will pack, sign and serve its own independent snapshot.
@@ -192,6 +203,7 @@ def network(progress=lambda _: None):
             require(original.seeds[42324].port != north.seeds[42324].port, "same seed")
             require(all(seed.port not in routers for index in (original, north, river)
                         for seed in index.seeds.values()), "bootstrap accidentally named a seed")
+            discuss(directory, key, swarm, Path(old))
             progress("retire")
         require(not Path(old).exists() and original.seeds[42324].process.exitcode == 0, "origin still running")
         require(original.seeds[42324].stats["uploaded"] == north.seeds[42324].row["bytes"],

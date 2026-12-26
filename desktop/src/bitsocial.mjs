@@ -1,5 +1,6 @@
 import { validateCid } from '../../../modelswarm/src/lib/discussion-client-protocol.ts';
 import { MAX_INDEXERS, latest, readHead, validateDirectory, withSnapshot } from './catalogue.mjs';
+import { cites, readTalk, thread } from './talk.mjs';
 
 export function connection({ rpc, directory }) {
   // A local, authenticated PKC node is the only service the reader calls.
@@ -110,6 +111,7 @@ async function posts(call, community, directory) {
     if (cid) page = await load(cid, 1024 * 1024);
   }
   const found = [];
+  const talk = [];
   let limited = false;
   for (let n = 0; page; n++) {
     for (const { comment, commentUpdate: u } of page.comments) {
@@ -120,6 +122,7 @@ async function posts(call, community, directory) {
       }
       if (typeof comment.content === 'string' && comment.content.includes('peoples-archive/index/1'))
         found.push({ post: u.cid, raw: JSON.stringify(comment) });
+      else if (cites({ comment, commentUpdate: u })) talk.push(thread({ comment, commentUpdate: u }));
     }
     if (!page.nextCid) break;
     if (limited || n === 2) {
@@ -128,13 +131,13 @@ async function posts(call, community, directory) {
     }
     page = await load(page.nextCid, 2 * 1024 * 1024);
   }
-  return { found, limited };
+  return { found, talk, limited };
 }
 
 export async function discover(options, { signal, onProgress = () => {}, timeout = 4000 } = {}) {
   const config = connection(options);
   return session(config, signal, async (call, community) => {
-    const { found, limited } = await posts(call, community, config.directory);
+    const { found, talk, limited } = await posts(call, community, config.directory);
     const checked = await Promise.allSettled(found.map((record) => readHead(config.directory, record)));
     const indexes = latest(checked.filter((r) => r.status === 'fulfilled').map((r) => r.value));
     const selected = indexes.slice(0, MAX_INDEXERS);
@@ -143,6 +146,7 @@ export async function discover(options, { signal, onProgress = () => {}, timeout
       rejected: checked.filter((r) => r.status === 'rejected').length,
       limited: limited || selected.length < indexes.length,
       indexes: selected,
+      talk: await readTalk(config.directory, talk),
     };
     onProgress(result);
     await Promise.all(

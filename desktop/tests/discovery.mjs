@@ -5,7 +5,7 @@ import { discover } from '../src/bitsocial.mjs';
 import { editions, restore, readHead, withSnapshot } from '../src/catalogue.mjs';
 
 const config = JSON.parse(readFileSync(0, 'utf8'));
-const { indexes, rejected } = await discover(config);
+const { indexes, rejected, talk } = await discover(config);
 for (const index of indexes) console.log(index.head.name, index.status, index.author, index.books.length);
 assert.equal(indexes.length, 3);
 assert.equal(new Set(indexes.map((i) => i.author)).size, 3);
@@ -17,6 +17,14 @@ assert.deepEqual(
 const rows = editions(indexes);
 assert.equal(rows.length, 3);
 assert.equal(rows.find((b) => b.year === 1818).sources.length, 2);
+// A reply that cites another edition shows up under both, still in its thread.
+const about = (pg) => talk.filter((m) => m.about.includes(pg)).map((m) => m.alias);
+assert.deepEqual(about(41445), ['Trial reader 1', 'Trial reader 2']);
+assert.deepEqual(about(42324), ['Trial reader 2']);
+assert.deepEqual(about(46), ['Trial reader 3']);
+assert.equal(new Set(talk.map((m) => m.author)).size, 3);
+const [question, answer] = talk.filter((m) => m.about.includes(41445));
+assert.equal(answer.thread, question.cid);
 const index = indexes[1];
 const { record } = index;
 assert.deepEqual((await restore(record)).books, index.books);
