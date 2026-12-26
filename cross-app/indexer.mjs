@@ -2,6 +2,9 @@
 // Run 'crawl' while the source communities are live and 'read' in a new process after they exit.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { buildServer } from '../local/cross/indexer/server/dist/api/server.js';
 import { getDb, storedCounts } from '../local/cross/indexer/server/dist/db/index.js';
 
@@ -61,6 +64,19 @@ try {
       original: JSON.parse(row.raw ?? 'null')?.comment,
     }));
     const hits = Object.fromEntries(Object.entries(searches).map(([k, v]) => [k, v.posts.map((p) => p.cid)]));
+    if (process.env.FEED_NODE) {
+      const address = await api.listen({ host: '127.0.0.1', port: 0 });
+      const loader = fileURLToPath(
+        new URL('../../bitsocial-feed-provider/node_modules/tsx/dist/esm/index.mjs', import.meta.url),
+      );
+      const child = fileURLToPath(new URL('feed.mjs', import.meta.url));
+      const { stdout } = await promisify(execFile)(process.env.FEED_NODE, ['--import', loader, child, address], {
+        env: { HOME: process.env.HOME, PATH: process.env.PATH },
+        timeout: 15_000,
+      });
+      hits.best = JSON.parse(stdout);
+      assert.deepEqual(new Set(hits.best), new Set(hits.subject));
+    }
     process.stdout.write(JSON.stringify({ records, hits }));
   } else throw Error('Expected crawl or read');
 } finally {

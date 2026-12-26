@@ -1,16 +1,17 @@
-Seedit accepted Gothic literature QmRp4vdm9DLUiuo4ZKSHbcvLaL3yTgfQEQ5nW4788aASfF
-Seedit accepted Textual criticism QmWYenWyz9GVvS8GJnXtt1DouwgQ7chP8Z98uhVPCXwS44
+Seedit accepted Gothic literature QmVmGm5pE5G5VheE8mugRc5FEBHQTfhuYeesAqsw2shsoj
+Seedit accepted Textual criticism QmTA7CroCNYbHw7TcpyaH1Yqp59aQNPmgwBBANMPxv7Y2g
 5chan reply form submitted True
-Verified QmRp4vdm9DLUiuo4ZKSHbcvLaL3yTgfQEQ5nW4788aASfF QmWYenWyz9GVvS8GJnXtt1DouwgQ7chP8Z98uhVPCXwS44 QmTsxp2ZF58wub6PB8NwSxL3THM1pzXevXwk5PgdqDK1jP from one community address
+Verified QmVmGm5pE5G5VheE8mugRc5FEBHQTfhuYeesAqsw2shsoj QmTA7CroCNYbHw7TcpyaH1Yqp59aQNPmgwBBANMPxv7Y2g QmaddkmyEeqmgNFDi5CDVe3bLHuMkgkNBjRtEJ4tzEkyXF from one community address
 Reader associated two citations with #42324 across both groups
 OUTAGE  People's Archive client, node and temporary storage gone
 Seedit submitted a competing claim after the first reader exited
-Forum opened QmRp4vdm9DLUiuo4ZKSHbcvLaL3yTgfQEQ5nW4788aASfF Read the 1818 Frankenstein for our seminar ['https://www.gutenberg.org/ebooks/41445']
-Forum opened QmWYenWyz9GVvS8GJnXtt1DouwgQ7chP8Z98uhVPCXwS44 Which Frankenstein has the later introduction? ['https://www.gutenberg.org/ebooks/42324']
+Forum opened QmVmGm5pE5G5VheE8mugRc5FEBHQTfhuYeesAqsw2shsoj Read the 1818 Frankenstein for our seminar ['https://www.gutenberg.org/ebooks/41445']
+Forum opened QmTA7CroCNYbHw7TcpyaH1Yqp59aQNPmgwBBANMPxv7Y2g Which Frankenstein has the later introduction? ['https://www.gutenberg.org/ebooks/42324']
 Forum recovered the two original links, correction and subsequent dispute
 Independent Indexer crawled both groups starting with the first address
 OUTAGE  all community nodes and their storage gone
-Indexer hits by query {'text': 2, 'link': 1, 'both': 0, 'subject': 2}
+Indexer hits by query {'text': 2, 'link': 1, 'both': 0, 'subject': 2, 'best': 2}
 Indexer search after restart returned 2 posts and 2 replies. Earlier JSON objects retained 3/3
-Offline replay from Indexer originals verified all four records including QmZqXutajghKxuq7Br6JR42MKXzgqiTHqErNLTvwHM1Roq
-PASS  replay at local/cross/run-yt7rxebd/discussion.json
+Reference Best feed returned both top-level IDs and neither reply
+Offline replay from Indexer originals verified all four records including QmVjGvyoxUEcU4hn3SJ6DBgJcbgo1NBSnnqsRsciH6aFp5
+PASS  replay at local/cross/run-dj67ya60/discussion.json

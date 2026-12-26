@@ -62,6 +62,7 @@ test('the archive preserves all three originals plus a later signed mistake', as
   assert.deepEqual(hits.link, [before[1].cid]);
   assert.deepEqual(hits.both, []);
   assert.deepEqual(new Set(hits.subject), new Set(before.slice(0, 2).map((p) => p.cid)));
+  assert.deepEqual(new Set(hits.best), new Set(hits.subject));
   assert.equal(after.filter((n) => n.pg === 42324).length, 3);
   assert.ok(
     after.every((n) => readFileSync(new URL('example/session.txt', import.meta.url), 'utf8').includes(n.cid)),

@@ -31,6 +31,8 @@ def execute(args, home, stdin, rpc="", database=None):
         env.update(DB_PATH=str(database), CRAWL_TIMEOUT_MS="20000")
         if rpc:
             env["PKC_RPC_URL"] = rpc
+        elif "FEED_NODE" in os.environ:
+            env["FEED_NODE"] = os.environ["FEED_NODE"]
     if "PKC_ROOT" in os.environ:
         env["PKC_ROOT"] = os.environ["PKC_ROOT"]
     run = subprocess.run(args, cwd=ROOT, input=stdin, env=env, text=True, capture_output=True, timeout=60)
@@ -124,6 +126,9 @@ def experiment(output, db):
     require(set(hits["text"]) == {correction["cid"], late} and hits["link"] == [two] and not hits["both"],
             "recheck the Indexer search comparison")
     require(set(hits["subject"]) == {one, two}, "unexpected title search")
+    if "FEED_NODE" in os.environ:
+        require(set(hits["best"]) == {one, two}, "unexpected feed candidates")
+        print("Reference Best feed returned both top-level IDs and neither reply")
     with tempfile.TemporaryDirectory() as offline:
         final = read_notes(offline, archived)
     require(len(final) == 4 and all(final[k] == note for k,note in early.items()), "lost original evidence")
