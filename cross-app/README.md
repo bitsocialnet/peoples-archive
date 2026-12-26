@@ -53,9 +53,11 @@ Prepare the Python 3.12 environment, text fixtures and verified upstream archive
 
 ```sh
 local/lab-env/bin/python -IB cross-app/zhicang_control.py cross-app/example/indexer.json local/readers-sources local/upstream/zhicang
+local/lab-env/bin/python -IB cross-app/zhicang_control.py cross-app/example/relay.json local/readers-sources local/upstream/zhicang
+local/lab-env/bin/python -IB cross-app/zhicang_control.py cross-app/example/indexer.json local/readers-sources local/upstream/zhicang cross-app/example/relay.json
 ```
 
-The importer uses just `cid` and `original` for each message. It checks signatures, exact files and thread placement before writing native personal notes. A fresh process reopens the two books through Zhicang. Expect 1 and 3 notes respectively. Nothing syncs to a public server. Do not feed real user data into this fixture importer.
+The importer uses just `cid` and `original` for each message. It checks signatures, exact files and available parent relationships before writing native personal notes. A fresh process reopens the two books through Zhicang. The three commands should return 1 and 3 notes, then 0 and 2, then 1 and 4. With the new group present it should also reopen the note at the introduction using Zhicang’s stored anchor. Swap the two capture paths to check that order makes no difference. Nothing syncs to a public server. Do not feed real user data into this fixture importer.
 
 ## Make another capture
 

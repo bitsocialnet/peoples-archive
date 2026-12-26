@@ -60,9 +60,20 @@ For a third successful continuation we repeated the entire experiment from a cle
 
 ## Could Zhicang do the same thing?
 
-**Yes for the first two groups, with a small importer.** [The Python control](../cross-app/zhicang_control.py) took only the four pairs of record ID and original object from the Indexer export, two independently identified texts and the pinned Zhicang code. It verified the IPFS CIDs using offline Kubo and the PKC signatures using standard Python libraries. It matched literal Gutenberg links separately, ingested both works and used Zhicang’s own [annotation methods](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L958-L984). A new interpreter opened the saved library. It found one note on 1818 and three on 1831, including the disagreement. The native chapter reader confirmed the introduction in the opening of the latter. This succeeded on all five full trials. The third group’s nested post was a separate test.
+**Yes, with a small importer for the records.** [The Python control](../cross-app/zhicang_control.py) took only the four pairs of record ID and original object from the Indexer export, two independently identified texts and the pinned Zhicang code. It verified the IPFS CIDs using offline Kubo and the PKC signatures using standard Python libraries. It matched literal Gutenberg links separately, ingested both works and used Zhicang’s own [annotation methods](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L958-L984). A new interpreter opened the saved library. It found one note on 1818 and three on 1831, including the disagreement. The native chapter reader confirmed the introduction in the opening of the latter. This succeeded on all five full trials.
 
-This is local reuse of reader notes. The importer is new test code. Zhicang did not automatically discover Bitsocial communities, decide whether to trust their contributors or publish a shared correction. It required no change to Zhicang, People’s Archive service, catalogue or ModelSwarm runtime. The [earlier test](zhicang.md) separately established that Zhicang already has signed discussion and succession mechanisms.
+We then extended the importer for the new group. The result was more useful than just displaying the reply. The importer resolved the new response’s digest against the two local files and looked up the heading in the [native reader](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L863-L870). A first exact-line check missed the carriage return in this copy. After handling CRLF, we saved the heading and its character offset as a Zhicang note anchor. A fresh process read the anchor and reopened the chapter at character **1714**, starting with `INTRODUCTION.`. The offset is specific to these bytes and this reader.
+
+| Input to the importer | Notes on 1818 | Notes on 1831 |
+|---|---:|---:|
+| Original two groups | 1 | 3 |
+| Third group only | 0 | 2 |
+| Both captures, in either order | 1 | 4 |
+| Third group supplied twice | 0 | 2 |
+
+The importer deduplicated the 5chan reply by its original CID before saving notes. The new question itself contained no additional evidence. The new Seedit answer contributed the fifth distinct note. The signed replies, file naming convention and source match were sufficient for this experiment. **The integration can benefit an existing reader even if nobody installs a separate People’s Archive app.**
+
+This is local reuse of reader notes. The importer is new test code. Zhicang did not automatically discover Bitsocial communities, decide whether to trust their contributors or publish a shared correction. We used unmodified Zhicang. The importer needed no People’s Archive service, catalogue or ModelSwarm runtime. The [earlier test](zhicang.md) separately established that Zhicang already has signed discussion and succession mechanisms.
 
 ## Would any material arrive without staging a discussion?
 
