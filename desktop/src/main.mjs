@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, session, shell, Menu } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Controller } from './controller.mjs';
+import { Trial } from './trial.mjs';
 
 const startup = process.env.PA_CONNECTION;
 delete process.env.PA_CONNECTION;
@@ -23,6 +24,7 @@ function send(state) {
 async function start() {
   const profile = app.getPath('userData');
   controller = new Controller(join(profile, 'library'), join(process.resourcesPath, 'native'), send);
+  controller.trial = new Trial(process.resourcesPath, controller);
   await controller.load();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -47,7 +49,10 @@ async function start() {
       case 'refresh':
         return controller.refresh();
       case 'connect':
+        if (controller.trial.running) return false;
         return controller.connect(arg);
+      case 'trial':
+        return controller.trial.start();
       case 'download':
       case 'seed':
         return controller.start(action, arg, key);

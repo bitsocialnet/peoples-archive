@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { packager } from '../../modelswarm/desktop/node_modules/@electron/packager/dist/index.js';
 import esbuild from '../../bitsocial-discovery/node_modules/esbuild/lib/main.js';
 import { modelswarm, bundleRuntime } from './runtime.mjs';
@@ -75,6 +75,33 @@ try {
   });
   cpSync(join(root, 'src/preload.cjs'), join(dir, 'preload.cjs'));
   cpSync(join(root, 'ui'), join(dir, 'ui'), { recursive: true });
+  // The explicitly launched trial stays in this checkout. Only a fingerprint
+  // and relative binary directory are packaged. No catalogue or book inputs.
+  const project = resolve(root, '..');
+  const digest = (value) => createHash('sha256').update(value).digest('hex');
+  const sources = [
+    'desktop/lab/host.py',
+    'desktop/lab/network.py',
+    'desktop/lab/select.mjs',
+    'desktop/lab/publish.mjs',
+    'desktop/src/torrent.py',
+    'desktop/src/bitsocial.mjs',
+    'desktop/src/catalogue.mjs',
+    'cross-app/actor.mjs',
+    'cross-app/lab.py',
+    'handoff/community.py',
+    'handoff/reader.py',
+    'handoff/transport.py',
+    'handoff/editions.py',
+  ];
+  writeFileSync(
+    join(dir, 'trial.json'),
+    JSON.stringify({
+      root: digest(project),
+      bin: relative(project, dirname(process.execPath)),
+      scripts: Object.fromEntries(sources.map((p) => [p, digest(readFileSync(join(project, p)))])),
+    }),
+  );
   writeFileSync(
     join(dir, 'package.json'),
     JSON.stringify({

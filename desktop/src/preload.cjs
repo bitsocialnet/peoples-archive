@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const call = (...args) => ipcRenderer.invoke('archive:action', ...args);
 contextBridge.exposeInMainWorld('archive', {
   view: () => call('view'),
+  trial: () => call('trial'),
   connect: (directory, rpc) => call('connect', { directory, rpc }),
   refresh: () => call('refresh'),
   download: (id, key) => call('download', id, key),

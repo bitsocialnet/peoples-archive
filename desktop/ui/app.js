@@ -13,6 +13,14 @@ const clean = (s) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 const disabled = (b) => (b ? ' disabled' : '');
+const steps = {
+  directory: 'Starting the Bitsocial community',
+  publish: 'Publishing the original catalogue',
+  acquire: 'Preserving a copy over BitTorrent',
+  index: 'Publishing independent catalogues',
+  retire: 'Taking the original offline',
+  reader: 'Connecting a fresh reader',
+};
 const labels = {
   verified: 'Available',
   unavailable: 'Unavailable',
@@ -58,15 +66,18 @@ function nav() {
   $('activity').innerHTML = busy()
     ? `<button data-action="active">${icon(job.action === 'seed' ? 'upload' : 'download')}${job.phase === 'stopping' ? 'Stopping…' : job.action === 'seed' ? 'Sharing a book' : 'Downloading…'}${icon('right')}</button>`
     : '';
-  const network = {
-    syncing: 'Checking indexers',
-    online: 'Bitsocial connected',
-    cached: 'Offline catalogues',
-    offline: 'Connect to Bitsocial',
-  }[state.status];
+  const network = steps[state.trial]
+    ? 'Starting private trial'
+    : {
+        syncing: 'Checking indexers',
+        online: 'Bitsocial connected',
+        cached: 'Offline catalogues',
+        offline: 'Connect to Bitsocial',
+      }[state.status];
   $('network').innerHTML = `${dot(state.status)}<span>${network}</span>${icon('tune')}`;
   $('network').title = 'Connection settings';
-  $('refresh').disabled = state.status === 'syncing' || !!busy();
+  $('network').disabled = !!steps[state.trial];
+  $('refresh').disabled = state.status === 'syncing' || !!busy() || !!steps[state.trial];
   $('refresh').classList.toggle('loading', state.status === 'syncing');
 }
 
@@ -125,6 +136,10 @@ function render() {
   if (filter && !indexFor(filter)) filter = '';
   nav();
   const messages = [];
+  if (state.problem === 'trial')
+    messages.push('The private trial stopped. Check local prerequisites or retry.');
+  if (state.trial === 'idle' && state.status === 'cached' && route !== 'saved')
+    messages.push('Showing saved catalogues. Start a new trial to discover current sources.');
   if (state.problem === 'connection')
     messages.push('Couldn’t reach the local Bitsocial node. Check connection settings.');
   if (state.problem === 'cache') messages.push('This catalogue could not be saved for offline use.');
@@ -149,7 +164,17 @@ function render() {
   const id = (b) => (indexes ? b.key : b.id);
   const current = visible.find((b) => id(b) === selection) ?? visible[0];
   selection = current ? id(current) : '';
-  if (current) {
+  if (steps[state.trial]) {
+    $('results').innerHTML =
+      `<div class="blank welcome"><span class="spinner"></span><h3>${steps[state.trial]}</h3><p>Temporary peers run only on this Mac.</p>
+        <ol>${Object.entries(steps)
+          .map(
+            ([step, label], i) =>
+              `<li class="${step === state.trial ? 'now' : i < Object.keys(steps).indexOf(state.trial) ? 'done' : ''}">${icon('check')}${label}</li>`,
+          )
+          .join('')}</ol></div>`;
+    $('detail').innerHTML = emptyArt();
+  } else if (current) {
     $('results').innerHTML = visible.map(indexes ? publisher : row).join('');
     if (wasFocused) $('results').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
     if (indexes) indexDetail(current);
@@ -180,6 +205,11 @@ function render() {
         '',
         'nodes',
       );
+    else if (!state.connected && state.trial === 'idle')
+      empty = `<div class="blank welcome">${icon('books')}<h3>Try a private library</h3>
+        <p>Start three indexers on this Mac. The original goes offline before you search. Find a surviving copy and download it with BitTorrent.</p>
+        <button class="primary" data-action="trial">Start private trial ${icon('right')}</button>
+        <button class="link" data-action="connect">Use my own Bitsocial node</button></div>`;
     else if (!state.connected)
       empty = blank(
         'Find a library',
@@ -197,8 +227,7 @@ function render() {
         'nodes',
       );
     $('results').innerHTML = empty;
-    $('detail').innerHTML =
-      `<div class="empty-art"><img src="mark.svg" width="56" height="56" alt=""><h3>People’s Archive</h3></div>`;
+    $('detail').innerHTML = emptyArt();
   }
   const available = state.indexes.filter((x) => x.available).length;
   $('footer').innerHTML =
@@ -211,6 +240,9 @@ function render() {
           : `${icon('nodes')}Local search · Bitsocial discovery`;
 }
 
+function emptyArt() {
+  return `<div class="empty-art"><img src="mark.svg" width="56" height="56" alt=""><h3>People’s Archive</h3></div>`;
+}
 function fact(label, value) {
   return `<dt>${label}</dt><dd>${esc(value)}</dd>`;
 }
@@ -258,6 +290,8 @@ function bookDetail(b) {
             : 'Verifying copy…';
     actions = `<div class="working"><span>${dot('verified')}${working}</span><button class="quiet" data-action="stop" ${disabled(job.phase === 'stopping')}>${icon('stop')} Stop</button></div>
       ${job.peer ? `<p class="hint">Listening on <code id="seed-peer">${esc(job.peer)}</code></p>` : ''}`;
+  } else if (!local && state.status === 'cached' && !state.connected && state.trial === 'idle') {
+    actions = `<button class="primary" data-action="trial">Start private trial ${icon('right')}</button>`;
   } else if (!local) {
     actions = `<button class="primary" data-action="download"${disabled(disable)}>${icon('download')}Download with BitTorrent</button>`;
   } else {
@@ -305,16 +339,23 @@ function proof(b) {
 }
 
 function settings() {
+  if (state.trial === 'ready') {
+    modal(
+      'Private trial',
+      `<p>Temporary PKC, IPFS and BitTorrent peers are running on this Mac. The original indexer and its seed have stopped.</p><p>Quit the app to shut down the trial. Downloaded books and saved catalogues stay on this Mac.</p><dl>${fact('Directory', state.title)}${fact('Community public key', state.directory)}</dl>`,
+    );
+    return;
+  }
   modal(
     'Bitsocial connection',
     `<p>Discover signed catalogues through a trusted local PKC node. Your search terms stay on this Mac.</p>
   <form id="connect">
     <label>Directory public key<input id="directory" required spellcheck="false" maxlength="128" autocomplete="off" placeholder="12D3KooW…" value="${esc(state.directory)}"></label>
     <label>Local PKC RPC<input id="rpc" required type="password" maxlength="320" placeholder="ws://127.0.0.1:port/key" autocomplete="off"></label>
-    <p class="hint">The credential lasts for this session. This build uses local BitTorrent peers. For the private trial, open the launcher from the project folder.</p>
+    <p class="hint">The credential lasts for this session. This build uses local BitTorrent peers.</p>
     <p id="connect-error" class="error" hidden>Check the directory key and authenticated local WebSocket address.</p>
     <button class="primary"${disabled(!!busy() || state.status === 'syncing')}>Connect and refresh</button>
-  </form>`,
+  </form>${!state.connected && state.trial === 'idle' ? '<button class="secondary trial-button" data-action="trial">Start private trial</button>' : ''}`,
   );
   $('connect').onsubmit = async (e) => {
     e.preventDefault();
@@ -377,6 +418,10 @@ async function handle(action, value) {
       break;
     case 'connect':
       settings();
+      break;
+    case 'trial':
+      $('modal').close();
+      if (await api.trial()) go('browse');
       break;
     case 'close':
       $('modal').close();

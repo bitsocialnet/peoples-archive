@@ -135,7 +135,7 @@ class Network:
 
 
 @contextmanager
-def network():
+def network(progress=lambda _: None):
     # Keep the independent directory up throughout. The final desktop reader
     # and its PKC node do not exist during the initial preservation transfer.
     with tempfile.TemporaryDirectory(prefix="pa-net-") as temp, ExitStack() as live:
@@ -143,21 +143,26 @@ def network():
         swarm = secrets.token_hex(32)
         directory = base / "directory"
         key = live.enter_context(actor(directory, swarm, [], "Open library directory"))["key"]
+        progress("publish")
         with tempfile.TemporaryDirectory(dir=base) as old, ExitStack() as first:
             original = publish(first, directory, key, swarm, Path(old), "First Editions", [42324])
             for name in ("north", "river"):
                 (base / name).mkdir()
+            progress("acquire")
             copy = acquire(directory, key, swarm, 42324, original, Path(old))
+            progress("index")
             north = publish(live, directory, key, swarm, base / "north", "Northstar Library", [42324, 41445],
                             retained={42324: copy})
             river = publish(live, directory, key, swarm, base / "river", "Riverbank Books", [41445, 46])
             require(len({i.author for i in [original, north, river]}) == 3, "publisher identity reused")
             require(original.seeds[42324].row["v2"] == north.seeds[42324].row["v2"], "different book")
             require(original.seeds[42324].row["port"] != north.seeds[42324].row["port"], "same seed")
+            progress("retire")
         require(not Path(old).exists() and original.seeds[42324].process.exitcode == 0, "origin still running")
         require(original.seeds[42324].stats["uploaded"] == north.seeds[42324].row["bytes"],
                 "original transfer did not match retained copy")
         print("Original PKC, IPFS and seed stopped. Original storage retired.")
+        progress("reader")
         fresh = base / "new-reader"
         require(not fresh.exists(), "reader is warm")
         node = live.enter_context(actor(fresh, swarm, [directory]))

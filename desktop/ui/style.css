@@ -1058,3 +1058,55 @@ dialog label {
     transition: none !important;
   }
 }
+.welcome .primary {
+  max-width: 225px;
+  margin: 2px 0 16px;
+}
+.welcome p {
+  max-width: 330px;
+  line-height: 1.55;
+}
+.welcome ol {
+  display: grid;
+  list-style-type: none;
+  gap: 12px;
+  padding: 0;
+  text-align: left;
+  color: var(--muted);
+}
+.welcome li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.welcome li .glyph {
+  opacity: 0;
+}
+.welcome li.done .glyph {
+  opacity: 1;
+  color: var(--jade);
+}
+.welcome li.now {
+  font-weight: 600;
+  color: var(--jade);
+}
+.welcome li.now .glyph {
+  opacity: 1;
+  border: 3px solid var(--wash);
+  border-radius: 50%;
+  background: var(--jade);
+  stroke: transparent;
+}
+.spinner {
+  height: 28px;
+  width: 28px;
+  border: 3px solid var(--rule);
+  border-top-color: var(--jade);
+  border-radius: 50%;
+  animation: roll 1s linear infinite;
+}
+.trial-button {
+  width: 100%;
+  margin-top: 10px;
+}

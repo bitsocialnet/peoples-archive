@@ -27,6 +27,7 @@ export class Controller {
 
   view() {
     return {
+      trial: this.trial?.phase ?? 'hidden',
       status: this.status,
       title: this.title,
       connected: !!this.connection,
@@ -107,6 +108,7 @@ export class Controller {
   }
 
   start(action, id, key) {
+    if (this.trial?.running && this.trial.phase !== 'ready') return false;
     if (this.transfer || this.refreshing || this.closing || typeof id !== 'string') return false;
     let source;
     if (action === 'download') {
@@ -154,5 +156,6 @@ export class Controller {
     const tasks = [this.refreshing, this.transfer].filter(Boolean);
     for (const task of tasks) task.abort.abort();
     await Promise.allSettled(tasks.map((task) => task.done));
+    await this.trial?.close();
   }
 }
