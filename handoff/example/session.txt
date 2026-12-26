@@ -1,0 +1,63 @@
+PKC accepted crosspost QmQrasJfrpJ5rM2BshLyMraJufCFHuV2vYLFV5Uz1ADQht
+PKC discovered 12D3KooWBMXZNEQXeZ82HuTvbhQkKd3NoRGR3HaudJo1j89nL61T 1 revisions 1023 bytes via private IPFS
+PKC accepted crosspost QmShToKxzjEfajwJF2bULWhzvgfM8eaxP5P4s5TKEmKpCT
+PKC discovered 12D3KooWEZT8gtXdzmaKU5xAgCb73MoVxM1thfwHzUTR6HtHv7cj 2 revisions 2359 bytes via private IPFS
+BT before  2359 bytes  0.80s  hybrid v1 + v2 verified
+BT deposit 46  182348 bytes  0.82s  hybrid v1 + v2 verified
+BT deposit 41445  438396 bytes  0.81s  hybrid v1 + v2 verified
+BT replicate before  2359 bytes  0.79s  hybrid v1 + v2 verified
+BT replicate 46  182348 bytes  0.81s  hybrid v1 + v2 verified
+BT replicate 41445  438396 bytes  0.82s  hybrid v1 + v2 verified
+OUTAGE  origin and first retainer gone, signers A and B have exited
+BT cold catalogue  2359 bytes  0.79s  hybrid v1 + v2 verified
+Swarmholler CLI [(41445, '1818')]
+BT on demand 41445  438396 bytes  0.82s  hybrid v1 + v2 verified
+Missing -> readable  Gutenberg #41445  438113 bytes  SHA-256 85a886149fa0
+Zhicang OPDS + Library  Frankenstein (1818)  438113 verified bytes after reopening
+BT inherit  2359 bytes  0.81s  hybrid v1 + v2 verified
+PKC accepted crosspost QmbuRV4cZs9nxPUpTTf7SAw9QNPiQNYiWuZqahsmttrFt2
+PKC discovered 12D3KooWCUTD59hEMEjYxvKvAWTqRdAiKGbPzKhhVW3Drrx6efAp 3 revisions 3941 bytes via private IPFS
+BT after  3941 bytes  0.82s  hybrid v1 + v2 verified
+BT deposit 1831  466152 bytes  0.84s  hybrid v1 + v2 verified
+BT new catalogue  3941 bytes  0.81s  hybrid v1 + v2 verified
+Refused new curator needs approval
+Swarmholler CLI [(41445, '1818')]
+Refused stale or conflicting history
+Swarmholler CLI [(41445, '1818'), (42324, '1831')]
+BT on demand 42324  466152 bytes  0.79s  hybrid v1 + v2 verified
+Missing -> readable  Gutenberg #42324  465869 bytes  SHA-256 a94b1be5cf19
+Zhicang OPDS + Library  Frankenstein (1831)  465869 verified bytes after reopening
+OpenBookSearch adapter  0 matches (excludes negative Gutenberg IDs)
+BT on demand 46  182348 bytes  0.80s  hybrid v1 + v2 verified
+Missing -> readable  Gutenberg #46  182250 bytes  SHA-256 8c36b93723d4
+GUEST Linux 7.3.9-0-virt aarch64 no index, no network device
+BT guest before  2359 bytes  0.79s  hybrid v1 + v2 verified
+Computing SHA-256 for editions.jsonl...
+Importing Works from editions.jsonl into Catalog 'shelf'...
+Creating Identifier indexes...
+Building FTS5 full-text search tables...
+Running FTS5 integrity check...
+GUEST Vellum [1818] signed JSONL 847f86f8c3341d2a53ea966373cfcc9d9a55749d16cf12c46c73c8de850d8106
+GUEST Swarmholler [(41445, '1818')]
+BT on demand 41445  438396 bytes  0.82s  hybrid v1 + v2 verified
+Missing -> readable  Gutenberg #41445  438113 bytes  SHA-256 85a886149fa0
+GUEST opened 41445 438113 85a886149fa00299886418735122ffe3948bd9c1a14d9c501047787b5067db88
+BT guest after  3941 bytes  0.81s  hybrid v1 + v2 verified
+GUEST refused unselected curator
+Computing SHA-256 for editions.jsonl...
+Importing Works from editions.jsonl into Catalog 'shelf'...
+Creating Identifier indexes...
+Building FTS5 full-text search tables...
+Running FTS5 integrity check...
+GUEST Vellum [1818, 1831] signed JSONL d6e3e1e8f1adf6ad64ac87404ad2f6e0839c2c2f161d01de8915e6357f9a54c4
+GUEST Swarmholler [(41445, '1818'), (42324, '1831')]
+BT on demand 42324  466152 bytes  0.79s  hybrid v1 + v2 verified
+Missing -> readable  Gutenberg #42324  465869 bytes  SHA-256 a94b1be5cf19
+GUEST opened 42324 465869 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5
+BT on demand 46  182348 bytes  0.82s  hybrid v1 + v2 verified
+Missing -> readable  Gutenberg #46  182250 bytes  SHA-256 8c36b93723d4
+GUEST opened 46 182250 8c36b93723d454982df045ec0efdf2664e5a48e6b5e2f670e883575f75ad0cc8
+GUEST Swarmholler [(41445, '1818'), (42324, '1831')]
+GUEST PASS 0664dd17f79e356104621ef990e5954017364ca18d44e7fcc45ec92702576a56
+Guest exited with 0
+PASS  three distinct signing keys, three verified works, current head 0664dd17f79e356104621ef990e5954017364ca18d44e7fcc45ec92702576a56
