@@ -27,7 +27,7 @@ def check(ok, message):
         raise ValueError(message)
 
 
-def original_posts(rows, root):
+def original_posts(rows, root, *, relay=False):
     env = {"HOME": str(root), "IPFS_PATH": str(root / "ipfs"), "PATH": os.environ["PATH"],
            "IPFS_CHECK_UPDATE": "false"}
 
@@ -35,9 +35,9 @@ def original_posts(rows, root):
         return subprocess.check_output(["ipfs", "--offline", *args], input=data, timeout=15, env=env)
 
     ipfs("init", "--empty-repo", "--profile=test")
-    posts = {}
-    for cid, item in rows:
-        # Only the small unedited, plain posts and direct replies used in this experiment.
+
+    def verify_one(cid, item, *, embed=False):
+        # Only these unedited posts, direct replies and one level of embedding.
         record = json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         actual = ipfs("add", "--only-hash", "-Q", "--cid-version=0", "-", data=record.encode()).decode().strip()
         check(cid == actual, "mismatched CID")
@@ -46,11 +46,26 @@ def original_posts(rows, root):
         fields = set(item) - {"signature", "depth", "pseudonymityMode"}
         allowed = {"communityPublicKey", "timestamp", "protocolVersion", "content", "author",
                    "title", "link", "nsfw", "spoiler", "parentCid", "postCid"}
+        if embed:
+            allowed.add("crosspost")
         check(fields <= allowed and fields == set(names) and len(names) == len(fields), "signature coverage")
         check(sig["type"] == "ed25519" and not item.get("nsfw") and not item.get("spoiler"), "out of scope")
         signed = {k: item[k] for k in names}
         public = Ed25519PublicKey.from_public_bytes(b64decode(sig["publicKey"] + "=="))
         public.verify(b64decode(sig["signature"] + "=="), cbor2.dumps(signed, canonical=True))
+        if embed:
+            nested = item["crosspost"]
+            check(set(nested) == {"cid", "comment"}, "wrong embed")
+            reply = nested["comment"]
+            verify_one(nested["cid"], reply)
+            # The old parent is intentionally absent. We know only its signed identifier.
+            check(reply["depth"] == 1 and reply["postCid"] == reply["parentCid"], "not a direct reply")
+            check(reply["communityPublicKey"] != item["communityPublicKey"], "same community")
+
+    posts = {}
+    for cid, item in rows:
+        check(cid not in posts, "repeated record")
+        verify_one(cid, item, embed=relay and item["depth"] == 0)
         posts[cid] = item
     for item in posts.values():
         if item["depth"] == 0:

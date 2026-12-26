@@ -39,7 +39,9 @@ try {
     const { posts } = await request('/api/posts');
     assert.equal(posts.length, 1, 'expected one post in the first community');
     if (mode === 'crawl') {
-      const next = [...harvestComment(posts[0]).mentions].filter((k) => k.startsWith('12D3KooW') && k !== first);
+      const next = [...harvestComment(posts[0]).mentions].filter(
+        (k) => k.startsWith('12D3KooW') && k !== first,
+      );
       assert.equal(next.length, 1);
       syncCommunities([first, next[0]]);
       await tick();
@@ -84,10 +86,14 @@ try {
         new URL('../../bitsocial-feed-provider/node_modules/tsx/dist/esm/index.mjs', import.meta.url),
       );
       const child = fileURLToPath(new URL('feed.mjs', import.meta.url));
-      const { stdout } = await promisify(execFile)(process.env.FEED_NODE, ['--import', loader, child, address], {
-        env: { HOME: process.env.HOME, PATH: process.env.PATH },
-        timeout: 15_000,
-      });
+      const { stdout } = await promisify(execFile)(
+        process.env.FEED_NODE,
+        ['--import', loader, child, address],
+        {
+          env: { HOME: process.env.HOME, PATH: process.env.PATH },
+          timeout: 15_000,
+        },
+      );
       hits.best = JSON.parse(stdout);
       assert.deepEqual(new Set(hits.best), new Set(hits.subject));
     }

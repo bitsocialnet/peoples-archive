@@ -177,6 +177,8 @@
       }
       .options label:last-child span {
         border-radius: 0 8px 8px 0;
+      }
+      .options label + label span {
         border-left: 0;
       }
       .options input:checked + span {
@@ -414,6 +416,16 @@
       .record code {
         margin-bottom: 6px;
       }
+      .relay-note details {
+        margin-top: 10px;
+        font-size: 14px;
+      }
+      .relay-note details code {
+        margin: 3px 0 8px;
+      }
+      .relay-note details summary {
+        margin-bottom: 8px;
+      }
       .caution {
         border-inline-start: 3px solid #b46518;
         padding-left: 12px;
@@ -515,7 +527,8 @@
           display: none;
         }
         .options span {
-          padding-inline: 13px;
+          padding-inline: clamp(5px, calc(10vw - 27px), 13px);
+          font-size: 13px;
         }
         .mast {
           padding-block: 20px;
@@ -626,7 +639,10 @@
           <legend>Discussion snapshot</legend>
           <div class="options">
             <label><input type="radio" name="stage" value="before" /><span>First reading</span></label>
-            <label><input type="radio" name="stage" value="after" checked /><span>After shutdown</span></label>
+            <label
+              ><input type="radio" name="stage" value="after" checked /><span>After shutdown</span></label
+            >
+            <label><input type="radio" name="stage" value="relay" /><span>New group</span></label>
           </div>
         </fieldset>
       </div>
@@ -698,23 +714,30 @@
       </div>
     </main>
     <footer>
-      Offline replay of a private test on 26 December 2026. All four comments were scripted. The two covers are
-      illustrations.
+      Offline replay of a private test on 26 December 2026. All contributions were scripted. The two covers
+      are illustrations.
     </footer>
     <dialog id="method" aria-labelledby="aboutTitle">
       <h2 id="aboutTitle">How the notes travelled</h2>
       <p>
-        Two readers posted Gutenberg links in Seedit. A third used 5chan to reply in the 1818 thread with a link to
-        the 1831 text. The first snapshot joins those three messages by the edition each one cites.
+        Two test accounts posted Gutenberg links in Seedit. A third used 5chan to reply in the 1818 thread
+        with a link to the 1831 text. The first snapshot joins those three messages by the edition each one
+        cites.
       </p>
       <p>
-        The People’s Archive reader then shut down. A fourth reader disputed the date in Seedit. Bitsocial Forum
-        found both threads. A separate Bitsocial Indexer kept all four messages before both communities shut down
-        too.
+        The People’s Archive reader then shut down. A fourth reader disputed the date in Seedit. Bitsocial
+        Forum found both threads. A separate Bitsocial Indexer kept all four messages before both communities
+        shut down too.
       </p>
       <p>
-        We verified the signatures and record IDs at export. The app labels come from the test log. The reading
-        groups ran on one Mac with disposable identities. This page never connects to a node or downloads books.
+        A new group crossposted the saved 5chan correction using pkc-js. Its members could see the original
+        words in Seedit, even though the old group could no longer confirm them. A new reply identified the
+        exact file.
+      </p>
+      <p>
+        We verified the signatures and record IDs at export. The app labels come from the test log. The
+        reading groups ran on one Mac with disposable identities. This page never connects to a node or
+        downloads books.
       </p>
       <button id="close" type="button">Close</button>
     </dialog>
@@ -796,10 +819,24 @@
         ]
       }
     </script>
+    <script id="relay" type="application/json">
+      {
+        "pg": 42324,
+        "group": "12D3KooWSeToT4upyQpwraE64rUG3jwEjd5h2mLMmmi2fFEDs56c",
+        "thread": "QmV8xgaLcHWCcGL53Bss5WAaYACgAXadASHU7mtCfwLAid",
+        "title": "Frankenstein seminar. Can anyone check this against the book?",
+        "copy": "QmaddkmyEeqmgNFDi5CDVe3bLHuMkgkNBjRtEJ4tzEkyXF",
+        "text": "One correction for our seminar. The new introduction is in the revised text at https://www.gutenberg.org/ebooks/42324",
+        "oldThread": "QmVmGm5pE5G5VheE8mugRc5FEBHQTfhuYeesAqsw2shsoj",
+        "cid": "Qmd6mvsjN61HT2VRrF1EzhC9JjX2oXFWMKBvh3DDQREtaq",
+        "content": "Confirmed. In my plain text the year is 1831 on line 55 and INTRODUCTION. is on line 60. SHA-256 a94b1be5cf19ad0b9965577b86f683f8ee898bb8b0effe964bbd7421cd80abb5"
+      }
+    </script>
     <script>
       'use strict';
       const byId = (id) => document.getElementById(id);
       const { works, notes } = JSON.parse(byId('snapshot').textContent);
+      const relay = JSON.parse(byId('relay').textContent);
       const buttons = [...document.querySelectorAll('.edition')];
       const groups = [...document.querySelectorAll('.filters input')];
       let selected = 42324;
@@ -903,7 +940,10 @@
               : 'Public signing key. No personal identity was checked.',
           ),
           element('p', note.content),
-          element('p', 'Gutenberg #' + note.pg + ' cited in ' + (note.thread ? 'the reply.' : 'the link field.')),
+          element(
+            'p',
+            'Gutenberg #' + note.pg + ' cited in ' + (note.thread ? 'the reply.' : 'the link field.'),
+          ),
         );
         for (const [label, value] of [
           ['Record ID', note.cid],
@@ -915,8 +955,78 @@
         article.append(line, record);
         return article;
       }
+      function newGroup() {
+        const found = selected === relay.pg;
+        byId('count').textContent = found ? '2 notes' : '0 notes';
+        byId('info').textContent =
+          'Both original groups are gone. A third group saved one reply. Its copy is all that remains of the old thread in this view.';
+        byId('messages').replaceChildren();
+        document.querySelector('.empty').hidden = found;
+        if (!found) {
+          byId('empty').textContent =
+            'The saved reply cites the 1831 edition. The group has no copy of the 1818 thread.';
+          byId('show').textContent = 'Read the 1831 notes';
+          return;
+        }
+        function entry(label, title, text, summary, ids) {
+          const article = element('article', '', 'relay-note');
+          const meta = element('div', '', 'meta');
+          meta.append(element('b', label), element('span', 'Shelley reading circle'));
+          const detail = element('details');
+          detail.append(element('summary', summary));
+          for (const [name, value] of ids) detail.append(element('b', name), element('code', value));
+          article.append(meta, element('h3', title), element('p', text), detail);
+          byId('messages').append(article);
+          return article;
+        }
+        const question = entry(
+          'Crosspost',
+          relay.title,
+          relay.text.split('https://')[0] + 'Gutenberg #' + relay.pg + '.',
+          'View the saved reply',
+          [
+            ['Original text', relay.text],
+            ['Original reply ID', relay.copy],
+            ['Earlier thread ID', relay.oldThread],
+            ['New thread ID', relay.thread],
+            ['New community key', relay.group],
+          ],
+        );
+        question.append(
+          element(
+            'p',
+            'Seedit showed “Origin unconfirmed.” The reply kept its signature. The old community could no longer confirm its status.',
+            'caution',
+          ),
+        );
+        const answer = entry(
+          'Seedit',
+          'A reader checked the file',
+          relay.content.split(' SHA-256 ')[0],
+          'Compare the file hashes',
+          [
+            ['SHA-256 in the new reply', relay.content.split(' SHA-256 ')[1]],
+            ['SHA-256 in the signed catalogue', works.find((w) => w.pg === relay.pg).sha256],
+            ['New reply ID', relay.cid],
+            ['New thread ID', relay.thread],
+          ],
+        );
+        const line = element('div', '', 'record-line');
+        const check = element('button', 'See the line numbers', 'action');
+        check.onclick = () => {
+          byId('file').open = true;
+          byId('file').querySelector('summary').focus();
+          byId('file').scrollIntoView({ block: 'center' });
+        };
+        line.append(check);
+        answer.append(line);
+      }
       function render() {
-        const after = document.querySelector('input[name=stage]:checked').value === 'after';
+        const stage = document.querySelector('input[name=stage]:checked').value;
+        document.querySelector('.filters').hidden = stage === 'relay';
+        if (stage === 'relay') return newGroup();
+        byId('show').textContent = 'Show both groups';
+        const after = stage === 'after';
         const enabled = groups.filter((g) => g.checked).map((g) => g.value);
         const visible = notes.filter(
           (n) => n.pg === selected && (after || !n.after) && enabled.includes(n.source),
@@ -932,6 +1042,8 @@
           : 'Both groups are hidden. The catalogue still shows the edition and its source.';
       }
       byId('show').onclick = () => {
+        if (document.querySelector('input[name=stage]:checked').value === 'relay')
+          return showBook(relay.pg, true);
         for (const g of groups) g.checked = true;
         render();
         groups[0].focus();
