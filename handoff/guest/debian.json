@@ -1,0 +1,56 @@
+{
+  "libgcc-s1": {
+    "path": "pool/main/g/gcc-14/libgcc-s1_14.2.0-19_arm64.deb",
+    "sha256": "1108bc87879833d6d9a145f22a4a15cddb34e065b4b5f4b97bee586adbac2851",
+    "libraries": [
+      "libgcc_s.so.1"
+    ]
+  },
+  "libstdc++6": {
+    "path": "pool/main/g/gcc-14/libstdc++6_14.2.0-19_arm64.deb",
+    "sha256": "6669b0c52a2e7c6af9adfdabce3ff6e286065cdfbc7b85280862b5f799daebee",
+    "libraries": [
+      "libstdc++.so.6.0.33"
+    ]
+  },
+  "libc6": {
+    "path": "pool/main/g/glibc/libc6_2.41-12+deb13u5_arm64.deb",
+    "sha256": "0966fc3da1a26cc57647c68b5736f791b6e7eb498173a7993f63b6c89b4ed4f5",
+    "libraries": [
+      "libm.so.6",
+      "libc.so.6",
+      "ld-linux-aarch64.so.1"
+    ]
+  },
+  "libicu76": {
+    "path": "pool/main/i/icu/libicu76_76.1-4_arm64.deb",
+    "sha256": "62eb15577c881b7d02aa861e3eb860902335630cc8174daf525b48c2fa39298f",
+    "libraries": [
+      "libicuuc.so.76.1",
+      "libicui18n.so.76.1",
+      "libicudata.so.76.1"
+    ]
+  },
+  "libssl3t64": {
+    "path": "pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_arm64.deb",
+    "sha256": "18edc2b123e8e81efcc14ea5502454b4505285aa9d3325c22315e9304acb25ca",
+    "libraries": [
+      "libssl.so.3",
+      "libcrypto.so.3"
+    ]
+  },
+  "zlib1g": {
+    "path": "pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+deb13u1_arm64.deb",
+    "sha256": "0e41b3d7ad8ad7fcd36dd4d61ca91a70018478fc4af652e044f4be770784ddff",
+    "libraries": [
+      "libz.so.1.3.1"
+    ]
+  },
+  "libzstd1": {
+    "path": "pool/main/libz/libzstd/libzstd1_1.5.7+dfsg-1_arm64.deb",
+    "sha256": "924540bd59fdbfa77a0604360efdaca54411a43daf11c7e002a3c64791b67448",
+    "libraries": [
+      "libzstd.so.1.5.7"
+    ]
+  }
+}

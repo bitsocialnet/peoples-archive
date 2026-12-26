@@ -7,7 +7,7 @@ import tempfile
 import clients
 from editions import BOOKS, source
 from curator import append, cross_check
-from reader import compact, digest, install, open_work, require, verify
+from reader import compact, digest, install, open_work, require, snapshot, verify
 from transport import initialize, ipfs, preserve, retrieve, transfer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,6 +121,8 @@ def run(home, result):
     (result / "reader-choice.json").write_text(compact(approved))
     for stage in ("before", "after"):
         shutil.copytree(backup / stage, result / stage)
+        selected, _ = verify((result / stage / "history.json").read_bytes(), approved)
+        (result / stage / "editions.jsonl").write_bytes(snapshot(selected.values()))
     shutil.copytree(reader / "books", result / "books")
     (result / "books/shelf.xml").write_bytes(clients.feed(editions, result / "books"))
     print("PASS  three independent signers, two disappeared stores, three works, current head", new_head)

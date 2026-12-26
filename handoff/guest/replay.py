@@ -6,7 +6,7 @@ import platform
 import subprocess
 import sys
 
-from reader import digest, install, open_work, require
+from reader import digest, install, open_work, require, verify_record
 
 
 def fetch(part):
@@ -38,6 +38,27 @@ def read(editions, pg):
     print("GUEST opened", pg, len(data), digest(data))
 
 
+def vellum(editions, history, stage):
+    # The independent CLI receives the original JSONL, with no row conversion.
+    path = Path("/tmp/editions.jsonl")
+    payload = fetch(stage + "-catalogue")
+    _, _, signed = verify_record(json.loads(history)[-1]["record"])
+    require(digest(payload) == signed["sha256"], "substituted JSONL")
+    path.write_bytes(payload)
+    base = ["/app/vellum", "--non-interactive", "--data-dir", "/tmp/vellum", "--json"]
+    imported = json.loads(subprocess.check_output(
+        base + ["catalog", "import", str(path), "--name", "shelf", "--col-id", "pg",
+                "--col-title", "title", "--col-authors", "author", "--col-year", "year",
+                "--col-hash", "sha256"]))
+    require(imported["catalog"]["source_sha256"] == signed["sha256"], "Vellum source digest")
+    require(imported["works_imported"] == len(editions) and imported["rows_skipped"] == 0, "rows missing")
+    result = json.loads(subprocess.check_output(base + ["search", "Frankenstein", "--catalog", "shelf"]))
+    hits = sorted((int(row["external_id"]), row["year"], row["content_hash"]) for row in result["hits"])
+    expected = sorted((pg, row["year"], row["sha256"]) for pg, row in editions.items() if row["title"] == "Frankenstein")
+    require(hits == expected, "different editions in Vellum")
+    print("GUEST Vellum", [hit[1] for hit in hits], "signed JSONL", signed["sha256"])
+
+
 def main():
     db = Path("/app/swarmholler.db")
     require(not db.exists(), "used index")
@@ -46,6 +67,7 @@ def main():
     trust = json.loads(Path("/trust.json").read_bytes())
     original = fetch("before")
     editions, old = install(db, original, trust)
+    vellum(editions, original, "before")
     initial = find([(41445, "1818")])
     read(editions, initial[0][0])
     new = fetch("after")
@@ -58,6 +80,7 @@ def main():
         raise RuntimeError("no approval required")
     trust["follow"][old] = fetch("choice").decode()
     editions, tip = install(db, new, trust)
+    vellum(editions, new, "after")
     hits = find([(41445, "1818"), (42324, "1831")])
     read(editions, hits[-1][0])
     read(editions, 46)

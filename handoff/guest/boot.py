@@ -1,6 +1,7 @@
 """Build a RAM-only guest. The sole library input at boot is the reader's initial trust file."""
 import base64
 import hashlib
+import io
 import json
 from pathlib import Path
 import stat
@@ -16,6 +17,29 @@ LOCAL = HERE.parents[1] / "local"
 RUNTIME = LOCAL / "guest"
 KERNEL = str(RUNTIME / "kernel")
 ALPINE = "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"
+
+
+def vellum(put, exe):
+    # All three archives are data on the host. No package scripts or host installation.
+    def checked(filename, expected):
+        path = RUNTIME / filename
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Unexpected {filename} digest")
+        return path
+
+    src = checked("vellum.tar.gz", "44e00e621073f7bafd2896bf1e2c45426285a38bdb32617d1c5f67f782cf5650")
+    with tarfile.open(src) as archive:
+        put("app/vellum", archive.extractfile("vellum").read(), exe)
+    for name, info in json.loads((HERE / "debian.json").read_bytes()).items():
+        package = checked(name + ".deb", info["sha256"])
+        data = subprocess.check_output(["tar", "-Ox", "-f", package, "data.tar.xz"])
+        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+            for lib in info["libraries"]:
+                put("lib/" + lib, archive.extractfile("./usr/lib/aarch64-linux-gnu/" + lib).read(), exe)
+                prefix, suffix = lib.split(".so.")
+                short = prefix + ".so." + suffix.split(".")[0]
+                if lib != short:
+                    put("lib/" + short, lib.encode(), stat.S_IFLNK | 0o777)
 
 
 def ramdisk(out, trust):
@@ -52,6 +76,7 @@ def ramdisk(out, trust):
         for path in sorted(folder.rglob("*")):
             if path.is_file() and not path.is_symlink() and path.suffix not in (".pyc", ".pyo"):
                 put(prefix + "/" + path.relative_to(folder).as_posix(), path.read_bytes())
+    vellum(put, exe)
     put("init", (HERE / "init").read_bytes(), exe)
     put("trust.json", json.dumps(trust).encode())
     put("app/reader.py", (HERE.parent / "reader.py").read_bytes())
@@ -66,6 +91,8 @@ def run(folder):
     policy = json.loads((folder / "reader-choice.json").read_bytes())
     choice = policy["follow"].pop(policy["checkpoint"]).encode()
     public = {key: folder / key / "history.json" for key in ("before", "after")}
+    for stage in ("before", "after"):
+        public[stage + "-catalogue"] = folder / stage / "editions.jsonl"
     for pg in ("46", "41445", "42324"):
         public[pg] = folder / "books" / f"{pg}.txt"
     with tempfile.TemporaryDirectory(dir=RUNTIME) as temp:

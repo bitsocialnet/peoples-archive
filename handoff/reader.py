@@ -10,7 +10,7 @@ import base58
 import cbor2
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-SCHEMA = "peoples-archive/experiment/1"
+SCHEMA = "peoples-archive/experiment/2"
 COLLECTION = "reading-room"
 FIELDS = {"communityPublicKey", "timestamp", "protocolVersion", "title", "content"}
 MAX_HISTORY = 2 * 1024 * 1024
@@ -22,6 +22,11 @@ def digest(data):
 
 def compact(obj):
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False, sort_keys=True, allow_nan=False)
+
+
+def snapshot(rows):
+    # The committed bytes are a directly importable UTF-8 JSON Lines file.
+    return b"".join(compact(row).encode() + b"\n" for row in rows)
 
 
 def require(ok, message):
@@ -103,7 +108,7 @@ def verify(bundle, trust, previous=None):
             require(author == trust["follow"].get(last, writer), "new curator needs approval")
         rows = item["rows"]
         check_rows(rows)
-        data = compact(rows).encode()
+        data = snapshot(rows)
         require(header["bytes"] == len(data) and header["sha256"] == digest(data) and
                 header["count"] == len(rows), "snapshot mismatch")
         updated = {r["pg"]: r for r in rows}

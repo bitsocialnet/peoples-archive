@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from reader import COLLECTION, SCHEMA, compact, digest, require, verify, verify_record
+from reader import COLLECTION, SCHEMA, compact, digest, require, snapshot, verify, verify_record
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +20,7 @@ def bridge(action, data):
 
 
 def header(rows, sequence, parent):
-    data = compact(rows).encode()
+    data = snapshot(rows)
     return dict(schema=SCHEMA, collection=COLLECTION, sequence=sequence, parent=parent,
                 count=len(rows), bytes=len(data), sha256=digest(data))
 

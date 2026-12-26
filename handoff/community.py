@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from reader import compact, digest, require, verify, verify_record
+from reader import compact, digest, require, snapshot, verify, verify_record
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "handoff/community.mjs"
@@ -76,7 +76,7 @@ def rebuild(peer, raw):
         _, _, header = verify_record(raw)
         data = kubo(peer, "block", "get", raw_cid(header["sha256"]))
         require(digest(data) == header["sha256"], "snapshot block mismatch")
-        reverse.append(dict(record=raw, rows=json.loads(data)))
+        reverse.append(dict(record=raw, rows=[json.loads(line) for line in data.splitlines()]))
         if not header["parent"]:
             return compact(list(reversed(reverse))).encode()
         raw = kubo(peer, "block", "get", raw_cid(header["parent"])).decode()
@@ -95,7 +95,7 @@ def roundtrip(bundle, policy):
                     if line.startswith("/ip4/127.0.0.1/tcp/") and "/p2p/" in line)
         kubo(peer, "swarm", "connect", addr)
         for part in chain:
-            for data in (part["record"].encode(), compact(part["rows"]).encode()):
+            for data in (part["record"].encode(), snapshot(part["rows"])):
                 cid = kubo(host, "block", "put", "--pin", "--cid-codec=raw", "-", data=data).decode().strip()
                 require(cid == raw_cid(digest(data)), "unexpected raw CID")
         announcement = host / "announcement.json"
