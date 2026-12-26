@@ -609,7 +609,17 @@ footer button {
 }
 .empty-art {
   height: 100%;
-  opacity: 0.55;
+  background: #f5f2e8;
+  color: #18433e;
+}
+.empty-art img {
+  width: min(72%, 260px);
+  height: auto;
+}
+.empty-art h3 {
+  font-size: 27px;
+  font-weight: 600;
+  margin-top: 3px;
 }
 .cover {
   position: relative;
@@ -978,7 +988,7 @@ dialog label {
   user-select: text;
   cursor: text;
 }
-#text p {
+#text > p {
   font-size: 0.88em;
   color: var(--muted);
   padding-bottom: 40px;
@@ -986,6 +996,33 @@ dialog label {
 }
 #body-start {
   padding-top: 46px;
+}
+.flow #body-start {
+  margin: 0 auto;
+  max-width: 59ch;
+  white-space: normal;
+}
+.flow #body-start p {
+  margin-bottom: 1.05em;
+}
+.flow .display {
+  text-align: center;
+  letter-spacing: 0.035em;
+  white-space: pre-line;
+}
+.flow .display:first-child {
+  font-size: 1.42em;
+  line-height: 1.27;
+  font-weight: 600;
+}
+.flow .indented {
+  white-space: pre-line;
+  font-size: 0.94em;
+  color: var(--text);
+}
+#text:not(.flow) #body-start {
+  font-family: var(--mono);
+  font-size: 0.8em;
 }
 #reader footer button {
   margin: 0;

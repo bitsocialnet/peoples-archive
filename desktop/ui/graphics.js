@@ -134,7 +134,7 @@ function cover(book) {
         '<text x="100" y="' +
         (81 + (i - (lines.length - 1) / 2) * 17) +
         '" font-size="' +
-        Math.min(16, 190 / t.length) +
+        Math.min(14, 167 / t.length) +
         '">' +
         esc(t) +
         '</text>',

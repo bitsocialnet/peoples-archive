@@ -34,6 +34,9 @@ async function exercise({ client, page, capture }) {
     await page.locator('#find').fill('the origin of the story');
     assert.match(await page.locator('#matches').innerText(), /^1 of [1-9]/);
     await button('Close find').click();
+    await button('Original layout').click();
+    await expectText(page.locator('#body-start'), 'THE MODERN PROMETHEUS');
+    await button('Reading layout').click();
     await button('Increase type size').click();
     await button('Start of book').click();
     await capture(mode === 'offline' ? 'offline-reading' : 'reading');

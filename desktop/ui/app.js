@@ -243,7 +243,7 @@ function render() {
 }
 
 function emptyArt() {
-  return `<div class="empty-art"><img src="mark.svg" width="56" height="56" alt=""><h3>People’s Archive</h3></div>`;
+  return `<div class="empty-art"><img src="bookplate.svg" width="260" height="230" alt=""><h3>People’s Archive</h3></div>`;
 }
 function fact(label, value) {
   return `<dt>${label}</dt><dd>${esc(value)}</dd>`;
@@ -477,6 +477,14 @@ async function handle(action, value) {
     case 'body':
       bookStart();
       break;
+    case 'layout': {
+      const was = position();
+      hideFind();
+      reflow = !reflow;
+      paintText();
+      $('pages').scrollTop = was * ($('pages').scrollHeight - $('pages').clientHeight);
+      break;
+    }
     case 'smaller':
     case 'larger':
       resizeText(action === 'smaller' ? -1 : 1);
@@ -555,6 +563,31 @@ const position = () => $('pages').scrollTop / Math.max(1, $('pages').scrollHeigh
 function bookStart() {
   $('body-start').scrollIntoView({ block: 'start' });
 }
+let textBody = '',
+  reflow = true;
+function paintText() {
+  const body = $('body-start');
+  body.replaceChildren();
+  $('text').classList.toggle('flow', reflow);
+  $('layout').textContent = reflow ? 'Original layout' : 'Reading layout';
+  if (!reflow) {
+    body.textContent = textBody;
+    return;
+  }
+  // Display only. Preserve title pages, headings and indented stanzas.
+  // Never interpret source bytes as markup or rewrite the downloaded file.
+  for (const block of textBody.split(/\r?\n[ \t]*\r?\n+/)) {
+    const value = block.trim();
+    if (!value) continue;
+    const p = document.createElement('p');
+    const display =
+      value.length < 250 && (/^ {9,}/.test(block) || (value === value.toUpperCase() && /\p{L}/u.test(value)));
+    const indented = /^(?: {3,}|\t)/m.test(block);
+    if (display || indented) p.className = display ? 'display' : 'indented';
+    p.textContent = display || indented ? value : value.replace(/\s+/g, ' ');
+    body.append(p);
+  }
+}
 async function read(book) {
   const text = await api.read(book.id);
   if (!text) return failure();
@@ -568,8 +601,12 @@ async function read(book) {
   header.textContent = text.slice(0, offset);
   const body = document.createElement('section');
   body.id = 'body-start';
-  body.textContent = text.slice(offset).replace(/^\s*\n/, '');
+  textBody = text.slice(offset);
+  // Bound DOM growth for large files and pathological line breaks.
+  reflow = textBody.length <= 2_000_000 && textBody.split(/\r?\n\s*\r?\n/, 12001).length < 12001;
+  $('layout').hidden = !reflow;
   $('text').replaceChildren(header, body);
+  paintText();
   $('text').style.fontSize = typeSize + 'px';
   const progress = localStorage.getItem('progress-' + reading.sha256);
   if (progress !== null)
@@ -582,6 +619,7 @@ function closeReader() {
   hideFind();
   localStorage.setItem('progress-' + reading.sha256, String(position()));
   reading = null;
+  textBody = '';
   $('text').replaceChildren();
   $('reader').hidden = true;
   $('shell').inert = false;
@@ -635,9 +673,10 @@ $('find').oninput = () => {
     return;
   }
   const pattern = new RegExp(RegExp.escape(term), 'giu');
-  for (const block of $('text').children) {
-    for (const result of block.textContent.matchAll(pattern)) {
-      matches.push([block.firstChild, result.index, result[0].length]);
+  const nodes = document.createTreeWalker($('text'), NodeFilter.SHOW_TEXT);
+  while (matches.length < 2000 && nodes.nextNode()) {
+    for (const result of nodes.currentNode.data.matchAll(pattern)) {
+      matches.push([nodes.currentNode, result.index, result[0].length]);
       if (matches.length >= 2000) break;
     }
   }
