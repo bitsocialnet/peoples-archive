@@ -140,6 +140,8 @@ function render() {
     messages.push('The private trial stopped. Check local prerequisites or retry.');
   if (state.trial === 'idle' && state.status === 'cached' && route !== 'saved')
     messages.push('Showing saved catalogues. Start a new trial to discover current sources.');
+  if (state.status === 'online' && state.indexes.some((i) => i.status === 'cached'))
+    messages.push('A catalogue is temporarily unavailable. Showing its last verified copy.');
   if (state.problem === 'connection')
     messages.push('Couldn’t reach the local Bitsocial node. Check connection settings.');
   if (state.problem === 'cache') messages.push('This catalogue could not be saved for offline use.');
@@ -297,7 +299,12 @@ function bookDetail(b) {
   } else if (!local) {
     actions = `<button class="primary" data-action="download"${disabled(disable)}>${icon('download')}Download with BitTorrent</button>`;
   } else {
-    actions = `<div class="tools"><button class="quiet" data-action="reveal">${icon('folder')}Show in Finder</button><button class="quiet" data-action="seed"${disabled(disable)}>${icon('upload')}Seed book</button></div>`;
+    const share = local.canSeed
+      ? `<button class="quiet" data-action="seed"${disabled(disable)}>${icon('upload')}Seed book</button>`
+      : !state.connected && state.trial === 'idle'
+        ? `<button class="quiet" data-action="trial">${icon('nodes')}Start private trial</button>`
+        : '';
+    actions = `<div class="tools"><button class="quiet" data-action="reveal">${icon('folder')}Show in Finder</button>${share}</div>`;
   }
   let note = '';
   if (job?.phase === 'failed') {

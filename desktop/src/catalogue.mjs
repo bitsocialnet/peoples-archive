@@ -100,6 +100,36 @@ export async function restore(record) {
   return withSnapshot(await readHead(record.directory, record), record.snapshot);
 }
 
+// Use previously verified bytes only for the exact post still selected by
+// the directory. A removal, a new revision or a failed integrity check wins.
+export function includeCached(indexes, previous) {
+  return indexes.map((index) => {
+    if (index.status !== 'unavailable') return index;
+    const saved = previous.find(
+      (p) =>
+        p.author === index.author &&
+        p.record.post === index.record.post &&
+        p.record.directory === index.record.directory &&
+        p.books.length,
+    );
+    return saved ? { ...saved, status: 'cached' } : index;
+  });
+}
+
+// Trial routers are ephemeral. When sharing an earlier download, take only
+// the bootstrap nodes from a currently selected, byte-identical torrent.
+export function matchingSwarm(indexes, book) {
+  return indexes
+    .flatMap((i) => i.books)
+    .find(
+      (b) =>
+        b.sha256 === book.sha256 &&
+        b.v1 === book.v1 &&
+        b.v2 === book.v2 &&
+        editionKey(b) === editionKey(book),
+    );
+}
+
 // Author keys, never display names, identify indexers. Decline a fork at the
 // highest revision, even if a lower revision is reachable.
 export function latest(candidates) {

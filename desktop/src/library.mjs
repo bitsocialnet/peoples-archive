@@ -109,6 +109,8 @@ export class Library {
         const { record, downloaded } = JSON.parse(regular(join(folder, 'source.json'), 512 * 1024));
         const index = await restore(record);
         const book = index.books.find((b) => editionKey(b) === entry.name);
+        if (!book || !Number.isSafeInteger(downloaded) || downloaded < book.bytes)
+          throw Error('Invalid receipt');
         const path = join(folder, 'book.txt');
         validate(path, book);
         this.saved.set(entry.name, { index, book, path, downloaded });
@@ -130,7 +132,6 @@ export class Library {
 
   remember(indexes) {
     const records = indexes.filter((x) => x.books.length).map((x) => x.record);
-    if (!records.length) return;
     const tmp = mkdtempSync(join(this.root, '.update-'));
     try {
       writeFileSync(join(tmp, 'catalogue'), JSON.stringify(records), { mode: 0o600, flag: 'wx' });
@@ -185,14 +186,21 @@ export class Library {
     }
   }
 
-  async seed(id, report, signal) {
+  async seed(id, report, signal, routers) {
     const { bytes } = this.open(id);
     const { book } = this.saved.get(id);
     const stage = mkdtempSync(join(this.root, '.seed-'));
     try {
       const folder = ensure(join(stage, 'pg-' + book.pg));
       writeFileSync(join(folder, 'book.txt'), bytes, { mode: 0o600, flag: 'wx' });
-      return await worker(this.runtime, stage, book, 'seed', report, signal);
+      return await worker(
+        this.runtime,
+        stage,
+        { ...book, routers: routers ?? book.routers },
+        'seed',
+        report,
+        signal,
+      );
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }

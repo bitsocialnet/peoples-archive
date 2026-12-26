@@ -1,5 +1,5 @@
 import { connection, discover } from './bitsocial.mjs';
-import { editions, editionKey } from './catalogue.mjs';
+import { editions, editionKey, includeCached, matchingSwarm } from './catalogue.mjs';
 import { Library } from './library.mjs';
 
 export class Controller {
@@ -42,7 +42,7 @@ export class Controller {
         available: books.length,
       })),
       rows: editions(this.indexes),
-      saved: this.library.rows(),
+      saved: this.library.rows().map((row) => ({ ...row, canSeed: !!this.activeSwarm(row.id) })),
       damaged: this.library.damaged,
       job: this.job,
       problem: this.problem,
@@ -77,7 +77,7 @@ export class Controller {
     const done = discover(this.connection, {
       signal: abort.signal,
       onProgress: (result) => {
-        this.indexes = result.indexes;
+        this.indexes = includeCached(result.indexes, previous);
         this.title = result.title;
         this.rejected = result.rejected;
         this.limited = result.limited;
@@ -85,7 +85,7 @@ export class Controller {
       },
     })
       .then((result) => {
-        this.indexes = result.indexes;
+        this.indexes = includeCached(result.indexes, previous);
         this.status = 'online';
         try {
           this.library.remember(this.indexes);
@@ -107,6 +107,12 @@ export class Controller {
     return true;
   }
 
+  activeSwarm(id) {
+    const saved = this.library.saved.get(id);
+    if (!this.connection || !saved) return;
+    return matchingSwarm(this.indexes, saved.book);
+  }
+
   start(action, id, key) {
     if (this.trial?.running && this.trial.phase !== 'ready') return false;
     if (this.transfer || this.refreshing || this.closing || typeof id !== 'string') return false;
@@ -114,7 +120,7 @@ export class Controller {
     if (action === 'download') {
       source = this.indexes.find((x) => x.author === key && x.books.some((b) => editionKey(b) === id));
       if (!source || this.library.saved.has(id)) return false;
-    } else if (action !== 'seed' || !this.library.saved.has(id)) return false;
+    } else if (action !== 'seed' || !this.activeSwarm(id)) return false;
     const abort = new AbortController();
     const job = { id, action, key: source?.author, phase: 'starting' };
     const report = ({ event, peer, count }) => {
@@ -128,7 +134,7 @@ export class Controller {
     const done = (
       action === 'download'
         ? this.library.download(source, id, report, abort.signal)
-        : this.library.seed(id, report, abort.signal)
+        : this.library.seed(id, report, abort.signal, this.activeSwarm(id).routers)
     )
       .then((stats) => Object.assign(job, { ...stats, phase: 'complete' }))
       .catch((error) => {
