@@ -1,0 +1,63 @@
+{
+  "signedRevisions": 3,
+  "editorialKeys": 1,
+  "references": 9,
+  "signedUrls": 5,
+  "unsignedGuides": 20,
+  "unsignedReferences": 40,
+  "unsignedUrls": 40,
+  "overlap": [
+    "https://www.iau.org/IAU/Iau/News/PR2006/iau-2006-general-assembly-resolution-votes.aspx",
+    "https://www.hou.usra.edu/meetings/lpsc2017/pdf/1448.pdf"
+  ],
+  "distinctUrls": 43,
+  "gutenberg": 0,
+  "citedBy": {
+    "https://science.nasa.gov/dwarf-planets/ceres/": [
+      {
+        "title": "Ceres (dwarf planet)",
+        "cid": "bafkreic57j32lb76w3oi4qqn5yxjeofee7kllpquz7atps7tzmhgclfhg4"
+      }
+    ],
+    "https://science.nasa.gov/dwarf-planets/eris/": [
+      {
+        "title": "Eris (dwarf planet)",
+        "cid": "bafkreiat7d6fjimfnqymtsnfgwmksiihbdmkg4d57p35o4ierr42dvclwq"
+      }
+    ],
+    "https://science.nasa.gov/dwarf-planets/pluto/": [
+      {
+        "title": "Pluto",
+        "cid": "bafkreiebs77laa5srgrd65o6fdsm37kdoxshdr4khl3zjxwgcfhh2bs3e4"
+      }
+    ],
+    "https://www.hou.usra.edu/meetings/lpsc2017/pdf/1448.pdf": [
+      {
+        "title": "Pluto",
+        "cid": "bafkreiebs77laa5srgrd65o6fdsm37kdoxshdr4khl3zjxwgcfhh2bs3e4"
+      },
+      {
+        "title": "Ceres (dwarf planet)",
+        "cid": "bafkreic57j32lb76w3oi4qqn5yxjeofee7kllpquz7atps7tzmhgclfhg4"
+      },
+      {
+        "title": "Eris (dwarf planet)",
+        "cid": "bafkreiat7d6fjimfnqymtsnfgwmksiihbdmkg4d57p35o4ierr42dvclwq"
+      }
+    ],
+    "https://www.iau.org/IAU/Iau/News/PR2006/iau-2006-general-assembly-resolution-votes.aspx": [
+      {
+        "title": "Pluto",
+        "cid": "bafkreiebs77laa5srgrd65o6fdsm37kdoxshdr4khl3zjxwgcfhh2bs3e4"
+      },
+      {
+        "title": "Ceres (dwarf planet)",
+        "cid": "bafkreic57j32lb76w3oi4qqn5yxjeofee7kllpquz7atps7tzmhgclfhg4"
+      },
+      {
+        "title": "Eris (dwarf planet)",
+        "cid": "bafkreiat7d6fjimfnqymtsnfgwmksiihbdmkg4d57p35o4ierr42dvclwq"
+      }
+    ]
+  }
+}
