@@ -44,9 +44,16 @@ def contribute(store, index, edition, prior=None):
     return target, approval
 
 
-def run(folder):
-    before = (folder / "before/editions.jsonl").read_bytes()
-    after = (folder / "after/editions.jsonl").read_bytes()
+def run(folder=None):
+    if folder is None:
+        # A Git export contains the three public rows, no books or previous runs.
+        after = (Path(__file__).resolve().parent / "example/editions.jsonl").read_bytes()
+        assert len(after.splitlines()) == 3
+        before = b"".join(after.splitlines(keepends=True)[:2])
+    else:
+        before = (folder / "before/editions.jsonl").read_bytes()
+        after = (folder / "after/editions.jsonl").read_bytes()
+    assert after.startswith(before) and len(after) > len(before)
     with tempfile.TemporaryDirectory() as temp:
         store = Path(temp).resolve()
         one, a = contribute(store, 1, before.splitlines(keepends=True)[0])
@@ -73,15 +80,17 @@ def run(folder):
         assert actual == after
         git(reader, "fetch", two, "shelf")
         git(reader, "merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD", success=False)
-        for line in actual.splitlines():
-            row = json.loads(line)
-            # Retained files are a separate input, never committed to any repository here.
-            assert type(row["pg"]) is int
-            book = folder / "books" / f"{row['pg']}.txt"
-            assert sha256(book.read_bytes()).hexdigest() == row["sha256"]
+        if folder is not None:
+            for line in actual.splitlines():
+                row = json.loads(line)
+                # Retained files are a separate input, never committed to any repository here.
+                assert type(row["pg"]) is int
+                book = folder / "books" / f"{row['pg']}.txt"
+                assert sha256(book.read_bytes()).hexdigest() == row["sha256"]
         print("PASS  stock Git recovered from local bundles, unknown signer refused, new signer selected,")
-        print("      stale ancestry refused, all three separately held works verified", sha256(actual).hexdigest())
+        print("      stale ancestry refused, catalogue", sha256(actual).hexdigest())
+        print("All separately held works verified." if folder else "Catalogue only. No book availability tested.")
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]))
+    run(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
