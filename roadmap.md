@@ -1,0 +1,82 @@
+# Roadmap
+
+What the first public version contains, what is built, and what each part waits on. Update this file in the change that finishes or reshapes an item.
+
+Last reviewed December 27, 2026.
+
+**Launch means the Mac app and the web app together, as a beta, with sign-up, profiles, directories and passes from day one.** Tom decided this on December 27, 2026. The first piece of work is the public network with public-domain books.
+
+## In the launch version
+
+| Part | What it does | State | Waits on |
+| --- | --- | --- | --- |
+| Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | In progress | A public indexer to publish it |
+| Public downloads | Get a book from other readers, or from its source library when nobody else has it | In progress | |
+| Bitsocial node in the app | Connect without setting up a node | Not started | |
+| Sign-up ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) | Email and password, with a key the service cannot read | Not started. Forum, Seedit and GitCommons share code for it. | Public Forge RPC |
+| Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | One page per person, online when their computer is off | Not started | Public Forge RPC |
+| Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Slots such as `/fiction/` that communities compete for | Not started | The list of slots, and approval to change `bitsocialnet/lists` |
+| Pass voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Pass holders vote on each slot | Not started | A pass on Ethereum mainnet, and the two decisions below |
+| Posting | Write and reply from the app | Not started | Sign-up |
+| Taking over an indexer | Continue a catalogue that went offline, in one click | Not started | Sign-up |
+| Web app | The same interface in a browser | Not started | Sign-up |
+| Reports and rules | Report one listing, and a short policy for our defaults | Not started | Legal advice on the policy |
+| Installers | A signed Mac app, then Windows and Linux | Not started | An Apple Developer ID |
+
+## Rules we have settled
+
+### Accounts
+
+- Searching, downloading and reading never need an account.
+- Posting, voting, publishing a catalogue and being shown as someone who keeps a book do. Sign-up appears at the first of these.
+- **No temporary profiles.** The app never makes up an identity or a keeper for someone who has not signed up. Sharing a book without an account works, but no name or profile appears for it.
+- People with their own key or their own node can use that instead of an email account.
+
+### Directories
+
+- The namespace uses [format 1 of BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md#format-1). Rankings live in `bitsocialnet/lists` and a copy ships inside the app, so slots open when GitHub does not.
+- **The app reads catalogues from the first three communities in a slot, in rank order, and merges them.** Losing the winner then costs no books.
+- The slot still opens one community, the winner, for reading and writing posts. Links and subscriptions name a community by its address.
+- A community that cannot be reached is skipped for new catalogues. Its last verified catalogues stay searchable.
+
+**Merging is a rule of this app, not an addition to BSIP-19.** BSIP-19 defines which community a slot opens, and that does not change here. Reading catalogues from the next two is ordinary reading by address, and it only makes sense where communities publish lists that can be combined. Two boards cannot be merged that way. If a second app wants the same behaviour, propose it for the BSIP then. BSIP-19's table of namespaces will need a line for this app either way.
+
+### Voting
+
+- Holders of a 5chan Pass or Seedit Gold can vote. We do not sell a People's Archive pass. The voting library accepts [any one of several passes](https://github.com/bitsocialnet/pubsub-voting#readme).
+- Votes are shown from day one. They do not pick the winner until BSIP-19 settles how a live count becomes a ranking. 5chan works this way today.
+
+### Books
+
+- Only works that may be shared. A work needs its source library's public-domain mark **and** a publication year up to 1930. The mark alone is not enough: the Internet Archive puts it on [a 1982 children's *Frankenstein*](https://archive.org/details/frankensteinorm00brangoog).
+- The cutoff follows United States law and moves forward each January 1. Other countries differ, and the app says so.
+- No import of the Anna's Archive, LibGen, Z-Library or Sci-Hub collections.
+
+### Moderation
+
+- A community moderates the catalogues posted in it. This works today, but it removes a whole catalogue, not one book.
+- **Report this listing** goes to the indexer that published the listing and to the moderators of the community it came from.
+- An indexer removes one book by publishing a new revision with that book listed as withdrawn. The app then hides it, even if an older copy of the catalogue is on disk.
+- We publish a short policy for what we choose ourselves: the slots, the first rankings, and any community or indexer we run. It says how to report a listing, ask for a removal and appeal. Tom takes this to a lawyer before launch.
+
+## Decisions still open
+
+1. **Which slots?** `/fiction/` and `/papers/` are the examples so far. The first catalogue covers every subject, so it needs a general slot such as `/books/`, or has to be split.
+2. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
+3. **How do votes become a ranking?** Open in BSIP-19.
+4. **Which account service does the app use by default?** Forge, with a way to choose another, is the pattern in the other apps.
+
+## Order of work
+
+1. Public-domain catalogue and public downloads.
+2. A Bitsocial node inside the Mac app, and the first public community and indexer.
+3. Sign-up, profiles, posting and taking over an indexer.
+4. Directories, voting and reports.
+5. The web app, sharing the interface.
+6. Installers, policy, and a test with people outside the project.
+
+Announce it when a stranger can install the app or open the site, sign up, find a book, read it and reply to someone.
+
+## Outside this repository
+
+These need approval each time: `bitsocialnet/lists`, the BSIPs, Forge RPC releases, deploying a pass contract, and running a public community or indexer.

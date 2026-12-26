@@ -172,6 +172,7 @@ The [desktop guide](desktop/README.md#rebuild-and-verify) lists the pinned depen
 
 **What comes next**
 
+- [Roadmap: what the first public version contains](roadmap.md)
 - [Architecture, failure cases and rights decisions](research/design.md)
 - [The Bitsocial client design](research/client.md) and [a 20-question test with readers](research/field-study.md)
 - [The name, `peoplesarchive.bso` and distribution](research/name-and-distribution.md)
