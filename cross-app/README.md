@@ -40,13 +40,19 @@ On this Mac the builds are already in `local/cross/`. For a **clean** setup have
 | `bitsocial-indexer` | [011d319](https://github.com/bitsocialnet/bitsocial-indexer/tree/011d31985fab6cd66ac552545c248686b6800317). The server uses its lockfile with pkc-js 0.0.194 and two native SQLite versions. Use a Node 24 installation with npm, node-gyp and local headers, plus the C++ toolchain. |
 | `bitsocial-discovery` | [b3514c0](https://github.com/bitsocialnet/bitsocial-discovery/tree/b3514c0713678e2bb37def8b5029802056657191) with installed dependencies. The harness imports the text extractor with its tsx ESM loader. No discovery service runs. |
 | `bitsocial-feed-provider` | Optional [018177d](https://github.com/bitsocialnet/bitsocial-feed-provider/tree/018177d5c26bc892823e69f01dee67f0be799b55). Set `FEED_NODE` to a Node matching its installed SQLite binding. This machine uses 22.23.4. Omit that variable to skip just the reference feed. |
-| `gitcommons` | Only a dependency root. Set `PKC_ROOT` to any absolute Node project path with working [pkc-js 0.0.198](https://github.com/pkcprotocol/pkc-js/tree/49a96e5451b3724440177305a37ae8067a26d1f9) and SQLite for Node 26. No GitCommons app code is used. |
+| `gitcommons` | The discussion trial uses only its dependencies. Set `PKC_ROOT` to any absolute Node project path with working [pkc-js 0.0.198](https://github.com/pkcprotocol/pkc-js/tree/49a96e5451b3724440177305a37ae8067a26d1f9) and SQLite for Node 26. The separate key test also uses its account module. |
 
 Run these two setup scripts from the root with Node 24.24.0 first on PATH. The Indexer build disables npm lifecycle scripts and explicitly builds only the two SQLite bindings. The original install had a cache miss, so setup can require the npm registry. The client builds skip dependency scripts. Some peer and bundle-size warnings were nonfatal.
 
 ```sh
 sh cross-app/build.sh
 sh cross-app/build-indexer.sh
+```
+
+With the client sources in place, the following optional offline check uses the actual [GitCommons account module](https://github.com/bitsocialnet/gitcommons/blob/5cc665d05771d350e4c25acfadb4a5bdeb562c56/src/accounts/bsip26.ts), Seedit and Forum account helpers, Infinipedia, ModelSwarm and pkc-js. It generates an ephemeral identity in memory. It accepts no private key input, prints no private key and makes no service request.
+
+```sh
+node --import ../bitsocial-discovery/node_modules/tsx/dist/esm/index.mjs cross-app/identity.mjs
 ```
 
 Use Node 26.12.1 for the following command. The sample paths are from this Mac. Install Chrome, `playwright-cli` (tested with 0.1.0), Kubo and Python as above. Each browser uses an ephemeral profile under the upstream browser resource lock.
