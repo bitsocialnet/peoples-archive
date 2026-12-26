@@ -2,7 +2,7 @@
 
 **Can you still find the right edition after the people running the library disappear?**
 
-In two local trials, a Mac and a fresh Linux virtual machine recovered a catalogue from a surviving peer. The original publishers and their Bitsocial communities were gone. A new curator added the 1831 *Frankenstein* alongside the 1818 edition under a new key. Readers could refuse that update, keep searching, then accept it and open both texts.
+In three local trials, a Mac and a fresh Linux virtual machine recovered a catalogue from a surviving peer. The original publishers and their Bitsocial communities were gone. A new curator added the 1831 *Frankenstein* alongside the 1818 edition under a new key. Readers could refuse that update, keep searching, then accept it and open both texts.
 
 [Results and limitations](research/handoff.md) · [Trial transcript](handoff/example/session.txt) · [Reproduction guide](handoff/README.md)
 
@@ -21,7 +21,7 @@ python3 -IB handoff/git_control.py
 
 ## Should this become an app?
 
-**Hold off.** Zhicang already demonstrated succession, Git handled signed history and existing clients searched our recovered records. The remaining opportunity is helping a reader discover and judge a replacement curator, then reuse their evidence across libraries. An independent operator must be able to repeat the recovery and keep contributing without the original team. A successful local test cannot establish that.
+**Hold off.** Zhicang demonstrated succession and delivered recommendations for unfamiliar curators through its own signed discussion feed. Git handled signed history. Existing clients searched the recovered records. The remaining opportunity is helping readers judge conflicting recommendations and reuse the evidence across libraries. An independent operator must be able to repeat the recovery and keep contributing without the original team. A successful local test cannot establish that.
 
 ## Research
 
