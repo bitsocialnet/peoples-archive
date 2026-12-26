@@ -2,6 +2,8 @@
 
 December 26, 2026. Three independent experiments. The HTML has no network service and does not verify signatures itself. The signing test runs separately. The desktop database experiment reads the same data but builds its own disposable index.
 
+The later [curator handoff](handoff.md) used a separate three-work sample with actual private community delivery, repeated recovery and a Linux guest. Its results cannot be extrapolated to all 79,823 records.
+
 ## 1. Can a reader tell two editions apart?
 
 Open [the compact study](../study/index.html) in a browser. The larger rendition on the original Mac is `local/peoples-archive.html`, a single file with its own data. Use the slash key to search. Try *Frankenstein*, then limit the catalogue to Wikisource and the format to Metadata. Switch back to all catalogues to try *Dante* or *Austen*. Saved items and notes live in this browser when local storage is available. Do not rely on this prototype for permanent or confidential records.

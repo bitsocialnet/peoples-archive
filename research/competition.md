@@ -2,6 +2,8 @@
 
 Assessment on December 26, 2026. **Use existing clients first.** A new search app would duplicate working software. The question is whether ordinary participants can restore a collection, choose a new curator and receive a new edition in another client without asking the original operator for anything. Treat the absence of a demonstrated procedure as an open question, never as proof of impossibility.
 
+**Follow-up on the same day.** We exercised [Zhicang’s native controls](zhicang.md), signed Git bundles, Swarmholler, Vellum and two OpenBookSearch adapters. The [handoff report](handoff.md) separates their measured results from the document and website review below. It also explains why the trial supports a small integration for now.
+
 ## Why this matters
 
 [Anna’s team](https://annas-archive.gl/) reported losing access to its servers and said third parties had backed up much of the data. A backup can persist while the service, ability to acquire new titles and means to check a citation all disappear. See the [interface and shutdown study](annas-archive.md).
