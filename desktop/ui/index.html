@@ -4,72 +4,89 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>People’s Archive</title>
     <link rel="stylesheet" href="style.css" />
+    <script src="look.js"></script>
     <script src="graphics.js" defer></script>
+    <script src="layouts.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="settings.js" defer></script>
   </head>
   <body>
     <div id="shell">
-      <aside class="sidebar">
-        <div class="brand">
-          <img src="mark.svg" alt="" width="38" height="38" /><strong>People’s<br />Archive</strong>
-        </div>
+      <aside id="bar">
+        <button id="brand" data-action="browse" aria-label="People’s Archive, browse all editions">
+          <span data-mark></span><strong class="wordmark">People’s Archive</strong>
+        </button>
         <nav id="nav" aria-label="Library"></nav>
         <div class="side-section">
-          <h2 class="caption">Indexers</h2>
+          <h2>Indexers</h2>
           <div id="publishers"></div>
         </div>
         <div id="activity" aria-live="polite"></div>
-        <button id="network" data-action="connect"></button>
+        <button id="settings" data-action="settings" title="Settings  ⌘,">
+          <span data-icon="tune"></span><span>Settings</span>
+        </button>
       </aside>
-      <main>
-        <header class="toolbar">
-          <label class="search"
-            ><span data-icon="search"></span
-            ><input
-              type="search"
-              id="query"
-              aria-label="Search books"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="160"
-              placeholder="Search title, author, year or book ID"
-            /><kbd>⌘ F</kbd></label
-          >
-          <button
-            class="icon"
-            id="refresh"
-            data-action="refresh"
-            aria-label="Refresh catalogues"
-            title="Refresh catalogues  ⌘R"
-          >
-            <span data-icon="refresh"></span>
-          </button>
+      <div id="stage">
+        <header id="toolbar">
+          <strong class="wordmark">People’s Archive</strong>
+          <div id="tools">
+            <label class="search"
+              ><span data-icon="search"></span
+              ><input
+                type="search"
+                id="query"
+                aria-label="Search books"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="160"
+                placeholder="Search title, author, year or book ID"
+              /><kbd>⌘ F</kbd></label
+            >
+            <button id="network" data-action="connect"></button>
+            <button
+              class="icon"
+              id="refresh"
+              data-action="refresh"
+              aria-label="Refresh catalogues"
+              title="Refresh catalogues  ⌘R"
+            >
+              <span data-icon="refresh"></span>
+            </button>
+          </div>
         </header>
         <div id="notice" role="status" hidden></div>
-        <section class="list-head">
-          <h1 id="heading"></h1>
-          <span id="count" aria-live="polite"></span>
-          <label class="sort"
-            ><span data-icon="sort"></span
-            ><select id="sort" aria-label="Sort editions">
-              <option value="grouped">By work</option>
-              <option value="title">Title</option>
-              <option value="new">Newest</option>
-              <option value="old">Oldest</option></select
-            ><span data-icon="down"></span
-          ></label>
-        </section>
-        <div id="results"></div>
+        <div id="view">
+          <aside id="facets" aria-label="Filters"></aside>
+          <main>
+            <section class="list-head">
+              <h1 id="heading"></h1>
+              <span id="count" aria-live="polite"></span>
+              <label class="sort"
+                ><select id="sort" aria-label="Sort editions">
+                  <option value="grouped">By work</option>
+                  <option value="talk">Last message</option>
+                  <option value="title">Title</option>
+                  <option value="author">Author</option>
+                  <option value="new">Newest</option>
+                  <option value="old">Oldest</option>
+                  <option value="size">Size</option></select
+                ><span data-icon="down"></span
+              ></label>
+            </section>
+            <div id="results"></div>
+          </main>
+          <section id="detail" aria-label="Details"></section>
+        </div>
         <footer id="footer"></footer>
-      </main>
-      <section id="detail" aria-label="Details"></section>
+      </div>
     </div>
     <dialog id="modal"><div id="modal-content"></div></dialog>
+    <dialog id="prefs" aria-label="Settings"><div id="prefs-content"></div></dialog>
     <section id="reader" hidden>
       <header>
         <button class="quiet" data-action="close-reader"><span data-icon="back"></span> Library</button>

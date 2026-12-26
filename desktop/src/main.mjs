@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, shell, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, session, shell, Menu } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Controller } from './controller.mjs';
@@ -76,7 +76,26 @@ async function start() {
 
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { role: 'appMenu' },
+      {
+        role: 'appMenu',
+        submenu: [
+          { role: 'about' },
+          { type: 'separator' },
+          {
+            label: 'Settings…',
+            accelerator: 'CmdOrCtrl+,',
+            click: () => window.webContents.send('archive:settings'),
+          },
+          { type: 'separator' },
+          { role: 'services' },
+          { type: 'separator' },
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          { type: 'separator' },
+          { role: 'quit' },
+        ],
+      },
       { role: 'editMenu' },
       {
         label: 'View',
@@ -103,10 +122,10 @@ async function start() {
     height: 814,
     minWidth: 970,
     minHeight: 650,
-    backgroundColor: '#f6f7f5',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#171012' : '#ffffff',
     show: false,
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 19 },
+    trafficLightPosition: { x: 16, y: 22 },
     webPreferences: {
       preload: join(app.getAppPath(), 'preload.cjs'),
       contextIsolation: true,

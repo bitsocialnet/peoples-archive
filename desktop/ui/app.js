@@ -35,37 +35,72 @@ let state,
   selection = '',
   sourceKey = '',
   visible = [],
+  opened = false,
+  facets = {},
+  messages = new Map(),
   reading = null;
 const saved = (id) => state.saved.find((r) => r.id === id);
 const busy = () => state.job && ['starting', 'connecting', 'seeding', 'stopping'].includes(state.job.phase);
+const clearFacets = () => {
+  facets = { author: '', local: false, talk: false };
+  opened = false;
+};
+clearFacets();
 const indexFor = (key) => state.indexes.find((x) => x.key === key);
 
 document.querySelectorAll('[data-icon]').forEach((n) => (n.innerHTML = icon(n.dataset.icon)));
+document.querySelectorAll('[data-mark]').forEach((n) => (n.innerHTML = mark('logo')));
+// Redraw only what changed, and keep keyboard focus on the same control.
+function paint(node, html) {
+  if (node.painted === html) return;
+  const { action, value } = node.contains(document.activeElement) ? document.activeElement.dataset : {};
+  node.innerHTML = html;
+  node.painted = html;
+  if (action)
+    [...node.querySelectorAll(`[data-action="${action}"]`)]
+      .find((n) => n.dataset.value === value)
+      ?.focus({ preventScroll: true });
+}
 function dot(status) {
   return `<span class="dot ${status}" aria-hidden="true"></span>`;
 }
 function nav() {
-  $('nav').innerHTML = [
-    ['browse', 'books', 'Browse', state.rows.length],
-    ['saved', 'mac', 'On this Mac', state.saved.length],
-    ['indexes', 'nodes', 'Indexers', state.indexes.length],
-  ]
-    .map(
-      ([key, image, label, count]) =>
-        `<button data-action="route" data-value="${key}" aria-current="${route === key && !filter ? 'page' : 'false'}">${icon(image)}${label}<span>${count}</span></button>`,
-    )
-    .join('');
-  $('publishers').innerHTML =
+  const offline = state.indexes.filter((i) => !i.available && i.status !== 'checking').length;
+  paint(
+    $('nav'),
+    [
+      ['browse', 'books', 'Browse', state.rows.length],
+      ['saved', 'mac', 'On this Mac', state.saved.length],
+      ['indexes', 'nodes', 'Indexers', state.indexes.length],
+    ]
+      .map(
+        ([key, image, label, count]) =>
+          `<button data-action="route" data-value="${key}" aria-current="${route === key && !filter ? 'page' : 'false'}">${icon(image)}<span>${label}</span><small>${count}</small>${key === 'indexes' && offline ? `<em title="${plural(offline, 'catalogue')} unavailable"></em>` : ''}</button>`,
+      )
+      .join(''),
+  );
+  paint(
+    $('publishers'),
     state.indexes
       .map(
         (i) =>
           `<button data-action="filter" data-value="${i.key}" class="publisher" aria-current="${filter === i.key ? 'page' : 'false'}" title="${esc(i.name)} · ${labels[i.status]} · ${i.key}">${dot(i.status)}<span>${esc(i.name)}</span><small>${i.available || '–'}</small></button>`,
       )
-      .join('') || '<p class="hint">No active catalogues</p>';
+      .join('') || '<p>No active catalogues</p>',
+  );
   const job = state.job;
-  $('activity').innerHTML = busy()
-    ? `<button data-action="active">${icon(job.action === 'seed' ? 'upload' : 'download')}${job.phase === 'stopping' ? 'Stopping…' : job.action === 'seed' ? 'Sharing a book' : 'Downloading…'}${icon('right')}</button>`
-    : '';
+  const working = !busy()
+    ? ''
+    : job.phase === 'stopping'
+      ? 'Stopping…'
+      : job.action === 'seed'
+        ? 'Sharing'
+        : 'Downloading';
+  paint(
+    $('activity'),
+    working &&
+      `<button data-action="active" title="Show this transfer">${icon(job.action === 'seed' ? 'upload' : 'download')}<span>${working}</span></button>`,
+  );
   const network = steps[state.trial]
     ? 'Starting private trial'
     : {
@@ -74,19 +109,23 @@ function nav() {
         cached: 'Offline catalogues',
         offline: 'Connect to Bitsocial',
       }[state.status];
-  $('network').innerHTML = `${dot(state.status)}<span>${network}</span>${icon('tune')}`;
-  $('network').title = 'Connection settings';
+  paint($('network'), `${icon('signal')}${dot(state.status)}<span>${network}</span>`);
+  $('network').title = network + '. Connection settings';
   $('network').disabled = !!steps[state.trial];
   $('refresh').disabled = state.status === 'syncing' || !!busy() || !!steps[state.trial];
   $('refresh').classList.toggle('loading', state.status === 'syncing');
 }
 
-function matched() {
+// Every row that fits the search and the filters, except the one filter named here.
+function matched(skip) {
   const terms = clean($('query').value).split(' ');
   const indexes = route === 'indexes';
   const rows = indexes ? state.indexes : route === 'saved' ? state.saved : state.rows;
   const results = rows.filter((b) => {
-    if (filter && !b.sources.some((s) => s.key === filter)) return false;
+    if (filter && skip !== 'filter' && !b.sources.some((s) => s.key === filter)) return false;
+    if (facets.author && skip !== 'author' && b.author !== facets.author) return false;
+    if (facets.local && skip !== 'local' && !saved(b.id)) return false;
+    if (facets.talk && skip !== 'talk' && !messages.has(b.pg)) return false;
     const search = clean(
       indexes
         ? [b.name, b.key, b.cid, labels[b.status]].join(' ')
@@ -109,22 +148,21 @@ function matched() {
   return results.sort((a, b) => {
     if (order === 'new') return b.year - a.year;
     if (order === 'old') return a.year - b.year;
+    if (order === 'size') return a.bytes - b.bytes;
+    if (order === 'author') return a.author.localeCompare(b.author) || a.year - b.year;
+    if (order === 'talk') {
+      const [last, other] = [a, b].map((x) => messages.get(x.pg)?.at(-1).timestamp ?? 0);
+      if (last !== other) return other - last;
+    }
     if (order === 'grouped' && sizes.get(a.title) !== sizes.get(b.title))
       return sizes.get(b.title) - sizes.get(a.title);
     return a.title.localeCompare(b.title) || b.year - a.year;
   });
 }
 
-function row(b) {
-  const local = saved(b.id);
-  return `<button class="row book" data-action="select" data-value="${b.id}" aria-pressed="${selection === b.id}">
-  ${cover(b)}<span class="line"><strong>${esc(b.title)}</strong><span>${esc(b.author)}</span>
-  <small>${b.year}<i></i>TXT<i></i>${bytes(b.bytes)}</small></span>
-  <span class="tag ${local ? 'local' : ''}">${local ? icon('check') + ' Saved' : plural(b.sources.length, 'source')}</span></button>`;
-}
 function publisher(i) {
-  return `<button class="row entry" data-action="select" data-value="${i.key}" aria-pressed="${selection === i.key}"><span class="stamp">${esc(i.name[0])}</span>
-    <span class="line"><strong>${esc(i.name)}</strong><small>${dot(i.status)}${labels[i.status]}</small><code>${short(i.key)}</code></span>
+  return `<button class="entry${i.available ? '' : ' away'}" data-action="select" ${pressed(i.key)}>${mark()}
+    <span><strong>${esc(i.name)}</strong><small>${dot(i.status)}${labels[i.status]}</small><code>${short(i.key)}</code></span>
     <span class="tag">${plural(i.available, 'edition')}</span></button>`;
 }
 function blank(heading, description, action = '', label = '', symbol = 'book') {
@@ -132,24 +170,25 @@ function blank(heading, description, action = '', label = '', symbol = 'book') {
 }
 
 function render() {
-  const wasFocused = document.activeElement?.classList.contains('row');
   if (filter && !indexFor(filter)) filter = '';
+  messages = new Map();
+  for (const m of state.talk) for (const pg of m.about) messages.set(pg, [...(messages.get(pg) ?? []), m]);
   nav();
-  const messages = [];
+  const notices = [];
   if (state.problem === 'trial')
-    messages.push('The private trial stopped. Check local prerequisites or retry.');
+    notices.push('The private trial stopped. Check local prerequisites or retry.');
   if (state.trial === 'idle' && state.status === 'cached' && route !== 'saved')
-    messages.push('Showing saved catalogues. Start a new trial to discover current sources.');
+    notices.push('Showing saved catalogues. Start a new trial to discover current sources.');
   if (state.status === 'online' && state.indexes.some((i) => i.status === 'cached'))
-    messages.push('A catalogue is temporarily unavailable. Showing its last verified copy.');
+    notices.push('A catalogue is temporarily unavailable. Showing its last verified copy.');
   if (state.problem === 'connection')
-    messages.push('Couldn’t reach the local Bitsocial node. Check connection settings.');
-  if (state.problem === 'cache') messages.push('This catalogue could not be saved for offline use.');
-  if (state.damaged) messages.push('A saved copy failed verification. Download it again to replace it.');
-  if (state.rejected) messages.push('Skipped ' + plural(state.rejected, 'invalid announcement') + '.');
-  if (state.limited) messages.push('Showing a limited selection from this directory.');
-  $('notice').hidden = !messages.length;
-  $('notice').textContent = messages.join(' ');
+    notices.push('Couldn’t reach the local Bitsocial node. Check connection settings.');
+  if (state.problem === 'cache') notices.push('This catalogue could not be saved for offline use.');
+  if (state.damaged) notices.push('A saved copy failed verification. Download it again to replace it.');
+  if (state.rejected) notices.push('Skipped ' + plural(state.rejected, 'invalid announcement') + '.');
+  if (state.limited) notices.push('Showing a limited selection from this directory.');
+  $('notice').hidden = !notices.length;
+  $('notice').textContent = notices.join(' ');
   const indexes = route === 'indexes';
   $('heading').textContent = indexes
     ? 'Indexers'
@@ -157,7 +196,7 @@ function render() {
       ? 'On this Mac'
       : filter
         ? indexFor(filter).name
-        : 'Browse';
+        : 'All editions';
   $('query').placeholder = indexes ? 'Search indexers' : 'Search title, author, year or book ID';
   $('query').setAttribute('aria-label', indexes ? 'Search indexers' : 'Search books');
   $('sort').parentElement.hidden = indexes;
@@ -166,29 +205,35 @@ function render() {
   const id = (b) => (indexes ? b.key : b.id);
   const current = visible.find((b) => id(b) === selection) ?? visible[0];
   selection = current ? id(current) : '';
+  const view = $('view').dataset;
+  view.view = steps[state.trial] || !current ? 'blank' : indexes ? 'indexes' : opened ? 'record' : look.layout;
+  view.filters = String(!indexes && look.layout === 'list' && !opened && state.rows.length + state.saved.length > 0);
   if (steps[state.trial]) {
-    $('results').innerHTML =
-      `<div class="blank welcome"><span class="spinner"></span><h3>${steps[state.trial]}</h3><p>Temporary peers run only on this Mac.</p>
+    paint(
+      $('results'),
+      `<div class="blank welcome">${mark('logo')}<h2>${steps[state.trial]}</h2><p>Temporary peers run only on this Mac.</p>
         <ol>${Object.entries(steps)
           .map(
             ([step, label], i) =>
               `<li class="${step === state.trial ? 'now' : i < Object.keys(steps).indexOf(state.trial) ? 'done' : ''}">${icon('check')}${label}</li>`,
           )
-          .join('')}</ol></div>`;
-    $('detail').innerHTML = emptyArt();
+          .join('')}</ol></div>`,
+    );
+    paint($('detail'), '');
   } else if (current) {
-    $('results').innerHTML = visible.map(indexes ? publisher : row).join('');
-    if (wasFocused) $('results').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+    paint($('results'), indexes ? visible.map(publisher).join('') : layouts[look.layout](visible));
+    markSelection();
+    if (view.filters === 'true') drawFacets();
     if (indexes) indexDetail(current);
     else bookDetail(current);
   } else {
     let empty;
-    if ($('query').value)
+    if ($('query').value || facets.author || facets.local || facets.talk)
       empty = blank(
         'No matches',
         'Try fewer words, a year or a Gutenberg number.',
         'clear',
-        'Clear search',
+        'Clear search and filters',
         'search',
       );
     else if (route === 'saved')
@@ -208,7 +253,7 @@ function render() {
         'nodes',
       );
     else if (!state.connected && state.trial === 'idle')
-      empty = `<div class="blank welcome">${icon('books')}<h3>Try a private library</h3>
+      empty = `<div class="blank welcome">${mark('logo')}<h2>A library kept by its readers</h2>
         <p>Start three indexers on this Mac. The original goes offline before you search. Find a surviving copy and download it with BitTorrent.</p>
         <button class="primary" data-action="trial">Start private trial ${icon('right')}</button>
         <button class="link" data-action="connect">Use my own Bitsocial node</button></div>`;
@@ -228,23 +273,27 @@ function render() {
         'Refresh catalogues',
         'nodes',
       );
-    $('results').innerHTML = empty;
-    $('detail').innerHTML = emptyArt();
+    paint($('results'), empty);
+    paint($('detail'), '');
+    if (view.filters === 'true') drawFacets();
   }
   const available = state.indexes.filter((x) => x.available).length;
-  $('footer').innerHTML =
+  paint(
+    $('footer'),
     route === 'saved'
       ? `${icon('mac')}${bytes(state.saved.reduce((n, b) => n + b.bytes, 0))} on this Mac`
       : state.status === 'syncing'
         ? `${icon('refresh')} Checking signed catalogues…`
         : available
           ? `${icon('verified')}${available} of ${state.indexes.length} catalogues ${state.status === 'cached' ? 'cached' : 'verified'}<button class="link" data-action="route" data-value="indexes">View indexers ${icon('right')}</button>`
-          : `${icon('nodes')}Local search · Bitsocial discovery`;
+          : `${icon('nodes')}Local search · Bitsocial discovery`,
+  );
+}
+function markSelection() {
+  for (const n of $('results').querySelectorAll('[aria-pressed]'))
+    n.setAttribute('aria-pressed', String(n.dataset.value === selection));
 }
 
-function emptyArt() {
-  return `<div class="empty-art"><img src="bookplate.svg" width="260" height="230" alt=""><h3>People’s Archive</h3></div>`;
-}
 function fact(label, value) {
   return `<dt>${label}</dt><dd>${esc(value)}</dd>`;
 }
@@ -259,12 +308,15 @@ function indexDetail(i) {
     invalid: 'The snapshot did not pass the catalogue checks. No books were imported.',
     conflict: 'This key announced competing catalogues at the same revision. Neither was imported.',
   };
-  $('detail').innerHTML = `<div class="index-detail"><div class="stamp">${esc(i.name[0])}</div>
+  paint(
+    $('detail'),
+    `<div class="index-detail${i.available ? '' : ' away'}">${mark()}
     <h2>${esc(i.name)}</h2><p class="statusline">${dot(i.status)}${labels[i.status]}</p>
     <p>${explanation[i.status]}</p>
     ${i.available ? `<button class="primary" data-action="filter" data-value="${i.key}">Browse ${plural(i.available, 'edition')}${icon('right')}</button>` : ''}
     <dl>${fact('Publisher key', i.key)}${fact('Bitsocial post', i.post)}${fact('IPFS catalogue', i.cid)}
-    ${fact('Revision', i.revision + ' · ' + plural(i.count, 'listed edition'))}${fact('Catalogue SHA-256', i.sha256)}</dl></div>`;
+    ${fact('Revision', i.revision + ' · ' + plural(i.count, 'listed edition'))}${fact('Catalogue SHA-256', i.sha256)}</dl></div>`,
+  );
 }
 function bookDetail(b) {
   const local = saved(b.id);
@@ -315,16 +367,27 @@ function bookDetail(b) {
   const sources = local
     ? `<div class="receipt">${icon('verified')}<span>Verified on this Mac<small>${esc(source.name)} · ${local.downloaded.toLocaleString('en-US')} bytes via BitTorrent</small></span></div>`
     : `<div class="source-heading"><label for="source">Catalogue source</label><button class="link" data-action="proof">Verify source ${icon('info')}</button></div>
-    <div class="source">${icon('nodes')}<select id="source" aria-label="Catalogue source"${disabled(active || filter)}>${choices}</select>${icon('down')}</div>`;
-  $('detail').innerHTML = `<div class="jacket">${cover(b)}</div>
-  <div class="metadata">
-    <h2>${esc(b.title)}</h2><p class="author">${esc(b.author)}</p>
-    <div class="facts"><div><span>Edition</span>${b.year}</div><div><span>Format</span>TXT</div><div><span>Size</span>${bytes(b.bytes)}</div></div>
-    ${sources}
+    <div class="source"><select id="source" aria-label="Catalogue source"${disabled(active || filter)}>${choices}</select>${icon('down')}</div>`;
+  const listed = state.rows.find((x) => x.id === b.id) ?? b;
+  const holders = listed.sources.map(
+    (s) => `<li>${mark()}<span>${esc(s.name)}<small>Indexer, lists this edition</small></span></li>`,
+  );
+  if (local)
+    holders.push(`<li class="you">${mark()}<span>You<small>Full copy on this Mac</small></span></li>`);
+  paint(
+    $('detail'),
+    `<div class="record">
+    ${opened ? `<button class="link back" data-action="shut">${icon('back')}Back to results</button>` : ''}
+    <div class="binding">${cover(b)}</div>
+    <header><h2 class="${b.title.length < 15 ? 'brief' : b.title.length > 34 ? 'long' : ''}">${esc(b.title)}</h2><p>${esc(b.author)}, ${b.year}</p></header>
+    <aside><section class="holding"><p>${people(listed.sources.length)}<b>${listedBy(listed)}</b></p><ul>${holders.join('')}</ul></section>
+    <dl class="facts"><div><dt>Format</dt><dd>Plain text</dd></div><div><dt>Size</dt><dd>${bytes(b.bytes)}</dd></div><div><dt>Edition</dt><dd>Gutenberg #${b.pg}</dd></div></dl></aside>
+    <section class="get">${sources}
     ${local ? `<button class="primary" data-action="read">${icon('book')}Read book</button>` : ''}
     ${actions}${note}
-    <div class="identity"><span>Gutenberg #${b.pg}</span><button class="link" data-action="proof">File details ${icon('right')}</button></div>
-  </div>`;
+    <button class="link" data-action="proof">File details ${icon('right')}</button></section>
+    ${conversation(b)}</div>`,
+  );
 }
 
 function modal(title, body) {
@@ -347,7 +410,7 @@ function proof(b) {
   );
 }
 
-function settings() {
+function connection() {
   if (state.trial === 'ready') {
     modal(
       'Private trial',
@@ -379,12 +442,16 @@ function go(next, by = '', id = '') {
   filter = by;
   selection = id;
   sourceKey = '';
+  clearFacets();
   $('query').value = '';
-  $('results').scrollTop = 0;
+  toTop();
   render();
 }
+function toTop() {
+  for (const n of [$('results'), $('detail'), $('view')]) n.scrollTop = 0;
+}
 function search() {
-  if ($('modal').open) return;
+  if ($('modal').open || $('prefs').open) return;
   if (reading) {
     findInBook();
     return;
@@ -392,11 +459,21 @@ function search() {
   $('query').focus();
   $('query').select();
 }
-function choose(id) {
+function choose(id, focus) {
+  if (id !== selection) sourceKey = '';
   selection = id;
-  sourceKey = '';
   render();
-  $('results').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+  $('detail').scrollTop = 0;
+  const row = $('results').querySelector('[aria-pressed=true]');
+  if (focus) row?.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Shelves show the chosen book at the top, so a click on a lower shelf goes there.
+  if (look.layout === 'shelves' && !focus) $('view').scrollTop = 0;
+}
+function showRecord(on) {
+  opened = on;
+  choose(selection, !on);
+  if (on) $('detail').querySelector('[data-action=shut]').focus();
 }
 function failure() {
   modal(
@@ -405,6 +482,11 @@ function failure() {
   );
 }
 async function handle(action, value) {
+  if (['open', 'get', 'read'].includes(action) && value) {
+    if (value !== selection) sourceKey = '';
+    selection = value;
+    render();
+  }
   const b = visible.find((b) => b.id === selection);
   switch (action) {
     case 'route':
@@ -420,13 +502,44 @@ async function handle(action, value) {
     case 'select':
       choose(value);
       break;
+    case 'open':
+      showRecord(true);
+      break;
+    case 'shut':
+      showRecord(false);
+      break;
+    case 'get':
+      showRecord(true);
+      await api.download(selection, sourceKey);
+      break;
+    case 'edition':
+      go('browse', '', state.rows.find((x) => x.pg === +value).id);
+      choose(selection);
+      break;
+    case 'sort':
+      $('sort').value = value;
+      render();
+      break;
+    case 'settings':
+      appearance();
+      break;
+    case 'close-settings':
+      $('prefs').close();
+      break;
+    case 'new-theme':
+      newTheme();
+      break;
+    case 'delete-theme':
+      deleteTheme();
+      break;
     case 'clear':
       $('query').value = '';
+      clearFacets();
       render();
       search();
       break;
     case 'connect':
-      settings();
+      connection();
       break;
     case 'trial':
       $('modal').close();
@@ -437,7 +550,7 @@ async function handle(action, value) {
       break;
     case 'refresh':
       if (state.connected) await api.refresh();
-      else settings();
+      else connection();
       break;
     case 'proof':
       proof(b);
@@ -467,6 +580,8 @@ async function handle(action, value) {
       break;
     case 'active':
       go(state.job.action === 'seed' ? 'saved' : 'browse', '', state.job.id);
+      if (look.layout === 'list') showRecord(true);
+      else choose(selection);
       break;
     case 'close-reader':
       closeReader();
@@ -506,6 +621,7 @@ async function handle(action, value) {
 document.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-action]');
   if (button) handle(button.dataset.action, button.dataset.value);
+  else if (event.target.closest('[data-row]')) choose(event.target.closest('[data-row]').dataset.row);
 });
 $('modal').onclose = () => {
   $('modal-content').replaceChildren();
@@ -513,20 +629,32 @@ $('modal').onclose = () => {
 $('query').oninput = () => {
   selection = '';
   sourceKey = '';
-  $('results').scrollTop = 0;
+  opened = false;
+  toTop();
   render();
 };
 $('sort').onchange = render;
+$('facets').onchange = ({ target }) => {
+  const { facet } = target.dataset;
+  const value = target.checked ? target.value : '';
+  if (facet === 'filter') filter = value;
+  else facets[facet] = facet === 'author' ? value : !!value;
+  sourceKey = '';
+  toTop();
+  render();
+  [...$('facets').querySelectorAll(`[data-facet=${facet}]`)].find((n) => n.value === target.value)?.focus();
+};
 $('detail').onchange = (e) => {
   if (e.target.id === 'source') sourceKey = e.target.value;
 };
 document.addEventListener('keydown', (e) => {
-  if ($('modal').open) return;
+  if ($('modal').open || $('prefs').open) return;
   if (e.key === 'Escape') {
     if (reading) {
       if (!$('findbar').hidden) hideFind();
       else closeReader();
-    } else if ($('query').value) handle('clear');
+    } else if (opened) showRecord(false);
+    else if ($('query').value) handle('clear');
     return;
   }
   if (e.metaKey && e.key === 'k') {
@@ -537,14 +665,21 @@ document.addEventListener('keydown', (e) => {
   if (reading || !visible.length || e.target.tagName === 'SELECT') return;
   const key = (b) => (route === 'indexes' ? b.key : b.id);
   const n = visible.findIndex((b) => key(b) === selection);
-  if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+  const typing = e.target === $('query');
+  const step = { ArrowDown: 1, ArrowUp: -1, ...(typing ? {} : { ArrowRight: 1, ArrowLeft: -1 }) }[e.key];
+  if (step && !e.metaKey && !e.altKey) {
     e.preventDefault();
-    choose(key(visible[Math.max(0, Math.min(visible.length - 1, n + (e.key === 'ArrowDown' ? 1 : -1)))]));
+    // In a grid of covers, up and down move by a whole row.
+    const tiles = [...$('results').querySelectorAll('.tiles .tile')];
+    const across = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length || 1;
+    const next = n + step * (/Up|Down/.test(e.key) && !typing ? across : 1);
+    if (visible[next]) choose(key(visible[next]), $('results').contains(e.target));
   }
   if (e.key === 'Enter' && e.target === $('query'))
     $('results').querySelector('[aria-pressed=true]')?.focus();
 });
 api.onSearch(search);
+api.onSettings(() => !$('modal').open && appearance());
 api.onChange((next) => {
   state = next;
   render();
@@ -553,6 +688,7 @@ api.view().then((initial) => {
   if (!state) {
     state = initial;
     if (state.saved.length && !state.connected) route = 'saved';
+    if (look.layout === 'conversation') $('sort').value = 'talk';
     render();
   }
 });
@@ -623,7 +759,7 @@ function closeReader() {
   $('text').replaceChildren();
   $('reader').hidden = true;
   $('shell').inert = false;
-  $('detail').querySelector('[data-action=read]')?.focus({ preventScroll: true });
+  $('view').querySelector('[data-action=read]')?.focus({ preventScroll: true });
 }
 function resizeText(delta) {
   const pos = position();

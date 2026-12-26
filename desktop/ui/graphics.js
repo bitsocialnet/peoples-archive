@@ -1,5 +1,3 @@
-// Original cloth binding artwork. Derive variations from the file digest so
-// the same edition looks the same everywhere, without loading remote covers.
 const paths = {
   books: 'M4 4v16m4-16v16m4-16v16m3-15 4-1 3 15-4 1z',
   mac: 'M4 17V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11M2 18h20l-1 2H3z',
@@ -21,11 +19,13 @@ const paths = {
   tune: 'M3 7h6m4 0h8M3 17h10m4 0h4M9 5v4m8 6v4M9 7h4m0 10h4',
   folder: 'M3 7V5q0-1 1-1h5l2 3h9q1 0 1 1v10q0 1-1 1H4q-1 0-1-1zM3 10h18',
   stop: 'M5 5h14v14H5Z',
-  offline: 'M3 3l18 18M9 5a8 8 0 0 1 10 10M5 9a8 8 0 0 0 10 10',
+  talk: 'M4 5h16v11h-9l-5 4v-4H4z',
+  signal: 'M5 15a8.500 8.500 0 1 1 14 0M8.500 13a4.500 4.500 0 1 1 7 0M12 11v10',
+  plus: 'M12 5v14M5 12h14',
 };
 function icon(name) {
   return (
-    '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' +
     paths[name] +
     '"/></svg>'
   );
@@ -37,137 +37,17 @@ function esc(value) {
   );
 }
 
-function repeat(n, f) {
-  return Array.from({ length: n }, (_, i) => f(i)).join('');
-}
-function rays(r, n) {
-  return repeat(
-    n,
-    (i) =>
-      '<path transform="rotate(' +
-      (360 * i) / n +
-      ' 100 149)" d="M100 ' +
-      (149 - r) +
-      'v-' +
-      (i % 2 ? 7 : 12) +
-      '"/>',
-  );
-}
-function fir(x, y, h) {
-  return (
-    '<path transform="translate(' +
-    x +
-    ' ' +
-    y +
-    ') scale(' +
-    h / 40 +
-    ')" fill="currentColor" stroke="none" d="M-1 0v-5h-9l6-11h-4l6-11h-3l5-13 5 13h-3l6 11h-4l6 11h-9v5z"/>'
-  );
-}
-function printArt(theme) {
-  const sun = '<circle cx="100" cy="149" r="13"/>' + rays(17, 32);
-  const clouds = repeat(
-    8,
-    (i) =>
-      '<path d="M' +
-      (44 + (i % 3) * 6) +
-      ' ' +
-      (140 + i * 4) +
-      'h' +
-      (18 - i) +
-      'm' +
-      (68 + i * 2) +
-      ' 0h' +
-      (18 - i) +
-      '"/>',
-  );
-  const hills =
-    '<path d="M40 190l18-21 7 7 12-18 8 7 9-3 15 14 15-22 8 12 5-4 23 25 M40 200l24-15 11 4 15-11 20 8 8-7 13-9 29 18 M54 195l24-29-4 16 11-11m30 7 9-18 5 8-3 4m15-3 12 16"/>';
-  const lines = repeat(
-    8,
-    (i) => '<path d="M' + (48 + i * 2) + ' ' + (208 + i * 3) + 'l15-3 10 2 15-1 18 4 16-2 10 2 13-5"/>',
-  );
-  const woods = repeat(18, (i) =>
-    fir(45 + i * 6.4, 204 - (i % 4), 12 + ((i * 7) % 12) + Math.abs(9 - i) * 2),
-  );
-  if (theme === 1) return clouds + sun + hills + woods + lines;
-  if (theme === 2)
-    return (
-      '<circle cx="100" cy="155" r="26"/>' +
-      rays(32, 40) +
-      '<path d="M42 195q16-10 33-1t33 1 50-2m-65-5 6-37v37zm11-4v-41l19 35zm-14 3h37l-7 6H96z"/>' +
-      lines +
-      repeat(
-        4,
-        (i) => '<path d="M' + (44 + i * 4) + ' ' + (199 + i * 4) + 'q10-6 20 0t20 0 20 0 20 0 20 0"/>',
-      )
-    );
-  return (
-    sun +
-    clouds +
-    hills +
-    lines +
-    fir(57, 207, 48) +
-    fir(48, 209, 29) +
-    fir(141, 205, 36) +
-    fir(151, 207, 51) +
-    '<path d="M63 200q27-9 61-1l13-3M73 204l12-3 17 1 12-1"/>'
-  );
-}
+// The mark is one reader holding an open book. It also stands for people throughout the app.
+const reader =
+  'M50 9a15.5 15.5 0 1 0 0 31a15.5 15.5 0 1 0 0-31ZM46.5 54C38.5 41 23.5 37 5 40L5 84C23.5 81 38.5 83 46.5 94ZM53.5 54C61.5 41 76.5 37 95 40L95 84C76.5 81 61.5 83 53.5 94Z';
+const mark = (name = 'person') =>
+  `<svg class="${name}" aria-hidden="true" viewBox="0 0 100 100" fill="currentColor"><path d="${reader}"/></svg>`;
+
+// A plain cloth binding. The file digest picks one of the theme's six cloths, so
+// an edition keeps its place in the set. The longest word decides the title size.
 function cover(book) {
-  const theme = parseInt(book.sha256.slice(3, 5), 16) % 3;
-  const [ink, foil] = [
-    ['#153d51', '#f6d79a'],
-    ['#305844', '#f3d9a1'],
-    ['#803e37', '#f7dda4'],
-  ][theme];
-  const title = book.title.toUpperCase().slice(0, 43);
-  const words = title.split(/\s+/);
-  const lines = [''];
-  for (const word of words) {
-    if (lines.at(-1) && lines.at(-1).length + word.length > 14 && lines.length < 3) lines.push('');
-    lines[lines.length - 1] = (lines.at(-1) + ' ' + word).trim();
-  }
-  const titles = lines
-    .map(
-      (t, i) =>
-        '<text x="100" y="' +
-        (81 + (i - (lines.length - 1) / 2) * 17) +
-        '" font-size="' +
-        Math.min(14, 167 / t.length) +
-        '">' +
-        esc(t) +
-        '</text>',
-    )
-    .join('');
-  const stars = repeat(
-    5,
-    (i) =>
-      '<path transform="translate(' +
-      (64 + 18 * i) +
-      ' 40) scale(' +
-      (i === 2 ? 1.5 : 0.65) +
-      ')" d="M0-5L1-1 4 0 1 1 0 5-1 1-4 0-1-1Z" fill="' +
-      foil +
-      '"/>',
-  );
-  return (
-    '<span class="cover" aria-hidden="true"><svg viewBox="0 0 192 286" xmlns="http://www.w3.org/2000/svg"><rect width="192" height="286" fill="' +
-    ink +
-    '"/><g stroke="' +
-    foil +
-    '" fill="none" stroke-width="1"><path d="M25 14h150v258H25zm4 4h142v250H29z"/><path d="M29 33q14 0 14-15m114 0q0 15 14 15M29 253q14 0 14 15m114 0q0-15 14-15"/>' +
-    stars +
-    '<path d="M74 108h22m8 0h22m-29 0 3-3 3 3-3 3Z"/><g color="' +
-    foil +
-    '" stroke-width=".92">' +
-    printArt(theme) +
-    '</g></g><g text-anchor="middle" fill="' +
-    foil +
-    '" font-family="Georgia,serif" letter-spacing=".8">' +
-    titles +
-    '<text x="100" y="249" font-size="10" letter-spacing="3">' +
-    book.year +
-    '</text></g></svg></span>'
-  );
+  const { title, author, year, sha256 } = book;
+  const longest = Math.max(...title.split(/[\s-]/).map((word) => word.length));
+  const size = Math.min(title.length > 34 ? 9 : title.length > 20 ? 11 : 14, Math.floor(134 / longest));
+  return `<span class="cover cloth-${parseInt(sha256.slice(3, 8), 16) % 6} type-${Math.max(5, size)}" aria-hidden="true"><span><b>${esc(title)}</b><i>${esc(author)}</i><i>${year}</i></span></span>`;
 }

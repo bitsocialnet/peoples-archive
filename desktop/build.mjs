@@ -139,6 +139,8 @@ try {
   cpSync(join(modelswarm, 'LICENSE'), join(notices, 'ModelSwarm-GPL-3.0.txt'));
   for (const file of ['boost.txt', 'libtorrent.txt', 'openssl.txt'])
     cpSync(join(modelswarm, 'desktop/licenses', file), join(notices, file));
+  for (const font of ['Newsreader', 'InstrumentSans'])
+    cpSync(join(root, 'ui/fonts', font + '-OFL.txt'), join(notices, font + '-OFL.txt'));
   const license = join(resources, 'native/python/lib/python3.11/LICENSE.txt');
   if (existsSync(license)) cpSync(license, join(notices, 'Python.txt'));
   writeFileSync(

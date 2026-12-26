@@ -75,7 +75,7 @@ async function exercise({ client, page, capture }) {
   assert.equal(await select.locator('option').count(), 2);
   await select.selectOption({ label: 'Riverbank Books' });
   await button('File details').click();
-  await expectText(page.locator('dialog'), 'Riverbank Books');
+  await expectText(page.locator('#modal'), 'Riverbank Books');
   await button('Close').click();
   await search.fill('gutenberg 46');
   assert.equal(await results.count(), 1);
@@ -87,7 +87,7 @@ async function exercise({ client, page, capture }) {
   assert.equal(await select.locator('option').count(), 1);
   assert.equal(await select.locator('option:checked').innerText(), 'Northstar Library');
   await button('Verify source').click();
-  await expectText(page.locator('dialog'), pin);
+  await expectText(page.locator('#modal'), pin);
   await capture('source');
   await button('Close').click();
   await capture('search');

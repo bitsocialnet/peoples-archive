@@ -12,4 +12,5 @@ contextBridge.exposeInMainWorld('archive', {
   stop: () => call('stop'),
   onChange: (fn) => ipcRenderer.on('archive:change', (_, view) => fn(view)),
   onSearch: (fn) => ipcRenderer.on('archive:search', () => fn()),
+  onSettings: (fn) => ipcRenderer.on('archive:settings', () => fn()),
 });

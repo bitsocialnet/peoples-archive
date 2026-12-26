@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { desktop } from './client.mjs';
+import { remembered, tour } from './appearance.mjs';
 
 const profile = mkdtempSync(join(realpathSync(tmpdir()), 'pa-trial-'));
 const checkClean = () => {
@@ -16,7 +17,8 @@ const checkClean = () => {
   assert.deepEqual(readdirSync(join(profile, 'library')).sort(), ['books', 'catalogue.json']);
 };
 try {
-  await desktop(profile, null, async ({ page, capture }) => {
+  await desktop(profile, null, async (session) => {
+    const { page, capture } = session;
     const button = (name) => page.getByRole('button', { name, exact: true });
     const trial = button('Start private trial');
     await trial.waitFor();
@@ -30,6 +32,8 @@ try {
     await button('Bitsocial connected').click();
     await page.getByText('Private trial', { exact: true }).waitFor();
     await button('Close').click();
+    await tour(session);
+    console.log('Five layouts, three navigation styles, built-in and custom themes');
     await page.locator('#query').fill('Shelley 1818');
     const select = page.locator('#source');
     assert.equal(await select.locator('option').count(), 2);
@@ -51,8 +55,10 @@ try {
     console.log('Private trial · 1818 Frankenstein from Riverbank Books ·', file.length, 'verified bytes');
   });
   checkClean();
-  await desktop(profile, null, async ({ page }) => {
+  await desktop(profile, null, async (session) => {
+    const { page } = session;
     await page.getByText('Offline catalogues', { exact: true }).waitFor();
+    await remembered(session);
     assert.equal(await page.getByRole('button', { name: 'Seed book', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Read book', exact: true }).click();
     await page.locator('#body-start').waitFor();
