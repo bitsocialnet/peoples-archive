@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="data:," />
+    <title>Shelfmesh · Catalogue study</title>
+    <style>
+      :root {
+        --ink: #172e47;
+        --muted: #526478;
+        --line: #d8e1e9;
+        --paper: #f3f6f9;
+        --accent: #00675e;
+        --pale: #e2f2ef;
+        --book: Charter, Georgia, serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          15px/1.48 'Avenir Next',
+          'Segoe UI',
+          sans-serif;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button {
+        border: 0;
+        background: none;
+        padding: 0;
+      }
+      button:hover,
+      a:hover {
+        color: var(--accent);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      :focus-visible {
+        outline: 3px solid #2279b5;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      header {
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+      }
+      .bar,
+      main,
+      footer {
+        margin: auto;
+        max-width: 1340px;
+        padding-inline: clamp(18px, 4vw, 60px);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: clamp(16px, 4vw, 64px);
+        padding-block: 22px;
+      }
+      .logo,
+      nav,
+      form,
+      .save,
+      .sources a,
+      .result,
+      .filters,
+      .line {
+        display: flex;
+        align-items: center;
+      }
+      .logo {
+        gap: 9px;
+        font: 700 29px/1 var(--book);
+        letter-spacing: -1.1px;
+      }
+      .logo svg {
+        color: var(--accent);
+      }
+      form {
+        gap: 10px;
+        border: 1px solid #b9c9d6;
+        border-radius: 9px;
+        padding: 10px 14px;
+        flex: 1;
+        background: #f9fbfd;
+      }
+      form:focus-within {
+        outline: 2px solid var(--accent);
+      }
+      form input {
+        background: none;
+        border: 0;
+        outline: none !important;
+        flex: 1;
+        min-width: 0;
+        font-size: 17px;
+      }
+      kbd {
+        font: 14px var(--book);
+        padding: 0 6px;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        background: white;
+      }
+      nav {
+        gap: 22px;
+      }
+      nav button {
+        padding: 9px 0;
+        border-bottom: 2px solid transparent;
+        font-weight: 600;
+      }
+      nav button[aria-pressed='true'] {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.52fr) minmax(355px, 1fr);
+        gap: clamp(22px, 3vw, 44px);
+        align-items: start;
+        padding-block: 32px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font: 600 31px/1.15 var(--book);
+        letter-spacing: -0.7px;
+      }
+      h3 {
+        font-size: 15px;
+        font-weight: 650;
+        margin-bottom: 8px;
+      }
+      .sub,
+      small,
+      footer,
+      .count {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .sub {
+        margin: 6px 0 17px;
+      }
+      .filters {
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+      select,
+      .save,
+      .more,
+      .back {
+        border: 1px solid #cbd6e0;
+        border-radius: 7px;
+        background: white;
+        padding: 7px 10px;
+        font-size: 14px;
+        max-width: 100%;
+      }
+      select {
+        max-width: 42%;
+      }
+      .results {
+        border-top: 1px solid #cbd6e0;
+      }
+      .result {
+        width: 100%;
+        text-align: left;
+        gap: 17px;
+        padding: 17px 15px;
+        border-bottom: 1px solid var(--line);
+      }
+      .result[aria-current='true'] {
+        background: var(--pale);
+        box-shadow: inset 4px 0 var(--accent);
+      }
+      .result:hover {
+        background: #e8eef5;
+        text-decoration: none;
+      }
+      .description {
+        min-width: 0;
+        flex: 1;
+      }
+      .title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        font: 600 21px/1.18 var(--book);
+        overflow-wrap: anywhere;
+        letter-spacing: -0.3px;
+      }
+      .author {
+        display: block;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 14px;
+        margin: 2px 0 4px;
+      }
+      .year {
+        display: block;
+        font: 600 20px/1.3 var(--book);
+        font-variant-numeric: oldstyle-nums;
+      }
+      .kind {
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .side {
+        text-align: right;
+      }
+      .cover {
+        width: 47px;
+        height: 68px;
+        flex: none;
+        border-radius: 2px 4px 4px 2px;
+        box-shadow: 1px 2px 2px #172e4730;
+      }
+      .more {
+        display: block;
+        margin: 20px auto;
+      }
+      .panel {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: clamp(19px, 2.1vw, 30px);
+        position: sticky;
+        top: 18px;
+        overflow-wrap: anywhere;
+      }
+      .line {
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .line small {
+        font-weight: 600;
+        color: var(--accent);
+      }
+      .save {
+        gap: 6px;
+        font-weight: 600;
+      }
+      .save[aria-pressed='true'] {
+        background: var(--pale);
+        color: var(--accent);
+      }
+      .hero {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        margin-block: 23px;
+      }
+      .hero .cover {
+        width: 90px;
+        height: 130px;
+      }
+      .hero div {
+        min-width: 0;
+      }
+      .hero h2 {
+        font-size: clamp(23px, 2.1vw, 31px);
+        margin-bottom: 5px;
+      }
+      .hero p {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .hero b {
+        display: block;
+        margin-top: 8px;
+        font-size: 14px;
+      }
+      .context {
+        font: 17px/1.45 var(--book);
+        margin-bottom: 21px;
+      }
+      .sources {
+        border-block: 1px solid var(--line);
+        padding-block: 17px;
+      }
+      .sources a {
+        justify-content: space-between;
+        padding: 5px 0;
+        font-weight: 600;
+        gap: 6px;
+      }
+      .sources a span {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .sources a::after {
+        content: '↗';
+        margin-left: auto;
+      }
+      .sources p {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 5px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 18px 0 7px;
+      }
+      textarea {
+        display: block;
+        resize: vertical;
+        min-height: 75px;
+        width: 100%;
+        background: #fafcfd;
+        border: 1px solid #cbd6e0;
+        border-radius: 7px;
+        font-size: 14px;
+        padding: 11px;
+      }
+      #noteStatus {
+        display: block;
+        margin-top: 7px;
+      }
+      .empty {
+        padding: 32px 0;
+        color: var(--muted);
+      }
+      .empty button {
+        text-decoration: underline;
+        color: var(--accent);
+      }
+      .back {
+        display: none;
+      }
+      footer {
+        padding-bottom: 30px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      details p {
+        max-width: 72ch;
+        margin-top: 8px;
+      }
+      @media (max-width: 980px) {
+        .bar {
+          flex-wrap: wrap;
+          justify-content: space-between;
+          gap: 12px;
+          padding-block: 13px;
+        }
+        form {
+          order: 3;
+          flex-basis: 100%;
+        }
+        main {
+          grid-template-columns: minmax(0, 1fr) 340px;
+        }
+        .hero .cover {
+          width: 68px;
+          height: 98px;
+        }
+        .result {
+          gap: 12px;
+          padding-inline: 10px;
+        }
+      }
+      @media (max-width: 790px) {
+        main {
+          display: block;
+          padding-block: 22px;
+        }
+        .back {
+          display: block;
+          margin-bottom: 14px;
+        }
+        .panel {
+          position: static;
+        }
+        body:not(.reading) .panel,
+        body.reading #browse {
+          display: none;
+        }
+        .logo {
+          font-size: 24px;
+        }
+        nav {
+          gap: 14px;
+          font-size: 14px;
+        }
+        h1 {
+          font-size: 26px;
+        }
+        select {
+          max-width: 100%;
+          font-size: 13px;
+          padding: 8px 4px;
+          flex: 1;
+          min-width: 0;
+        }
+        .filters {
+          gap: 5px;
+        }
+        .result {
+          padding: 15px 8px;
+          gap: 10px;
+        }
+        .title {
+          font-size: 19px;
+        }
+        .cover {
+          width: 39px;
+          height: 57px;
+        }
+        .side {
+          max-width: 78px;
+        }
+        .kind {
+          white-space: normal;
+          font-size: 12px;
+        }
+        .year {
+          font-size: 18px;
+        }
+        .author,
+        small {
+          font-size: 12px;
+        }
+        .sources a {
+          flex-wrap: wrap;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="logo">
+          <svg
+            aria-hidden="true"
+            width="35"
+            height="34"
+            viewBox="0 0 36 34"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linejoin="round"
+          >
+            <path d="M2 5v21l16 5 16-5V5l-16 5zM18 10v21M2 12l16 5 16-5M2 19l16 5 16-5M2 5l16-4 16 4" />
+          </svg>
+          Shelfmesh
+        </div>
+        <form role="search">
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 7 7" />
+          </svg>
+          <input
+            id="query"
+            type="search"
+            aria-label="Search local records"
+            placeholder="Title, author, edition year or Gutenberg ID"
+            value="Frankenstein"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <kbd>/</kbd>
+        </form>
+        <nav aria-label="Collection">
+          <button id="all" aria-pressed="true">Catalogue</button>
+          <button id="saved" aria-pressed="false">Saved</button>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <section id="browse">
+        <h1 id="summary" aria-live="polite"></h1>
+        <p class="sub" id="coverage"></p>
+        <div class="filters">
+          <select id="source" aria-label="Catalogue">
+            <option value="">All catalogues</option>
+            <option value="pg">Gutenberg</option>
+            <option value="ws">Wikisource</option>
+          </select>
+          <select id="language" aria-label="Language">
+            <option value="">All languages</option>
+          </select>
+          <select id="format" aria-label="Format">
+            <option value="">All formats</option>
+          </select>
+        </div>
+        <div id="results" class="results"></div>
+        <button class="more" id="more" hidden>Show more</button>
+      </section>
+      <aside id="panel" class="panel" aria-label="Record details" hidden>
+        <button class="back" id="back">‹ Results</button>
+        <div class="line">
+          <small id="scope"></small>
+          <button class="save" id="save">
+            <svg
+              width="14"
+              height="17"
+              viewBox="0 0 14 17"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M2 1h10v14l-5-3-5 3z" /></svg
+            ><span></span>
+          </button>
+        </div>
+        <div class="hero">
+          <div id="plate"></div>
+          <div>
+            <h2 tabindex="-1" id="title"></h2>
+            <p id="creator"></p>
+            <b id="edition"></b>
+          </div>
+        </div>
+        <p class="context" id="context"></p>
+        <section class="sources">
+          <h3>Catalogue records</h3>
+          <div id="links"></div>
+          <p>Opening a record contacts its website. Availability wasn’t checked.</p>
+        </section>
+        <label for="note">Private note</label>
+        <textarea id="note" rows="2" placeholder="What distinguishes this copy?"></textarea>
+        <small id="noteStatus"></small>
+      </aside>
+    </main>
+    <footer>
+      <details>
+        <summary>About this offline study</summary>
+        <p id="info"></p>
+        <p>
+          The edition matches are hand-curated from Gutenberg’s individual records and the
+          <a
+            rel="noopener noreferrer"
+            target="_blank"
+            href="https://en.wikisource.org/wiki/Frankenstein,_or_the_Modern_Prometheus"
+            >Wikisource editions list</a
+          >. Other records stay separate. The patterns are original placeholders for covers.
+        </p>
+        <p>
+          No sign-in or live Bitsocial connection. Saving and writing notes use this browser’s local storage when
+          available. They are unencrypted and may disappear if you move this file or clear browser data.
+        </p>
+      </details>
+    </footer>
+    <script id="catalogue" type="application/json">
+      [
+        ["84", "Frankenstein; or, The modern Prometheus", "Shelley, Mary Wollstonecraft, 1797-1851", "en", "Text"],
+        ["6542", "Frankenstein", "Shelley, Mary Wollstonecraft, 1797-1851", "en", "Sound"],
+        [
+          "20038",
+          "Frankenstein; or, The modern Prometheus",
+          "Shelley, Mary Wollstonecraft, 1797-1851",
+          "en",
+          "Sound"
+        ],
+        [
+          "41445",
+          "Frankenstein; or, The modern Prometheus",
+          "Shelley, Mary Wollstonecraft, 1797-1851",
+          "en",
+          "Text"
+        ],
+        [
+          "42324",
+          "Frankenstein; or, The modern Prometheus",
+          "Shelley, Mary Wollstonecraft, 1797-1851",
+          "en",
+          "Text"
+        ],
+        [
+          "62404",
+          "Frankenstein, ou le Prométhée moderne Volume 1 (of 3)",
+          "Shelley, Mary Wollstonecraft, 1797-1851; Saladin, Jules, 1799?-1899? [Translator]",
+          "fr",
+          "Text"
+        ],
+        [
+          "62405",
+          "Frankenstein, ou le Prométhée moderne Volume 2 (of 3)",
+          "Shelley, Mary Wollstonecraft, 1797-1851; Saladin, Jules, 1799?-1899? [Translator]",
+          "fr",
+          "Text"
+        ],
+        [
+          "62406",
+          "Frankenstein, ou le Prométhée moderne Volume 3 (of 3)",
+          "Shelley, Mary Wollstonecraft, 1797-1851; Saladin, Jules, 1799?-1899? [Translator]",
+          "fr",
+          "Text"
+        ],
+        ["11", "Alice's Adventures in Wonderland", "Carroll, Lewis, 1832-1898", "en", "Text"],
+        ["35", "The Time Machine", "Wells, H. G. (Herbert George), 1866-1946", "en", "Text"],
+        ["36", "The war of the worlds", "Wells, H. G. (Herbert George), 1866-1946", "en", "Text"],
+        ["55", "The Wonderful Wizard of Oz", "Baum, L. Frank (Lyman Frank), 1856-1919", "en", "Text"],
+        ["98", "A Tale of Two Cities", "Dickens, Charles, 1812-1870", "en", "Text"],
+        ["174", "The Picture of Dorian Gray", "Wilde, Oscar, 1854-1900", "en", "Text"],
+        ["345", "Dracula", "Stoker, Bram, 1847-1912", "en", "Text"],
+        ["997", "Divina Commedia di Dante: Inferno", "Dante Alighieri, 1265-1321", "it", "Text"],
+        ["998", "Divina Commedia di Dante: Purgatorio", "Dante Alighieri, 1265-1321", "it", "Text"],
+        ["999", "Divina Commedia di Dante: Paradiso", "Dante Alighieri, 1265-1321", "it", "Text"],
+        ["1000", "La Divina Commedia di Dante: Complete", "Dante Alighieri, 1265-1321", "it", "Text"],
+        [
+          "1260",
+          "Jane Eyre: An Autobiography",
+          "Brontë, Charlotte, 1816-1855; Townsend, F. H. (Frederick Henry), 1868-1920 [Illustrator]",
+          "en",
+          "Text"
+        ],
+        ["1342", "Pride and Prejudice", "Austen, Jane, 1775-1817", "en", "Text"],
+        ["1661", "The Adventures of Sherlock Holmes", "Doyle, Arthur Conan, 1859-1930", "en", "Text"],
+        ["2701", "Moby Dick; Or, The Whale", "Melville, Herman, 1819-1891", "en", "Text"],
+        ["4300", "Ulysses", "Joyce, James, 1882-1941", "en", "Text"],
+        ["5200", "Metamorphosis", "Kafka, Franz, 1883-1924; Wyllie, David (Translator) [Translator]", "en", "Text"]
+      ]
+    </script>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const rows = JSON.parse($('catalogue').textContent);
+      const shelley = 'Shelley, Mary Wollstonecraft, 1797-1851';
+      const title = 'Frankenstein, or the Modern Prometheus';
+      const versions = [
+        [
+          '1818',
+          'First edition',
+          '41445',
+          'The first edition appeared in three volumes. Gutenberg issued its digital text in 2012. Use 1818 when comparing the text with the later revision.',
+        ],
+        [
+          '1831',
+          'Revised edition',
+          '42324',
+          'The revised edition appeared in 1831. Gutenberg issued this digital text in 2013. Its catalogue title is identical to that of the 1818 edition.',
+        ],
+        [
+          '1823',
+          'Second edition',
+          null,
+          'Wikisource lists this edition in two volumes and invites a transcription. This entry is a bibliographic lead.',
+        ],
+      ];
+      const curated = new Map(versions.filter((v) => v[2]).map((v) => [v[2], v]));
+      const wiki = 'https://en.wikisource.org/wiki/Frankenstein,_or_the_Modern_Prometheus';
+      const pg = 'https://www.gutenberg.org/ebooks/';
+      const langs = new Intl.DisplayNames(['en'], { type: 'language' });
+      const display = (code) => {
+        try {
+          return langs.of(code.trim()) || code;
+        } catch {
+          return code;
+        }
+      };
+      const fold = (text) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+      const langSet = new Set(),
+        formatSet = new Set();
+      const records = [];
+      function add(key, name, author, lang, type, year, description, context, sources) {
+        const languages = lang
+          .split(/[,;]/)
+          .map((item) => item.trim())
+          .filter(Boolean);
+        for (const language of languages) langSet.add(language);
+        formatSet.add(type);
+        records.push({
+          key,
+          name,
+          author,
+          languages,
+          type,
+          year,
+          description,
+          context,
+          sources,
+          titleText: fold(name),
+          text: fold([name, author, year, description, ...sources.map((s) => s.id)].join(' ')),
+        });
+      }
+      for (const [year, edition, id, context] of versions) {
+        const sources = [];
+        if (id) sources.push({ type: 'pg', id, url: pg + id });
+        sources.push({
+          type: 'ws',
+          id: '',
+          url: wiki + (id ? '_(' + edition.replace(' edition', '_Edition') + ',_' + year + ')' : ''),
+        });
+        add('shelley-' + year, title, shelley, 'en', id ? 'Text' : 'Metadata', year, edition, context, sources);
+      }
+      for (const [id, name, author, lang, type] of rows) {
+        if (curated.has(id)) continue;
+        const context =
+          id === '84'
+            ? 'The catalogue points to two more specific records, 41445 and 42324. This one stays separate because a matching title alone cannot identify the edition.'
+            : type === 'Sound'
+              ? 'An audio record is a different rendition. No match to a particular printed edition has been asserted here.'
+              : 'This source record is kept separate. Matching a title and author alone would risk merging translations, volumes or revisions.';
+        add('pg-' + id, name, author, lang, type, '', '', context, [{ type: 'pg', id, url: pg + id }]);
+      }
+      $('info').textContent =
+        rows.length.toLocaleString('en') +
+        ' Project Gutenberg records and three Wikisource edition entries. Two pairs are matched by hand. Search runs on this device. Try Frankenstein, Dante, Austen or 41445.';
+      for (const value of [...langSet].sort((a, b) => display(a).localeCompare(display(b))))
+        $('language').add(new Option(display(value), value));
+      for (const value of [...formatSet].sort())
+        $('format').add(new Option(value === 'Sound' ? 'Audio' : value, value));
+
+      const colours = ['#175954', '#843754', '#3e5489', '#85472e', '#38516a', '#634478'];
+      function cover(row) {
+        const colour = colours[row.year ? { 1818: 0, 1831: 1, 1823: 2 }[row.year] : Number(row.sources[0].id) % 6];
+        let lines = '';
+        for (let i = 0; i < 15; i++) {
+          const y = 25 + 3.1 * i,
+            offset = (i - 7) * (row.year === '1831' ? -3.2 : 3.2);
+          lines += '<path d="M10 ' + y + ' Q29 ' + (y - offset) + ' 39 ' + y + ' T68 ' + y + '"/>';
+        }
+        return (
+          '<svg class="cover" viewBox="0 0 76 110" aria-hidden="true"><rect width="76" height="110" fill="' +
+          colour +
+          '"/><path d="M5 0v110" stroke="#000" opacity=".19" stroke-width="3"/><g stroke="#f8dda0" stroke-width=".93" fill="none"><path d="M10 10h58v90H10zM10 82h58M10 18h58"/>' +
+          lines +
+          '</g><text text-anchor="middle" x="39" y="95" font-family="Georgia,serif" font-size="12" fill="#fff4d5">' +
+          (row.year || '№ ' + row.sources[0].id) +
+          '</text></svg>'
+        );
+      }
+      function creator(row) {
+        if (row.author === shelley) return 'Mary Shelley';
+        return row.author.replace(/, \d{3,4}\??-\d{0,4}\??(?=;|$)/g, '') || 'No author listed';
+      }
+      function language(row) {
+        return row.languages.map(display).join(', ') || 'Language unknown';
+      }
+      function type(row) {
+        return row.type === 'Sound' ? 'Audio' : row.type;
+      }
+      function shown(row) {
+        return row.sources.filter((s) => !$('source').value || s.type === $('source').value);
+      }
+      function heading(row) {
+        return row.year ? 'Frankenstein' : row.name;
+      }
+      function element(tag, cls, text) {
+        const e = document.createElement(tag);
+        e.className = cls;
+        e.textContent = text;
+        return e;
+      }
+      const storageKey = 'shelfmesh-study-v1';
+      let saved = new Set(),
+        notes = {},
+        durable = true;
+      try {
+        const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+        saved = new Set(data.saved || []);
+        notes = data.notes || {};
+      } catch {
+        durable = false;
+      }
+      function noteStatus() {
+        $('noteStatus').textContent = durable
+          ? 'Saved on this device only. No sync.'
+          : 'Local storage unavailable. Changes last for this tab only.';
+      }
+      function store() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ saved: [...saved], notes }));
+          durable = true;
+        } catch {
+          durable = false;
+        }
+        noteStatus();
+      }
+      let savedOnly = false,
+        selected,
+        matches = [],
+        limit = 30,
+        position = 0;
+      function updateSave() {
+        const active = saved.has(selected.key);
+        $('save').setAttribute('aria-pressed', String(active));
+        $('save').querySelector('span').textContent = active ? 'Saved' : 'Save';
+        $('saved').textContent = 'Saved' + (saved.size ? ' (' + saved.size + ')' : '');
+      }
+      function openRow(row, manual = false) {
+        selected = row;
+        for (const el of $('results').children) el.setAttribute('aria-current', String(el.dataset.key === row.key));
+        $('panel').hidden = false;
+        $('scope').textContent = row.description || (row.type === 'Sound' ? 'Audio record' : 'Source record');
+        document.querySelector('.sources h3').textContent =
+          shown(row).length > 1 ? 'Catalogue records matched by hand' : 'Catalogue record';
+        $('plate').innerHTML = cover(row);
+        $('title').textContent = heading(row);
+        $('creator').textContent = creator(row);
+        $('edition').textContent = [row.year, language(row), type(row)].filter(Boolean).join(' · ');
+        $('context').textContent = row.context;
+        $('links').replaceChildren();
+        for (const item of shown(row)) {
+          const link = element('a', '', item.type === 'pg' ? 'Project Gutenberg' : 'Wikisource');
+          link.append(
+            element(
+              'span',
+              '',
+              item.id ? '#' + item.id : row.year === '1823' ? 'Editions list' : row.year + ' edition',
+            ),
+          );
+          link.href = item.url;
+          link.rel = 'noopener noreferrer';
+          link.target = '_blank';
+          $('links').append(link);
+        }
+        updateSave();
+        $('note').value = notes[row.key] || '';
+        noteStatus();
+        if (manual && matchMedia('(max-width:790px)').matches) {
+          position = window.scrollY;
+          document.body.classList.add('reading');
+          window.scrollTo(0, 0);
+          $('title').focus({ preventScroll: true });
+        }
+      }
+      function draw() {
+        const holder = $('results');
+        holder.replaceChildren();
+        $('more').hidden = matches.length <= limit;
+        if (!matches.length) {
+          $('panel').hidden = true;
+          const empty = element(
+            'p',
+            'empty',
+            savedOnly && !saved.size
+              ? 'No saved records yet. Choose a record and press Save. '
+              : 'No matches in this selection. ',
+          );
+          const reset = element('button', '', 'Browse all records');
+          reset.onclick = () => view(false);
+          empty.append(reset);
+          holder.append(empty);
+          return;
+        }
+        for (const row of matches.slice(0, limit)) {
+          const btn = element('button', 'result', '');
+          btn.dataset.key = row.key;
+          btn.innerHTML = cover(row);
+          const description = element('span', 'description', '');
+          const count = shown(row).length;
+          const suffix =
+            count > 1 ? '2 sources' : shown(row)[0].type === 'ws' ? 'Wikisource' : 'Gutenberg #' + shown(row)[0].id;
+          description.append(
+            element('span', 'title', heading(row)),
+            element('span', 'author', creator(row)),
+            element('small', '', language(row) + ' · ' + type(row) + ' · ' + suffix),
+          );
+          const side = element('span', 'side', '');
+          side.append(element('span', 'year', row.year), element('span', 'kind', row.description));
+          btn.append(description, side);
+          btn.onclick = () => openRow(row, true);
+          holder.append(btn);
+        }
+        openRow(matches.slice(0, limit).includes(selected) ? selected : matches[0]);
+      }
+      function search() {
+        document.body.classList.remove('reading');
+        const words = fold($('query').value.trim()).split(/\s+/).filter(Boolean);
+        const lang = $('language').value,
+          format = $('format').value,
+          source = $('source').value;
+        const extra = [],
+          id = words.length === 1 && /^#?[0-9]+$/.test(words[0]) ? words[0].replace('#', '') : '';
+        matches = [];
+        limit = 30;
+        let count = 0;
+        for (const row of records) {
+          if (
+            (savedOnly && !saved.has(row.key)) ||
+            (lang && !row.languages.includes(lang)) ||
+            (format && format !== row.type)
+          )
+            continue;
+          if (source && !row.sources.some((s) => s.type === source)) continue;
+          if (
+            id
+              ? row.year === words[0] || shown(row).some((s) => s.id === id)
+              : words.every((w) => row.text.includes(w))
+          ) {
+            const byTitle = id || !words.length || words.some((w) => row.titleText.includes(w));
+            (byTitle ? matches : extra).push(row);
+            count += source ? 1 : row.sources.length;
+          }
+        }
+        matches = matches.concat(extra);
+        $('summary').textContent =
+          matches.length.toLocaleString('en') +
+          (savedOnly ? ' saved' : '') +
+          (matches.length === 1 ? ' result' : ' results');
+        $('coverage').textContent =
+          count.toLocaleString('en') +
+          (count === 1 ? ' source record' : ' source records') +
+          ' · ' +
+          (source === 'ws' ? '3' : (rows.length + (source ? 0 : 3)).toLocaleString('en')) +
+          ' records on device · Offline search';
+        draw();
+      }
+      function view(only) {
+        savedOnly = only;
+        for (const key of ['query', 'source', 'language', 'format']) $(key).value = '';
+        $('all').setAttribute('aria-pressed', String(!only));
+        $('saved').setAttribute('aria-pressed', String(only));
+        search();
+        window.scrollTo(0, 0);
+      }
+      $('saved').onclick = () => view(true);
+      $('all').onclick = () => view(false);
+      $('save').onclick = () => {
+        const key = selected.key;
+        if (saved.has(key)) saved.delete(key);
+        else saved.add(key);
+        store();
+        updateSave();
+        if (savedOnly) search();
+      };
+      $('note').oninput = () => {
+        if ($('note').value) notes[selected.key] = $('note').value;
+        else delete notes[selected.key];
+        store();
+      };
+      $('back').onclick = () => {
+        document.body.classList.remove('reading');
+        window.scrollTo(0, position);
+        document.querySelector('[aria-current=true]')?.focus({ preventScroll: true });
+      };
+      $('more').onclick = () => {
+        const old = limit;
+        limit += 30;
+        draw();
+        $('results').children[old]?.focus();
+      };
+      for (const key of ['source', 'language', 'format']) $(key).onchange = search;
+      $('query').oninput = search;
+      document.querySelector('form').onsubmit = (e) => {
+        e.preventDefault();
+        search();
+      };
+      document.addEventListener('keydown', (e) => {
+        if (
+          e.key === '/' &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)
+        ) {
+          e.preventDefault();
+          $('query').focus();
+          $('query').select();
+        }
+        if (e.key === 'Escape' && document.body.classList.contains('reading')) $('back').click();
+      });
+      search();
+    </script>
+  </body>
+</html>
