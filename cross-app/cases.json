@@ -1,0 +1,22 @@
+[
+  {"group":16,"query":"Peter Pan","prompt":"I need the copy whose original publication is credited to Scribner’s in 1928.","answer":78131,"reason":"The second record identifies the 1928 publication. The display titles on the individual pages are more specific than the CSV."},
+  {"group":18,"query":"The Federalist Papers","prompt":"My syllabus credits the Constitution Society for the digital text.","answer":1404,"reason":"The credits name the Constitution Society."},
+  {"group":20,"query":"Paradise Lost","prompt":"My class is using the version in twelve books.","answer":26,"reason":"The catalogue notes distinguish ten books from twelve."},
+  {"group":27,"query":"Far from the Madding Crowd","prompt":"I need the digital version revised by Joseph E. Loewenstein.","answer":107,"reason":"The revision credit distinguishes this record."},
+  {"group":42,"query":"The strange case of Dr. Jekyll and Mr. Hyde","prompt":"The citation gives only the English title and Stevenson as the author. Which digital copy was used?","answer":null,"reason":"Both records fit. A date or transcription credit could help."},
+  {"group":73,"query":"The Red Badge of Courage","prompt":"I need the transcription credited to Arthur Smith.","answer":73,"reason":"The first record names Smith."},
+  {"group":84,"query":"Frankenstein","prompt":"My seminar needs the revised 1831 printing with Mary Shelley’s later introduction.","answer":42324,"reason":"The record identifies the 1831 printing. The checked plain text has the introduction at line 60."},
+  {"group":97,"query":"Flatland","prompt":"The citation gives Abbott and the subtitle A Romance of Many Dimensions. Which exact digital copy was used?","answer":null,"reason":"All three have this subtitle and author."},
+  {"group":108,"query":"The Return of Sherlock Holmes","prompt":"I need the magazine version, with only The Adventure of the Empty House in its listed contents.","answer":221,"reason":"The magazine text has a single listed story. The other entry lists the collection."},
+  {"group":113,"query":"The Secret Garden","prompt":"My notes name Jason Isbell and the distributed proofreaders.","answer":17396,"reason":"The record names Isbell in the production credits."},
+  {"group":122,"query":"The Return of the Native","prompt":"A student cites only a digital transcription credited to John Hamm. Which one?","answer":null,"reason":"Both credit John Hamm. The other credited names would discriminate."},
+  {"group":123,"query":"At the Earth's Core","prompt":"The bibliography gives Judith Boss as the producer. Which record did it use?","answer":null,"reason":"Both records credit Judith Boss."},
+  {"group":130,"query":"Orthodoxy","prompt":"Which version does the older Gutenberg entry recommend as an improvement?","answer":16769,"reason":"The note at #130 identifies the other record."},
+  {"group":132,"query":"The Art of War","prompt":"I need Lionel Giles’s translation with his commentary.","answer":132,"reason":"The note on the text-only record points back to the commentary in #132."},
+  {"group":147,"query":"Common Sense","prompt":"Which version was modified by Robert Homa?","answer":147,"reason":"The first record names Homa."},
+  {"group":150,"query":"The Republic","prompt":"The two older Jowett records point to the same improved digital edition. Which one?","answer":55201,"reason":"Both notes point outside this same-title group. All three credit the same translator."},
+  {"group":157,"query":"Daddy-Long-Legs","prompt":"Which record does the older Gutenberg entry point to as the improved version?","answer":40426,"reason":"The note on #157 identifies the target."},
+  {"group":174,"query":"The Picture of Dorian Gray","prompt":"I need the 1890 text in thirteen chapters.","answer":4078,"reason":"The second record specifies both the year and chapter count."},
+  {"group":219,"query":"Heart of Darkness","prompt":"Which record is identified as the improved version by the other entry?","answer":219,"reason":"The note on #526 recommends the lower number."},
+  {"group":236,"query":"The Jungle Book","prompt":"Which record does the other entry describe as an improvement?","answer":236,"reason":"The note on #35997 points to #236."}
+]
