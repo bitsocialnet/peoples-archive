@@ -51,7 +51,8 @@ try {
     );
     const { record, downloaded } = JSON.parse(readFileSync(join(dir, 'source.json')));
     assert.equal(JSON.parse(JSON.parse(record.raw).content).name, 'Riverbank Books');
-    assert.equal(downloaded, file.length);
+    // Two publishers seed this edition, so BitTorrent can deliver a block twice.
+    assert.ok(downloaded >= file.length);
     console.log('Private trial · 1818 Frankenstein from Riverbank Books ·', file.length, 'verified bytes');
   });
   checkClean();
