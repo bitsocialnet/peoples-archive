@@ -49,4 +49,4 @@ The [BSIP-23](https://github.com/bitsocialnet/BSIPs/blob/4992876d6f8176e996a3c56
 
 ## What to implement first
 
-A single independent reader should be able to take the ordinary records and an approved source list, show the cross-thread citation and export the evidence for somebody else. The next **new** work would be the return path into a second maintained app, plus real source correction and removal handling. Invite collaborators only when external work is authorized. Avoid a chain dependency, dedicated book host, custom index engine, global identity score or separate acquisition infrastructure until the [field comparison](field-study.md) justifies it.
+A single independent reader should be able to take the ordinary records and an approved source list, show the cross-thread citation and export the evidence for somebody else. The next **new** work would be the return path into a second maintained app, plus real source correction and removal handling. Avoid a chain dependency, dedicated book host, custom index engine, global identity score or separate acquisition infrastructure until the [field comparison](field-study.md) justifies it.

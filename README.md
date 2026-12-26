@@ -10,7 +10,7 @@ This is a research repository for `peoplesarchive.bso`. There is no public servi
 
 ## What survives?
 
-**Discussion.** In three complete four-message trials, people using ordinary Seedit and 5chan forms contributed to the same reader without installing it. A fresh Bitsocial Forum session read the discussions. A separately operated Indexer process saved the four records before the community hosts went away. An independent importer attached those records to the correct books in Zhicang. [Trial log](cross-app/example/session.txt) · [Reproduction guide](cross-app/README.md)
+**Discussion.** In four complete trials, scripts posted four messages through ordinary Seedit and 5chan forms. Neither app needed a People’s Archive installation. A fresh Bitsocial Forum session read the discussions. A separately operated Indexer process saved the four records before the community hosts went away. An independent importer attached those records to the correct books in Zhicang. [Trial log](cross-app/example/session.txt) · [Reproduction guide](cross-app/README.md)
 
 **Catalogue and files.** A separate experiment tested custody and succession.
 

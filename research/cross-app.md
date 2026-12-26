@@ -2,7 +2,7 @@
 
 **Yes for sharing evidence. Collective editing and durable custody still need owners.** On December 26, 2026 two ordinary Seedit link posts and a 5chan reply became useful in a library reader. A new Seedit contributor disputed the date after the reader disappeared. Bitsocial Forum found the new dispute, and a separate Bitsocial Indexer retained the whole discussion. We put the evidence into Zhicang as local notes without using the People’s Archive reader.
 
-[Open the offline replay](../cross-app/index.html) · [Initial question](../cross-app/question.md) · [Final trial log](../cross-app/example/session.txt) · [Run the experiment](../cross-app/README.md) · [What to build](ecosystem.md)
+[Open the offline replay](../cross-app/index.html) · [Initial question](../cross-app/question.md) · [Preserved trial log](../cross-app/example/session.txt) · [Run the experiment](../cross-app/README.md) · [What to build](ecosystem.md)
 
 ## A question with a checkable answer
 
@@ -23,7 +23,9 @@ Our [source check](../cross-app/snapshot.mjs) matched both separately retained t
 
 **Controlled scope.** Four disposable contributors, two different community keys, one physical Mac and one test driver. All messages and the error were scripted. Every network client got a new store with private loopback connectivity to both hosts. That supplies transport peers, even though the readers started with only one community address. The hosts were still live for the new contribution and the two cold reads. The test did not publish into a vanished community. After the last outage, reading relied on an independent copy made in time.
 
-There were two complete three-message pilot runs, then three complete four-message runs with fresh identities. The [preserved run](../cross-app/example/session.txt) includes the feed control. The previous two four-message runs ended with dispute CIDs `QmZqXutajghKxuq7Br6JR42MKXzgqiTHqErNLTvwHM1Roq` and `QmaeRHKptoJjYjTssJv2ps8XZMkVD6e96bFGyBEQGrCiFo`. Only the last capture is needed to reproduce the measurements below. Offline verification checks bytes, signatures and associations. The transcript records transient UI and outage events.
+There were two complete three-message pilot runs, then four complete four-message runs with fresh identities. The last two included the feed control. The first two four-message runs ended with dispute CIDs `QmZqXutajghKxuq7Br6JR42MKXzgqiTHqErNLTvwHM1Roq` and `QmaeRHKptoJjYjTssJv2ps8XZMkVD6e96bFGyBEQGrCiFo`. We kept the [third capture](../cross-app/example/session.txt) to reproduce the measurements below.
+
+For the fourth run we exported commit `5254437` with `git archive`, rebuilt Seedit, 5chan, Forum and Indexer from the pinned sources with package downloads disabled, and repeated the trial including Zhicang. The last reply was `QmdkPRrbjCUTGzEJ6K2qu9Gbz5uW2qYBK3ixa3NJQgNYJj`. This still used local package caches, supporting sibling projects, a prepared Python environment and independently held book files on the same Mac. The temporary builds and fourth capture were discarded. Offline verification checks bytes, signatures and associations. The transcript records transient UI and outage events.
 
 ## What ordinary search would have missed
 
@@ -43,7 +45,7 @@ An informed client can union the two searches and verify the originals. The [Ind
 
 ## Could Zhicang do the same thing?
 
-**Yes, with a small importer for this sample.** [The Python control](../cross-app/zhicang_control.py) took only the four pairs of record ID and original object from the Indexer export, two independently identified texts and the pinned Zhicang code. It verified the IPFS CIDs using offline Kubo and the PKC signatures using standard Python libraries. It matched literal Gutenberg links separately, ingested both works and used Zhicang’s own [annotation methods](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L958-L984). A new interpreter opened the saved library. It found one note on 1818 and three on 1831, including the disagreement. The native chapter reader confirmed the introduction in the opening of the latter. This succeeded on all three four-message captures.
+**Yes, with a small importer for this sample.** [The Python control](../cross-app/zhicang_control.py) took only the four pairs of record ID and original object from the Indexer export, two independently identified texts and the pinned Zhicang code. It verified the IPFS CIDs using offline Kubo and the PKC signatures using standard Python libraries. It matched literal Gutenberg links separately, ingested both works and used Zhicang’s own [annotation methods](https://github.com/txmu/zhicang/blob/b0c671e5a7005cedfce1f3c7ffb97501bc52368c/reader_hub.py#L958-L984). A new interpreter opened the saved library. It found one note on 1818 and three on 1831, including the disagreement. The native chapter reader confirmed the introduction in the opening of the latter. This succeeded on all four full trials.
 
 This is local reuse of reader notes. The importer is new test code. Zhicang did not automatically discover Bitsocial communities, decide whether to trust their contributors or publish a shared correction. It required no change to Zhicang, People’s Archive service, catalogue or ModelSwarm runtime. The [earlier test](zhicang.md) separately established that Zhicang already has signed discussion and succession mechanisms.
 
