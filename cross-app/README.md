@@ -4,6 +4,16 @@ Start with the [offline replay](index.html). Pick an edition, switch snapshots o
 
 [Question recorded before testing](question.md) · [Results and controls](../research/cross-app.md) · [Run log](example/session.txt)
 
+## Check a copy of this repository alone
+
+[verify.py](verify.py) needs Python 3.12 with three packages and [Kubo](https://docs.ipfs.tech/install/command-line/) on PATH as `ipfs` (tested with 0.43.2). Run in the repository root. This command uses [uv](https://docs.astral.sh/uv/) for dependency setup. After the first setup, add `--offline` before `run` to disallow downloads.
+
+```sh
+uv --cache-dir local/uv-cache run --python 3.12 --with base58==2.2.0 --with cbor2==6.3.0 --with cryptography==50.0.1 python -IB cross-app/verify.py
+```
+
+The check uses an isolated offline Kubo repository for hashing. It verifies the catalogue against the example reader’s choices, all four original signatures and CIDs, the exact three earlier wire records, and the links between displayed notes, threads and editions. It needs no running services, other source checkouts or book files. This is a fixed example. In a real library the reader must choose the trusted keys independently. The test does not execute the HTML, establish current moderation, certify which app a writer used or prove file availability.
+
 ## Replay without running a node
 
 Use the repository root as the working directory. Node 26.12.1 was used for TypeScript stripping. Keep [ModelSwarm at 14c2a9a](https://github.com/bitsocialnet/modelswarm/tree/14c2a9ab158292318d0204e8e4c5e7dc198e6273) in `../modelswarm` with its JS dependencies installed. No ModelSwarm application or live PKC endpoint is needed. The last check uses the separate sibling [Infinipedia at 8daf212](https://github.com/bitsocialnet/infinipedia/tree/8daf2124d7e6227a3b9c243984b4529b36f3e1df). All five commands run offline.

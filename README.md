@@ -20,7 +20,9 @@ In three local trials, a Mac and a fresh Linux virtual machine recovered a catal
 
 ## Try it locally
 
-Open [cross-app/index.html](cross-app/index.html) directly in a browser. The file is self-contained. To check the saved discussion signatures on the original Mac, run the following from the repository root. See the [experiment guide](cross-app/README.md) for the required sibling source and more checks.
+Open [cross-app/index.html](cross-app/index.html) directly in a browser. The file is self-contained. To check the saved discussion and catalogue together on the original Mac, run `local/lab-env/bin/python -IB cross-app/verify.py`. A [clean export](cross-app/README.md#check-a-copy-of-this-repository-alone) needs only Python with three packages and the Kubo CLI.
+
+To repeat the check through ModelSwarm and compare the two separately stored texts, run these from the repository root. See the [experiment guide](cross-app/README.md) for the required sibling sources.
 
 ```sh
 node --test cross-app/reader.test.mjs
