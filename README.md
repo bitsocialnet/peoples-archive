@@ -75,7 +75,7 @@ You need Apple silicon, macOS 15 or newer, Node 24.2 or newer and [uv](https://d
 
 ```sh
 corepack yarn install
-corepack yarn desktop
+corepack yarn electron
 ```
 
 This builds the app in `local/desktop/` and opens it.
@@ -182,7 +182,7 @@ The interface uses React, Vite and strict TypeScript, like the other Bitsocial a
 | Command | What it does |
 | --- | --- |
 | `corepack yarn start` | Opens the web app at `https://peoples-archive.localhost` and reloads it as you edit |
-| `corepack yarn desktop` | Builds the Mac app and opens it |
+| `corepack yarn electron` | Builds the Mac app and opens it |
 | `corepack yarn build` | Writes the web app to `build/` |
 | `corepack yarn test` | Runs the tests that need no network |
 | `corepack yarn type-check`, `lint`, `format`, `knip` | Checks and formats the code |

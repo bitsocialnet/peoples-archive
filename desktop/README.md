@@ -27,7 +27,7 @@ Set `PA_CATALOGUE` to another folder made by `catalogue/build.ts` to use that on
 
 ## Try the private trial
 
-[Set it up](#set-up-the-private-trial), then run `corepack yarn desktop` from the repository root to build the app and open it in place.
+[Set it up](#set-up-the-private-trial), then run `corepack yarn electron` from the repository root to build the app and open it in place.
 
 1. Choose **Connect to Bitsocial**, then **Start private trial**. Leave the app in its build folder so it can locate this checkout’s trial companion. On a later launch, use the connection button beside the search box or **On this Mac** to start a new trial.
 2. Wait for **Bitsocial connected**. Open **Indexers**. The original, First Editions, should still have a signed post. Its IPFS catalogue is unavailable. Northstar Library and Riverbank Books should each show two editions.
@@ -73,7 +73,7 @@ Building needs Apple silicon, macOS 15 or newer, Node 24.2 or newer and [uv](htt
 
 ```sh
 corepack yarn install
-corepack yarn desktop:build
+corepack yarn electron:build
 ```
 
 The [builder](build.ts) packages the shared [interface](../src), the TypeScript in [src](src) and the [Python workers](python) with Electron 44.10.1. It checks the Electron archive’s SHA-256, adds the fonts and licences, and signs the app ad hoc. It never submits to Apple. The [runtime step](runtime.ts) has uv install CPython 3.11.15 and libtorrent 2.1.1 into `local/`, with the [expected digests](python/requirements.txt). This development build depends on a trusted checkout. Rebuild after changing the code or moving the repo.

@@ -5,7 +5,7 @@ A list of 1,394,827 scanned books at the Internet Archive that may be shared, ma
 ```sh
 corepack yarn catalogue:fetch   # Fetch the metadata. 15 minutes, 115 MB. Finished ranges are kept.
 corepack yarn catalogue:build   # Build the catalogue. Under a minute, 100 MB.
-corepack yarn desktop:build     # Package it inside the Mac app.
+corepack yarn electron:build     # Package it inside the Mac app.
 ```
 
 Everything goes to `local/catalogue/`, which Git ignores. Give `build.ts` the same metadata and date (`node catalogue/build.ts local/catalogue/archive-org OUT 2026-12-27`) and it writes the same bytes, so anyone can check a build.
