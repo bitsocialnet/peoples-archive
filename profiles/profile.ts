@@ -47,5 +47,7 @@ export function toProfile(community: Community): Profile {
     const said = [title ?? crosspost?.comment.title, content ?? crosspost?.comment.content].map((v) => text(v, MAX_NOTE)).filter(Boolean);
     if (said.length) notes.push({ cid, text: said.join('\n\n'), at: timestamp });
   }
+  // The first page is often in another order.
+  notes.sort((a, b) => b.at - a.at);
   return { key, name: text(community.title, MAX_NAME), about: text(community.description, MAX_ABOUT), notes, seen: community.updatedAt ?? 0 };
 }

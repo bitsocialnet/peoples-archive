@@ -19,13 +19,13 @@ test('a profile shows only what its owner wrote and left standing', () => {
       { ...own, cid: '4', content: 'gone', removed: true },
       { ...own, cid: '5' },
       { ...own, cid: '6', content: 'forged', author: { publicKey: 'eve' } },
-      { ...own, cid: '7', crosspost: { comment: { title: 'Posted elsewhere' } } },
+      { ...own, cid: '7', timestamp: 8, crosspost: { comment: { title: 'Posted elsewhere' } } },
     ]),
   });
   assert.deepEqual(notes, [
+    { cid: '7', text: 'Posted elsewhere', at: 8 },
     { cid: '1', text: 'hello', at: 5 },
     { cid: '2', text: 'A title\n\nand text', at: 5 },
-    { cid: '7', text: 'Posted elsewhere', at: 5 },
   ]);
   assert.deepEqual([name.length, about, seen], [MAX_NAME, '', 9]);
   assert.deepEqual([isProfile({ suggested: { uiType: 'author' }, ...page([]) }), isProfile(page([]))], [true, false]);

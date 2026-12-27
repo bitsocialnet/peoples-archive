@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
 import { newKey } from '../indexers/publisher.ts';
-import { allOff, Computer, step, texts } from './computer.ts';
+import { allOff, Computer, serverOn, step, texts } from './computer.ts';
 
 try {
   const { privateKey, author: key } = await newKey();
@@ -71,6 +71,22 @@ try {
   await replaced.host.remove();
   await follower.hears('followed', (p) => p.name === 'Deleted profile' && !p.notes.length);
   step('Deleted, and the follower has the empty version');
+
+  // A profile on the reader's own server stays online while their Mac is off.
+  const always = await new Computer('server').on();
+  const { rpc, off } = await serverOn(always);
+  const other = await newKey();
+  const laptop = await new Computer('laptop', rpc).on();
+  await laptop.host.create({ name: 'Grace', about: '' }, other.privateKey);
+  await laptop.host.post('This is on my server.');
+  await laptop.off();
+  assert.deepEqual(texts(await follower.host.look(other.author)), ['This is on my server.']);
+  await laptop.on();
+  assert.deepEqual(texts(await laptop.host.resume(other.privateKey)), ['This is on my server.']);
+  await laptop.host.remove();
+  await laptop.off();
+  await off();
+  step('The same on a server of one’s own, with the Mac off');
 } finally {
   await allOff();
 }

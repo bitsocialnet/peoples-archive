@@ -3,8 +3,6 @@
 //
 //     corepack yarn electron:build && node desktop/tests/people.ts
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -14,7 +12,7 @@ import { build } from 'vite';
 import { newKey } from '../../indexers/publisher.ts';
 import type { PeopleInfo } from '../../src/bridge.ts';
 import { catalogueOf, item } from '../../tests/fixture.ts';
-import { allOff, Computer, network, step, temp, texts } from '../../tests/computer.ts';
+import { allOff, Computer, network, serverOn, step, temp, texts } from '../../tests/computer.ts';
 import { serve } from '../../tests/site.ts';
 import { desktop, output, resize } from './client.ts';
 import type { Session } from './client.ts';
@@ -57,7 +55,10 @@ try {
     step('Made a profile in the Mac app');
     await page.locator('#own textarea').fill('I keep the 1831 Frankenstein.');
     await press(page, 'Post publicly');
+    await page.locator('#own textarea').fill('A second one, ');
     await page.locator('#own .notes', { hasText: '1831 Frankenstein' }).waitFor();
+    await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#own form button')?.disabled);
+    assert.equal(await page.locator('#own textarea').inputValue(), 'A second one, ');
     mine = saved().own?.key ?? '';
 
     await client.evaluate(({ dialog }, filePath) => {
@@ -122,9 +123,7 @@ try {
     step('Opened again: it passes on a friend’s profile while the friend is away');
 
     // The web app, in Chrome, through a node on the same network.
-    const child = spawn('node', ['cross-app/actor.ts', 'node', stranger.kubo.api, join(temp, 'rpc')], { cwd: home, stdio: ['pipe', 'pipe', 'inherit'] });
-    const [line] = (await once(child.stdout, 'data')) as [Buffer];
-    const { rpc } = JSON.parse(line.toString()) as { rpc: string };
+    const { rpc, off } = await serverOn(stranger);
     const site = join(home, 'local/web-test');
     await build({ root: home, logLevel: 'error', build: { outDir: site, emptyOutDir: true } });
     const { web, address } = await serve(site, catalogueOf([item('webtest00one', 'A built-in book', { before: 10, lines: 10, after: 10 }).book]));
@@ -158,10 +157,7 @@ try {
     } finally {
       await browser.close();
       web.close();
-      const gone = once(child, 'exit');
-      child.stdin.write('stop\n');
-      setTimeout(() => child.kill(), 10_000).unref();
-      await gone;
+      await off();
     }
     step('Opened the same profile in the web app');
 

@@ -180,7 +180,8 @@ function Own({ own }: { own: NonNullable<PeopleInfo['own']> }) {
   const [note, setNote] = useState('');
   const post = async (event: SyntheticEvent) => {
     event.preventDefault();
-    if (await run(() => asking().post(note))) setNote('');
+    // The next note may be started before this one is out.
+    if (await run(() => asking().post(note))) setNote((now) => (now === note ? '' : now));
   };
   const change = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();

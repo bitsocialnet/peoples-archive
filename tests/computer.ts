@@ -1,8 +1,9 @@
 // A computer on a private network on this Mac: the IPFS program that comes with
 // the Mac app, and a node that hosts and follows profiles. It only knows a router.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -32,7 +33,10 @@ export class Computer {
   readonly kubo: Kubo;
   private hosting: Host | undefined;
   private readonly folder: string;
-  constructor(name: string) {
+  private readonly server: string;
+  // Some readers run their profile on a server of their own, which is reached at this address.
+  constructor(name: string, server = '') {
+    this.server = server;
     this.folder = join(temp, name);
     this.kubo = new Kubo({ program, folder: this.folder, routers: network.routers, port: false, only: network }, () => assert.fail(name + ' stopped'));
   }
@@ -43,7 +47,7 @@ export class Computer {
   async on(): Promise<this> {
     running.add(this);
     await this.kubo.start();
-    const setup = { api: this.kubo.api, data: join(this.folder, 'bitsocial'), server: '' };
+    const setup = { api: this.kubo.api, data: join(this.folder, 'bitsocial'), server: this.server };
     this.hosting = new Hosting(setup, (told) => this.told.push(told));
     return this;
   }
@@ -60,6 +64,21 @@ export class Computer {
     }
     assert.fail(`never heard ${what}`);
   }
+}
+// A Bitsocial node that takes orders from its owner's apps, next to an IPFS program.
+export async function serverOn(computer: Computer): Promise<{ rpc: string; off: () => Promise<void> }> {
+  const child = spawn('node', ['cross-app/actor.ts', 'node', computer.kubo.api, join(temp, 'rpc')], {
+    cwd: join(import.meta.dirname, '..'),
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const [line] = (await once(child.stdout, 'data')) as [Buffer];
+  const off = async () => {
+    const gone = once(child, 'exit');
+    child.stdin.write('stop\n');
+    setTimeout(() => child.kill(), 10_000).unref();
+    await gone;
+  };
+  return { ...(JSON.parse(line.toString()) as { rpc: string }), off };
 }
 export async function allOff(): Promise<void> {
   await Promise.all([...running].map((computer) => computer.off().catch(() => {})));
