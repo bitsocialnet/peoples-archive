@@ -29,7 +29,11 @@ async function serve() {
   assert.ok('start' in community, 'expected a community of our own');
   try {
     const features = policy === 'per-post' ? { pseudonymityMode: 'per-post' as const } : {};
-    await community.edit({ title, features, settings: { challenges: [] } });
+    await community.edit({
+      title,
+      features,
+      settings: { challenges: policy === 'question' ? [{ name: 'question', options: { question: 'Who keeps the books?', answer: 'readers' } }] : [] },
+    });
     await community.start();
     await update(
       {

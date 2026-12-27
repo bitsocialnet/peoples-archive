@@ -9,10 +9,8 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import Tracker from 'bittorrent-tracker/server';
 import { chromium } from 'playwright-core';
@@ -20,6 +18,7 @@ import type { BrowserContext, Page } from 'playwright-core';
 import { build } from 'vite';
 import { catalogueOf, item } from './fixture.ts';
 import type { Item } from './fixture.ts';
+import { serve } from './site.ts';
 
 const home = resolve(import.meta.dirname, '..');
 const native = join(home, 'local/desktop/People’s Archive-darwin-arm64/People’s Archive.app/Contents/Resources/native');
@@ -47,24 +46,7 @@ process.env.VITE_TRACKERS = introductions;
 process.env.VITE_STUN = '';
 await build({ root: home, logLevel: 'error', build: { outDir: site, emptyOutDir: true } });
 
-const types: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.wasm': 'application/wasm',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.webmanifest': 'application/manifest+json',
-};
-const web = createServer(({ url = '/' }, response) => {
-  const path = normalize(new URL(url, 'http://localhost').pathname);
-  const name = path.replace('/catalogue/', '');
-  const file = join(site, path === '/' ? 'index.html' : path);
-  const data = path.startsWith('/catalogue/') ? catalogue.get(name) : existsSync(file) ? readFileSync(file) : undefined;
-  response.writeHead(data ? 200 : 404, { 'content-type': types[extname(path) || '.html'] ?? 'application/octet-stream' }).end(data);
-});
-await new Promise<void>((done) => web.listen(0, '127.0.0.1', done));
-const address = `http://127.0.0.1:${(web.address() as AddressInfo).port}/`;
+const { web, address } = await serve(site, catalogue);
 
 type Archive = 'online' | 'offline' | 'altered' | 'rebuilt';
 const problems: string[] = [];

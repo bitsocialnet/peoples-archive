@@ -33,13 +33,13 @@ def check_private(home):
 
 
 @contextmanager
-def actor(home, swarm, peers, title=None, pseudonymous=False):
+def actor(home, swarm, peers, title=None, pseudonymous=False, question=False):
     mode = "community" if title else "node"
     with daemon(home, swarm) as api:
         attach(home, peers)
         args = ["node", str(HERE / "actor.ts"), mode, api, str(home / "data")]
         if title:
-            args.extend([title, "per-post" if pseudonymous else "ordinary"])
+            args.extend([title, "per-post" if pseudonymous else "question" if question else "ordinary"])
         p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=isolated(home))
         try:
             require(select.select([p.stdout], [], [], 40)[0], "no response from local actor")

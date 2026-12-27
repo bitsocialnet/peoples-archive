@@ -1,0 +1,76 @@
+# Run your own indexer
+
+An indexer is anyone who publishes a list of books. You don't need a server or an account. You make a list on your computer and post it in a [Bitsocial](https://bitsocial.net) community. Readers who add you see your books in their searches, next to everyone else's.
+
+You need [Node.js](https://nodejs.org) 24.2 or later and a copy of this repository:
+
+```bash
+corepack yarn install
+```
+
+## 1. Make a list
+
+Name a folder for the list, give the list a name, then say which books go in it:
+
+```bash
+corepack yarn indexer make ~/my-list --name "Early comics" --about "Newspaper strips, 1890 to 1930" ~/Books/Comics
+```
+
+You can mix these:
+
+| What you have | What to type | What happens |
+| --- | --- | --- |
+| Books at archive.org | A link or an item name | The tool reads the title, author and formats from the archive |
+| A torrent | The `.torrent` file | Every book file inside is listed. Private and v2-only torrents don't work |
+| Your own files | A folder | The tool makes a torrent for you to share |
+| Many of the above | A `.txt` file with one per line | The same as typing them all |
+
+For torrents and folders, the tool guesses titles from file names such as `Winsor McCay - Little Nemo (1905).cbz`. It writes its guesses to `books.csv` in your list's folder. Correct them in any spreadsheet and run the same command again. Files that differ only in their ending, such as `Emma.epub` and `Emma.pdf`, become one book with two formats.
+
+It knows EPUB, PDF, plain text, MOBI, AZW3, DjVu, CBZ, CBR, FB2 and DAISY.
+
+## 2. Share the books
+
+A list only says where books are. Somebody has to share them:
+
+- **archive.org** shares its own books.
+- **For a folder**, open the `.torrent` file from your list's folder in a BitTorrent program and keep it running. Readers of the Mac app can then get the books, and those who do can share them too.
+- **Browsers** can only get files from people whose program supports WebTorrent, such as this project's Mac app.
+
+## 3. Post it
+
+```bash
+corepack yarn indexer post ~/my-list --to community-name.bso
+```
+
+The tool asks before it posts, and passes on anything the community asks, such as a captcha. Post where book lists are welcome, or in a [community of your own](https://github.com/bitsocialnet/bitsocial-cli).
+
+The first time, it makes a key in `~/.peoples-archive/indexer.key`. **Keep a copy.** You need it to update your lists, and anyone who has it can post as you.
+
+### Longer lists
+
+A post holds about 300 books from archive.org, or about 170 of your own in two formats. For more, put the list's folder on any website that lets other sites read its files, as GitHub Pages does. Then say where it is:
+
+```bash
+corepack yarn indexer post ~/my-list --to community-name.bso --at https://example.org/my-list/
+```
+
+The tool checks that website first. Add `--at` more than once to name several copies, so the list survives if one disappears. Nobody who hosts a copy can change the list, because the post names its exact contents.
+
+## 4. Change it
+
+- **Update:** make the list again with the same name, and post it again. Readers' apps replace the old one.
+- **Withdraw one book:** leave it out, and add `--withdraw` with its torrent ID. Lists with withdrawn books need a website.
+- **Take the list back:** `corepack yarn indexer take-back <post> --to <community>`. Readers' apps stop showing its books when they next check. Copies of a public post can stay around.
+
+## How people add you
+
+Give them the community's address and your indexer key. In the app they open **Indexers**, choose **Add an indexer**, and enter the address. The app shows the key next to each list, so they can tell yours from an imitation. A link to `#indexers/<address>` in any copy of the web app opens that dialog.
+
+## Before you start
+
+- Your posts are public and signed with your key. While you share books or post, others can see your IP address.
+- You are responsible for what you list. This project only lists books it believes are in the public domain, and the rules differ between countries.
+- A community's moderators can remove your post. You can post the same list elsewhere.
+
+The formats are described in [post.ts](post.ts) and [format.ts](../catalogue/format.ts).
