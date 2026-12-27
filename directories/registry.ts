@@ -1,0 +1,500 @@
+// Pluggable BSIP-19 directory registry manager, change-of-winner tracking, and
+// BSIP-18 Curator Pass (CPASS) vote state. Works in both browsers and Node.
+import { isKey, isName } from '../indexers/network.ts';
+import { applyRevision, isDirectoryCode, normalizeAddress, parseDefaults, parseSnapshot, rankCandidates, topCandidates, winnerOf } from './format.ts';
+import type { DirectoryCandidate, DirectoryDefault, DirectoryDefaultsFile, DirectorySnapshot } from './format.ts';
+import { CURATOR_PASS, DEFAULT_DIRECTORY_BASE, NAMESPACE, buildCriteriaManifest, shippedDefaults, shippedSnapshots } from './shipped.ts';
+import { deriveDirectoryCriteria, tallyBundles } from './voting.ts';
+import type { SignedVoteBundle, TallyRow } from './voting.ts';
+
+// BSIP-19 refresh cadence: at most once an hour after success, retry after 1 minute, 10s timeout.
+const REFRESH_OK_MS = 60 * 60_000;
+const REFRESH_FAIL_MS = 60_000;
+const FETCH_TIMEOUT_MS = 10_000;
+const MAX_SOURCES = 12;
+
+export type DirectorySource = {
+  id: string;
+  name: string;
+  namespace: string;
+  // Base HTTPS folder ending with `/` hosting `<namespace>-directories-defaults.json` and `<namespace>-<code>-directory.json`.
+  baseUrl: string;
+  enabled: boolean;
+  builtIn?: boolean;
+};
+
+// Tracked per-directory subscription provenance per BSIP-19.
+// Actual subscriptions always store the exact community address, never the directory code.
+export type DirectorySubscription = {
+  sourceId: string;
+  code: string;
+  subscribedAddresses: string[];
+  acknowledgedWinner: string;
+  acknowledgedRevision: number;
+  autoSwitch: boolean;
+  // If autoSwitch moved a subscription, keep the previous address so Undo restores it.
+  previousAddress?: string;
+};
+
+type WinnerNotice = {
+  sourceId: string;
+  code: string;
+  title: string;
+  currentAddress: string;
+  newWinner: DirectoryCandidate;
+  revision: number;
+};
+
+export type DirectorySlotView = {
+  sourceId: string;
+  sourceName: string;
+  namespace: string;
+  code: string;
+  title: string;
+  description: string;
+  tags: string[];
+  rules: string[];
+  revision: number;
+  candidates: DirectoryCandidate[];
+  winner: DirectoryCandidate | null;
+  // Top 3 ranked communities whose lists are merged by People's Archive.
+  topThree: DirectoryCandidate[];
+  tally: TallyRow[];
+  nominations: TallyRow[];
+  contest?: { contestId: string; cid: string; topic: string; isTest: boolean };
+  subscription?: DirectorySubscription;
+  winnerNotice?: WinnerNotice;
+  lastError?: string;
+};
+
+type CuratorPassConfig = {
+  name: string;
+  symbol: string;
+  annualUsd: number;
+  threeYearUsd: number;
+  chainId: number;
+  chainName: string;
+  contract: string;
+  rpcUrl: string;
+};
+
+export type DirectoriesView = {
+  sources: DirectorySource[];
+  slots: DirectorySlotView[];
+  pass: CuratorPassConfig;
+  lastChecked: number;
+  checking: boolean;
+};
+
+type SavedState = {
+  sources: DirectorySource[];
+  defaults: Record<string, DirectoryDefaultsFile>;
+  snapshots: Record<string, DirectorySnapshot>;
+  subscriptions: Record<string, DirectorySubscription>;
+  votes: Record<string, SignedVoteBundle[]>;
+  passContract?: string;
+  passChainId?: number;
+  passRpcUrl?: string;
+};
+
+const BUILT_IN_SOURCE: DirectorySource = {
+  id: 'built-in',
+  name: 'People’s Archive (default)',
+  namespace: NAMESPACE,
+  baseUrl: DEFAULT_DIRECTORY_BASE,
+  enabled: true,
+  builtIn: true,
+};
+
+const slotKey = (sourceId: string, code: string) => `${sourceId}:${code}`;
+
+const isHttpsBase = (v: string): boolean => {
+  if (!v || v.length > 300 || !URL.canParse(v)) return false;
+  const u = new URL(v);
+  return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash && v.endsWith('/');
+};
+
+export class DirectoryRegistry {
+  private sources: DirectorySource[] = [BUILT_IN_SOURCE];
+  private defaults = new Map<string, DirectoryDefaultsFile>([[BUILT_IN_SOURCE.id, shippedDefaults]]);
+  private snapshots = new Map<string, DirectorySnapshot>(Object.entries(shippedSnapshots).map(([code, snap]) => [slotKey(BUILT_IN_SOURCE.id, code), snap]));
+  private subscriptions = new Map<string, DirectorySubscription>();
+  private votes = new Map<string, SignedVoteBundle[]>();
+  private contests = new Map<string, { contestId: string; cid: string; topic: string; isTest: boolean }>();
+  private errors = new Map<string, string>();
+  private lastFetch = new Map<string, { at: number; ok: boolean }>();
+  private passContract: string = CURATOR_PASS.contract;
+  private passChainId: number = CURATOR_PASS.chainId;
+  private passRpcUrl = 'https://ethereum-rpc.publicnode.com';
+  private checking = false;
+  private lastChecked = 0;
+
+  private readonly env: {
+    fetch?: typeof fetch;
+    save: (text: string) => void | Promise<void>;
+    changed: () => void;
+  };
+
+  constructor(env: { fetch?: typeof fetch; save: (text: string) => void | Promise<void>; changed: () => void }) {
+    this.env = env;
+  }
+
+  private get fetcher(): typeof fetch {
+    return this.env.fetch ?? globalThis.fetch.bind(globalThis);
+  }
+
+  load(savedText?: string): void {
+    if (savedText) {
+      try {
+        const parsed = JSON.parse(savedText) as Partial<SavedState>;
+        if (Array.isArray(parsed.sources) && parsed.sources.length) {
+          const valid = parsed.sources.filter((s) => s && typeof s.id === 'string' && isDirectoryCode(s.namespace) && isHttpsBase(s.baseUrl));
+          const hasBuiltIn = valid.some((s) => s.id === BUILT_IN_SOURCE.id);
+          this.sources = hasBuiltIn ? valid : [BUILT_IN_SOURCE, ...valid];
+        }
+        if (parsed.defaults && typeof parsed.defaults === 'object') {
+          for (const [id, def] of Object.entries(parsed.defaults)) {
+            try {
+              this.defaults.set(id, parseDefaults(def));
+            } catch {}
+          }
+        }
+        if (parsed.snapshots && typeof parsed.snapshots === 'object') {
+          for (const [key, snap] of Object.entries(parsed.snapshots)) {
+            try {
+              const parsedSnap = parseSnapshot(snap, undefined, { allowEmpty: key.startsWith(BUILT_IN_SOURCE.id + ':') });
+              const current = this.snapshots.get(key);
+              if (!current || parsedSnap.revision >= current.revision) this.snapshots.set(key, parsedSnap);
+            } catch {}
+          }
+        }
+        if (parsed.subscriptions && typeof parsed.subscriptions === 'object') {
+          for (const [key, sub] of Object.entries(parsed.subscriptions)) {
+            if (sub && typeof sub.code === 'string' && Array.isArray(sub.subscribedAddresses)) this.subscriptions.set(key, sub);
+          }
+        }
+        if (parsed.votes && typeof parsed.votes === 'object') {
+          for (const [key, list] of Object.entries(parsed.votes)) {
+            if (Array.isArray(list)) this.votes.set(key, list);
+          }
+        }
+        if (typeof parsed.passContract === 'string' && (/^0x[0-9a-fA-F]{40}$/.test(parsed.passContract) || parsed.passContract === '')) {
+          this.passContract = parsed.passContract;
+        }
+        if (typeof parsed.passChainId === 'number' && Number.isSafeInteger(parsed.passChainId) && parsed.passChainId > 0) {
+          this.passChainId = parsed.passChainId;
+        }
+        if (typeof parsed.passRpcUrl === 'string' && URL.canParse(parsed.passRpcUrl)) {
+          this.passRpcUrl = parsed.passRpcUrl;
+        }
+      } catch {}
+    }
+    void this.recomputeContests();
+  }
+
+  private persist(): void {
+    const state: SavedState = {
+      sources: this.sources,
+      defaults: Object.fromEntries(this.defaults),
+      snapshots: Object.fromEntries(this.snapshots),
+      subscriptions: Object.fromEntries(this.subscriptions),
+      votes: Object.fromEntries(this.votes),
+      passContract: this.passContract,
+      passChainId: this.passChainId,
+      passRpcUrl: this.passRpcUrl,
+    };
+    void Promise.resolve(this.env.save(JSON.stringify(state))).catch(() => {});
+    this.env.changed();
+  }
+
+  private async recomputeContests(): Promise<void> {
+    this.contests.clear();
+    if (!this.passContract) return;
+    try {
+      const manifest = buildCriteriaManifest(this.passContract, this.passChainId, this.passChainId !== 1);
+      const derived = await deriveDirectoryCriteria(manifest, NAMESPACE);
+      for (const [code, info] of derived) {
+        this.contests.set(slotKey(BUILT_IN_SOURCE.id, code), {
+          contestId: info.criteria.contestId,
+          cid: info.cid,
+          topic: info.topic,
+          isTest: info.isTest,
+        });
+      }
+      this.env.changed();
+    } catch {}
+  }
+
+  setPassConfig(config: { contract: string; chainId?: number; rpcUrl?: string }): boolean {
+    const contract = config.contract.trim();
+    if (contract !== '' && !/^0x[0-9a-fA-F]{40}$/.test(contract)) return false;
+    if (config.rpcUrl && (!URL.canParse(config.rpcUrl) || !['https:', 'http:'].includes(new URL(config.rpcUrl).protocol))) return false;
+    this.passContract = contract;
+    if (config.chainId && Number.isSafeInteger(config.chainId) && config.chainId > 0) this.passChainId = config.chainId;
+    if (config.rpcUrl) this.passRpcUrl = config.rpcUrl;
+    this.persist();
+    void this.recomputeContests();
+    return true;
+  }
+
+  // Pluggable custom BSIP-19 directory source management.
+  addSource(input: { name: string; namespace: string; baseUrl: string }): { ok: true; source: DirectorySource } | { ok: false; reason: string } {
+    const name = input.name.trim().slice(0, 60);
+    const namespace = input.namespace.trim().toLowerCase();
+    const baseUrl = input.baseUrl.trim().endsWith('/') ? input.baseUrl.trim() : input.baseUrl.trim() + '/';
+    if (!name) return { ok: false, reason: 'Give this directory source a name.' };
+    if (!isDirectoryCode(namespace)) return { ok: false, reason: 'Namespace must be lowercase letters, digits, or hyphens (for example: books-coop).' };
+    if (!isHttpsBase(baseUrl)) return { ok: false, reason: 'Directory source URL must be a plain https:// folder address.' };
+    if (this.sources.length >= MAX_SOURCES) return { ok: false, reason: `At most ${MAX_SOURCES} directory sources can be added.` };
+    if (this.sources.some((s) => s.baseUrl === baseUrl && s.namespace === namespace)) return { ok: false, reason: 'This directory source is already added.' };
+    const id = `${namespace}-${Date.now().toString(36)}`;
+    const source: DirectorySource = { id, name, namespace, baseUrl, enabled: true };
+    this.sources = [...this.sources, source];
+    this.persist();
+    return { ok: true, source };
+  }
+
+  toggleSource(id: string, enabled: boolean): boolean {
+    const found = this.sources.find((s) => s.id === id);
+    if (!found || found.enabled === enabled) return false;
+    this.sources = this.sources.map((s) => (s.id === id ? { ...s, enabled } : s));
+    this.persist();
+    return true;
+  }
+
+  removeSource(id: string): boolean {
+    const found = this.sources.find((s) => s.id === id);
+    if (!found || found.builtIn) return false;
+    this.sources = this.sources.filter((s) => s.id !== id);
+    this.defaults.delete(id);
+    for (const key of this.snapshots.keys()) if (key.startsWith(id + ':')) this.snapshots.delete(key);
+    this.persist();
+    return true;
+  }
+
+  private async fetchJson(url: string): Promise<unknown> {
+    const reply = await this.fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!reply.ok) throw Error(`HTTP ${reply.status}`);
+    return reply.json();
+  }
+
+  async refresh(force = false): Promise<void> {
+    if (this.checking) return;
+    this.checking = true;
+    this.env.changed();
+    const now = Date.now();
+    try {
+      for (const source of this.sources) {
+        if (!source.enabled) continue;
+        const last = this.lastFetch.get(source.id);
+        if (!force && last && now - last.at < (last.ok ? REFRESH_OK_MS : REFRESH_FAIL_MS)) continue;
+        let sourceOk = true;
+        try {
+          const defUrl = `${source.baseUrl}${source.namespace}-directories-defaults.json`;
+          const def = parseDefaults(await this.fetchJson(defUrl));
+          this.defaults.set(source.id, def);
+          this.errors.delete(source.id);
+        } catch (error) {
+          sourceOk = false;
+          // Preserve shipped/cached defaults per BSIP-19.
+          this.errors.set(source.id, error instanceof Error ? error.message : 'network');
+        }
+        const def = this.defaults.get(source.id);
+        if (def) {
+          await Promise.all(
+            Object.keys(def.directories).map(async (code) => {
+              const key = slotKey(source.id, code);
+              try {
+                const snapUrl = `${source.baseUrl}${source.namespace}-${code}-directory.json`;
+                const incoming = parseSnapshot(await this.fetchJson(snapUrl), code);
+                const result = applyRevision(this.snapshots.get(key), incoming);
+                if (result.status === 'updated' || result.status === 'same') {
+                  this.snapshots.set(key, result.snapshot);
+                  this.errors.delete(key);
+                  this.handleWinnerChange(source.id, code, result.snapshot);
+                } else if (result.status === 'conflict') {
+                  this.errors.set(key, 'Conflicting directory revision rejected.');
+                }
+              } catch (error) {
+                sourceOk = false;
+                this.errors.set(key, error instanceof Error ? error.message : 'network');
+              }
+            }),
+          );
+        }
+        this.lastFetch.set(source.id, { at: Date.now(), ok: sourceOk });
+      }
+      this.lastChecked = Date.now();
+    } finally {
+      this.checking = false;
+      this.persist();
+    }
+  }
+
+  // Record a user's subscription from a directory slot (always storing exact addresses per BSIP-19).
+  recordSubscription(sourceId: string, code: string, addresses: readonly string[]): void {
+    const key = slotKey(sourceId, code);
+    const snap = this.snapshots.get(key);
+    const winner = snap ? winnerOf(snap) : undefined;
+    const clean = [...new Set(addresses.map(normalizeAddress).filter(Boolean))];
+    if (!clean.length) return;
+    const prev = this.subscriptions.get(key);
+    this.subscriptions.set(key, {
+      sourceId,
+      code,
+      subscribedAddresses: [...new Set([...(prev?.subscribedAddresses ?? []), ...clean])],
+      acknowledgedWinner: winner ? normalizeAddress(winner.address) : (prev?.acknowledgedWinner ?? clean[0]),
+      acknowledgedRevision: snap?.revision ?? prev?.acknowledgedRevision ?? 1,
+      autoSwitch: prev?.autoSwitch ?? false,
+    });
+    this.persist();
+  }
+
+  // BSIP-19 change-of-winner handling: never move subscriptions unless opt-in autoSwitch is on.
+  private handleWinnerChange(sourceId: string, code: string, snapshot: DirectorySnapshot): void {
+    const key = slotKey(sourceId, code);
+    const sub = this.subscriptions.get(key);
+    const winner = winnerOf(snapshot);
+    if (!sub || !winner || snapshot.revision <= sub.acknowledgedRevision) return;
+    const winnerNorm = normalizeAddress(winner.address);
+    if (sub.subscribedAddresses.includes(winnerNorm)) {
+      // Winner returned to an address the user already tracks — acknowledge quietly per BSIP-19.
+      sub.acknowledgedWinner = winnerNorm;
+      sub.acknowledgedRevision = snapshot.revision;
+      return;
+    }
+    if (sub.autoSwitch) {
+      sub.previousAddress = sub.acknowledgedWinner;
+      sub.subscribedAddresses = [winnerNorm];
+      sub.acknowledgedWinner = winnerNorm;
+      sub.acknowledgedRevision = snapshot.revision;
+    }
+  }
+
+  resolveWinnerNotice(sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current' | 'undo'): boolean {
+    const key = slotKey(sourceId, code);
+    const sub = this.subscriptions.get(key);
+    const snap = this.snapshots.get(key);
+    const winner = snap ? winnerOf(snap) : undefined;
+    if (!sub || !snap) return false;
+    if (choice === 'undo' && sub.previousAddress) {
+      sub.subscribedAddresses = [sub.previousAddress];
+      sub.acknowledgedWinner = sub.previousAddress;
+      sub.autoSwitch = false;
+      delete sub.previousAddress;
+      this.persist();
+      return true;
+    }
+    if (!winner) return false;
+    const winnerNorm = normalizeAddress(winner.address);
+    if (choice === 'switch') sub.subscribedAddresses = [winnerNorm];
+    else if (choice === 'keep-both') sub.subscribedAddresses = [...new Set([...sub.subscribedAddresses, winnerNorm])];
+    sub.acknowledgedWinner = winnerNorm;
+    sub.acknowledgedRevision = snap.revision;
+    this.persist();
+    return true;
+  }
+
+  setAutoSwitch(sourceId: string, code: string, enabled: boolean): boolean {
+    const key = slotKey(sourceId, code);
+    const sub = this.subscriptions.get(key);
+    if (!sub) return false;
+    sub.autoSwitch = enabled;
+    this.persist();
+    return true;
+  }
+
+  // Record a verified signed BSIP-18 ballot (or nomination) locally for display in the slot tally.
+  recordVote(sourceId: string, code: string, bundle: SignedVoteBundle): boolean {
+    if (!bundle.votes.length || !bundle.votes.every((v) => isKey(v.communityPublicKey) && (!v.communityName || isName(v.communityName.toLowerCase())))) {
+      return false;
+    }
+    const key = slotKey(sourceId, code);
+    const list = this.votes.get(key) ?? [];
+    this.votes.set(key, [...list, bundle]);
+    this.persist();
+    return true;
+  }
+
+  // Import a direct Format 1 JSON snapshot (e.g. local testing or offline handoff) into a source.
+  importSnapshot(sourceId: string, raw: unknown): { ok: true; snapshot: DirectorySnapshot } | { ok: false; reason: string } {
+    try {
+      const snap = parseSnapshot(raw);
+      const key = slotKey(sourceId, snap.directoryCode);
+      const res = applyRevision(this.snapshots.get(key), snap);
+      if (res.status === 'stale') return { ok: false, reason: 'Snapshot has an older revision than the one already stored.' };
+      if (res.status === 'conflict') return { ok: false, reason: 'Snapshot conflicts with another copy of the same revision.' };
+      this.snapshots.set(key, res.snapshot);
+      this.handleWinnerChange(sourceId, snap.directoryCode, res.snapshot);
+      this.persist();
+      return { ok: true, snapshot: res.snapshot };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : 'Invalid snapshot' };
+    }
+  }
+
+  view(): DirectoriesView {
+    const slots: DirectorySlotView[] = [];
+    for (const source of this.sources) {
+      if (!source.enabled) continue;
+      const defFile = this.defaults.get(source.id);
+      const entries: DirectoryDefault[] = defFile ? Object.values(defFile.directories) : [];
+      for (const def of entries) {
+        const key = slotKey(source.id, def.directoryCode);
+        const snap = this.snapshots.get(key);
+        const ranked = snap ? rankCandidates(snap.communities) : [];
+        const winner = ranked[0] ?? null;
+        const topThree = snap ? topCandidates(snap, 3) : [];
+        const allTally = tallyBundles(this.votes.get(key) ?? [], ranked);
+        const sub = this.subscriptions.get(key);
+        let winnerNotice: WinnerNotice | undefined;
+        if (sub && snap && winner && snap.revision > sub.acknowledgedRevision && !sub.subscribedAddresses.includes(normalizeAddress(winner.address))) {
+          winnerNotice = {
+            sourceId: source.id,
+            code: def.directoryCode,
+            title: def.title,
+            currentAddress: sub.subscribedAddresses[0] ?? sub.acknowledgedWinner,
+            newWinner: winner,
+            revision: snap.revision,
+          };
+        }
+        slots.push({
+          sourceId: source.id,
+          sourceName: source.name,
+          namespace: source.namespace,
+          code: def.directoryCode,
+          title: def.title,
+          description: def.description ?? snap?.description ?? '',
+          tags: snap?.tags ?? def.tags ?? [],
+          rules: def.rules ?? snap?.rules ?? [],
+          revision: snap?.revision ?? 0,
+          candidates: ranked,
+          winner,
+          topThree,
+          tally: allTally.filter((t) => !t.isNomination),
+          nominations: allTally.filter((t) => t.isNomination),
+          contest: this.contests.get(key),
+          subscription: sub,
+          winnerNotice,
+          lastError: this.errors.get(key) ?? this.errors.get(source.id),
+        });
+      }
+    }
+    return {
+      sources: this.sources,
+      slots,
+      pass: {
+        name: CURATOR_PASS.name,
+        symbol: CURATOR_PASS.symbol,
+        annualUsd: CURATOR_PASS.annualUsd,
+        threeYearUsd: CURATOR_PASS.threeYearUsd,
+        chainId: this.passChainId,
+        chainName: this.passChainId === 1 ? 'Ethereum' : this.passChainId === 8453 ? 'Base' : this.passChainId === 84532 ? 'Base Sepolia' : `Chain ${this.passChainId}`,
+        contract: this.passContract,
+        rpcUrl: this.passRpcUrl,
+      },
+      lastChecked: this.lastChecked,
+      checking: this.checking,
+    };
+  }
+}
