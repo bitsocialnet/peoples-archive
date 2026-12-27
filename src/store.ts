@@ -2,11 +2,12 @@
 import { create } from 'zustand';
 import type { Format } from '../catalogue/format.ts';
 import { isFormat } from '../catalogue/format.ts';
-import type { Bridge } from './bridge.ts';
+import type { Asked, Bridge, Draft } from './bridge.ts';
 import {
   answer,
   byBook,
   indexerFor,
+  isPublic,
   matchedBooks,
   matchedIndexers,
   noChoices,
@@ -28,10 +29,16 @@ export const ROW_LIMIT = 1200;
 
 export type Dialog =
   | { kind: 'connection' }
-  | { kind: 'add'; address: string }
+  // For its book lists, or to read and write messages there.
+  | { kind: 'add'; address: string; talk?: boolean }
   | { kind: 'drop'; list: List }
   | { kind: 'connections' }
   | { kind: 'delete-profile' }
+  // With a draft, the reader was about to send it.
+  | { kind: 'me'; draft?: Draft }
+  | { kind: 'forget' }
+  | { kind: 'asked'; asked: Asked[] }
+  | { kind: 'take-back'; cid: string }
   // Without a reason, a copy failed its check.
   | { kind: 'failure'; reason?: 'app' | 'window'; format?: Format }
   | { kind: 'proof'; book: Book; source: string }
@@ -129,7 +136,9 @@ function show(state: App, scope: Scope): App {
   // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
   const only = library.lists.filter((l) => l.on && l.ready);
   const catalogue = !searched ? 0 : everything && only.length === 1 ? only[0].ready : found.total;
-  const books = searched ? [...matched, ...found.rows] : matched;
+  // Books with messages can come first. The search finds them too.
+  const first = new Set(searched ? matched.map((b) => b.id) : []);
+  const books = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
   const book = books.find((b) => b.id === state.selection) ?? books[0];
   const selection = (route === 'indexes' ? indexers.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
   let { source } = state;
@@ -150,7 +159,7 @@ function show(state: App, scope: Scope): App {
     book,
     selection,
     source,
-    matches: matched.length + indexers.length + catalogue,
+    matches: (searched ? matched.filter((b) => !isPublic(b)) : matched).length + indexers.length + catalogue,
     filters: (route === 'browse' || route === 'saved') && look.layout === 'list' && !opened && (searched || library.rows.length + library.saved.length > 0),
   };
   return { ...state, filter, selection, source, shown };

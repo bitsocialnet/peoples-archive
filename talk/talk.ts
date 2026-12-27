@@ -1,0 +1,221 @@
+// The communities where a reader reads and writes about books: those of their
+// lists, and those they added for this. Both apps hold one of these.
+//
+// A community only learns that somebody reads it. The app loads its newest posts
+// and picks out the ones about a book itself, so it never says which book.
+import type { Asking, Community, Step } from '../indexers/network.ts';
+import type { Asked, Draft, Message, RoomInfo, Said } from '../src/bridge.ts';
+import { bookAt, linkOf } from './about.ts';
+import type { Writer } from './key.ts';
+import { MAX_TEXT } from './messages.ts';
+
+type Room = { key: string; title: string };
+type Heard = { title: string; notes: string[]; rules: string[]; at: number; messages: Message[] };
+type Saved = { rooms: Room[]; heard: Record<string, Heard>; mine: Message[] };
+type Env = {
+  // The communities that the reader's lists come from.
+  listed: () => Room[];
+  me: () => Writer | undefined;
+  // The Bitsocial connection stays open for as long as the work takes.
+  use: <T>(work: (network: Asking) => Promise<T>) => Promise<T>;
+  save: (saved: string) => void | Promise<void>;
+  changed: () => void;
+};
+type Sending = { tell: (said: Said) => void; answered?: (answers?: string[]) => void };
+const MAX_ROOMS = 24;
+const MAX_MINE = 200;
+// A community publishes what it accepted within about a minute.
+const SETTLED = 120;
+// Some communities check people on a page of their own, which needs to know who is asking.
+const forWhom = ({ type, text }: Asked, { key }: Writer): Asked => ({ type, text: type.startsWith('url/') ? text.replaceAll('{userAddress}', key) : text });
+const nothing = (): Saved => ({ rooms: [], heard: {}, mine: [] });
+
+export class Talk {
+  private saved = nothing();
+  private sending: Sending | undefined;
+  // Communities that were looked at. Only these can be added.
+  private readonly seen = new Map<string, Heard>();
+  private readonly env: Env;
+  constructor(env: Env) {
+    this.env = env;
+  }
+
+  load(saved?: string): void {
+    try {
+      if (saved) this.saved = { ...nothing(), ...(JSON.parse(saved) as Saved) };
+    } catch {}
+  }
+  private commit(change: Partial<Saved>): void {
+    this.saved = { ...this.saved, ...change };
+    void Promise.resolve(this.env.save(JSON.stringify(this.saved))).catch(() => {});
+    this.env.changed();
+  }
+  private get rooms(): (Room & { listed: boolean })[] {
+    const listed = new Map(this.env.listed().map((room) => [room.key, { ...room, listed: true }]));
+    return [...listed.values(), ...this.saved.rooms.filter((room) => !listed.has(room.key)).map((room) => ({ ...room, listed: false }))];
+  }
+  private known(key: string): Heard | undefined {
+    return this.saved.heard[key] ?? this.seen.get(key);
+  }
+
+  view(): { rooms: RoomInfo[]; talk: Message[] } {
+    const { mine } = this.saved;
+    const rooms = this.rooms.map(({ key, title, listed }): RoomInfo => {
+      const { title: now = title, notes = [], rules = [], at = 0 } = this.known(key) ?? {};
+      return { key, title: now, listed, notes, rules, at };
+    });
+    const talk = new Map<string, Message>();
+    for (const { key } of rooms) for (const m of this.known(key)?.messages ?? []) talk.set(m.cid, m);
+    for (const own of mine) {
+      if (!rooms.some((room) => room.key === own.community)) continue;
+      // Once the community shows it, its copy counts.
+      talk.set(own.cid, { ...(talk.get(own.cid) ?? own), mine: true });
+    }
+    return { rooms, talk: [...talk.values()].sort((a, b) => a.timestamp - b.timestamp) };
+  }
+
+  // Every time the app reads a community, for whatever reason, its messages come along.
+  hear({ key, title, messages, writing, fit }: Community): void {
+    const notes = [...(fit.kind === 'other' ? [fit.why] : []), ...writing];
+    const heard: Heard = { title, notes, rules: fit.rules, at: Math.floor(Date.now() / 1000), messages };
+    this.seen.set(key, heard);
+    if (!this.rooms.some((room) => room.key === key)) return;
+    this.commit({ heard: { ...this.saved.heard, [key]: heard } });
+    void this.settle(key, messages);
+  }
+  // Something the reader wrote that the community doesn't show may be far down, or gone. Ask about that one.
+  private async settle(community: string, messages: readonly Message[]): Promise<void> {
+    const old = Date.now() / 1000 - SETTLED;
+    for (const { cid, timestamp, community: at } of this.saved.mine) {
+      if (at !== community || timestamp > old || messages.some((m) => m.cid === cid)) continue;
+      const standing = await this.env.use((network) => network.standing(cid)).catch(() => undefined);
+      if (standing === 'removed') this.commit({ mine: this.saved.mine.filter((m) => m.cid !== cid) });
+      else if (standing === 'posted') this.commit({ mine: this.saved.mine.map((m) => (m.cid === cid ? { ...m, waiting: undefined } : m)) });
+    }
+  }
+  // Read the communities again, except those that somebody just did.
+  async check(except: ReadonlySet<string> = new Set()): Promise<void> {
+    await Promise.all(this.rooms.flatMap(({ key }) => (except.has(key) ? [] : this.read(key))));
+  }
+  private async read(key: string): Promise<void> {
+    const community = await this.env.use((network) => network.community(key)).catch(() => undefined);
+    if (community) this.hear(community);
+  }
+  get isUsed(): boolean {
+    return this.saved.rooms.length > 0;
+  }
+
+  join(key: string): boolean {
+    const seen = this.seen.get(key);
+    if (!seen || this.rooms.some((room) => room.key === key) || this.rooms.length >= MAX_ROOMS) return false;
+    this.commit({ rooms: [...this.saved.rooms, { key, title: seen.title }], heard: { ...this.saved.heard, [key]: seen } });
+    return true;
+  }
+  leave(key: string): boolean {
+    const rooms = this.saved.rooms.filter((room) => room.key !== key);
+    if (rooms.length === this.saved.rooms.length) return false;
+    const { [key]: _, ...heard } = this.saved.heard;
+    this.commit({ rooms, heard });
+    return true;
+  }
+
+  // A community may ask something before it takes a message. Then this answers with the question,
+  // and goes on once the reader has replied to it, or given up.
+  private send(by: Writer, first: (network: Asking) => Promise<Step>, done: (step: Extract<Step, { cid: string }>) => void): Promise<Said> {
+    if (this.sending) return Promise.resolve({ reason: 'busy' });
+    const sending: Sending = { tell: () => {} };
+    this.sending = sending;
+    const all = async (network: Asking): Promise<Said> => {
+      let step = await first(network);
+      while ('asked' in step) {
+        const answered = new Promise<string[] | undefined>((resolve) => (sending.answered = resolve));
+        sending.tell({ asked: step.asked.map((asked) => forWhom(asked, by)) });
+        const answers = await answered;
+        sending.answered = undefined;
+        if (!answers) {
+          await network.giveUp();
+          return { reason: 'stopped' };
+        }
+        step = await network.answer(answers);
+      }
+      if ('cid' in step) done(step);
+      return step;
+    };
+    return new Promise((resolve) => {
+      sending.tell = resolve;
+      void this.env
+        .use(all)
+        .catch((error: unknown): Said => ({ reason: error instanceof Error ? error.message : 'worker' }))
+        .then((said) => {
+          this.sending = undefined;
+          sending.tell(said);
+        });
+    });
+  }
+  say(draft: Draft): Promise<Said> {
+    const { community, about, title, parent } = draft;
+    const text = draft.text.trim().slice(0, MAX_TEXT);
+    const by = this.env.me();
+    const room = this.rooms.find(({ key }) => key === community);
+    const under = parent ? this.view().talk.find((m) => m.cid === parent && m.community === community) : undefined;
+    const link = linkOf(about);
+    if (!by || !room || !text || bookAt(link) !== about || (parent && !under)) return Promise.resolve({ reason: 'format' });
+    const post = under
+      ? { text, parent: under.cid, thread: under.thread }
+      : link.startsWith('https:')
+        ? { title: title.slice(0, 300), text, link }
+        : { title: title.slice(0, 300), text: `${text}\n\n${link}` };
+    return this.send(
+      by,
+      (network) => network.say(community, post, by),
+      ({ cid, author, timestamp, waiting }) => {
+        const message: Message = {
+          cid,
+          thread: under?.thread ?? cid,
+          ...(under && under.cid !== under.thread && { parent: under.cid }),
+          community,
+          about: [about],
+          author,
+          alias: by.name,
+          title: under?.title ?? title,
+          text,
+          timestamp,
+          waiting: waiting ? 'approval' : 'community',
+        };
+        this.commit({ mine: [...this.saved.mine, message].slice(-MAX_MINE) });
+        // By then it is there for everybody, or a moderator has it.
+        const timer = setTimeout(() => void this.read(community), SETTLED * 1000);
+        if (typeof timer === 'object') timer.unref();
+      },
+    );
+  }
+  takeBack(cid: string): Promise<Said> {
+    const by = this.env.me();
+    const message = this.view().talk.find((m) => m.cid === cid);
+    if (!by || !message) return Promise.resolve({ reason: 'format' });
+    const { community } = message;
+    return this.send(
+      by,
+      (network) => network.takeBack(community, cid, by),
+      () => {
+        const heard = this.saved.heard[community];
+        this.commit({
+          mine: this.saved.mine.filter((m) => m.cid !== cid),
+          ...(heard && { heard: { ...this.saved.heard, [community]: { ...heard, messages: heard.messages.filter((m) => m.cid !== cid) } } }),
+        });
+      },
+    );
+  }
+  answer(answers: string[]): Promise<Said> {
+    const { sending } = this;
+    if (!sending?.answered) return Promise.resolve({ reason: 'stopped' });
+    return new Promise((resolve) => {
+      sending.tell = resolve;
+      sending.answered?.(answers);
+    });
+  }
+  giveUp(): boolean {
+    this.sending?.answered?.();
+    return true;
+  }
+}

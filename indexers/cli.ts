@@ -20,10 +20,11 @@ import type { Torrent } from '../src/lib/torrent.ts';
 import { archiveBook, booksIn, listOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
 import type { ArchiveItem, Details, Made } from './make.ts';
 import { verdicts } from './fit.ts';
+import type { Asked } from '../src/bridge.ts';
+import { newPrivateKey, publicKeyOf } from '../talk/key.ts';
 import { Network, isKey, isName, keyOf } from './network.ts';
+import type { Step } from './network.ts';
 import { getManifest, getPack, getPart, isPlace, readPost } from './post.ts';
-import { Publisher, newKey } from './publisher.ts';
-import type { Answering, Key } from './publisher.ts';
 
 const usage = `Make a list of books and post it, so that others can add you as an indexer.
 
@@ -40,6 +41,7 @@ const usage = `Make a list of books and post it, so that others can add you as a
   --key <file>    Your key. The default is ~/.peoples-archive/indexer.key
   --node ws://…   Post through your own Bitsocial node
 `;
+type Key = { privateKey: string; author: string };
 class Stop extends Error {}
 const stop = (why: string): never => {
   throw new Stop(why);
@@ -236,33 +238,50 @@ async function reachable(content: string): Promise<void> {
 }
 async function keyIn(file: string): Promise<Key> {
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Key;
-  const key = await newKey();
+  const privateKey = newPrivateKey();
+  const key: Key = { privateKey, author: await publicKeyOf(privateKey) };
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, JSON.stringify(key), { mode: 0o600, flag: 'wx' });
   say(`Made a key for you: ${file}. Keep a copy somewhere safe. Without it you can’t update your lists, and anyone who gets it can post as you.`);
   return key;
 }
-const answer: Answering = async (challenges) => {
+async function answersTo(asked: Asked[]): Promise<string[]> {
   const answers: string[] = [];
-  for (const { type, challenge } of challenges) {
+  for (const { type, text } of asked) {
     if (type.startsWith('image/')) {
       const file = join(tmpdir(), `challenge-${randomUUID()}.${type.slice(6).replace(/\W.*/, '')}`);
-      writeFileSync(file, Buffer.from(challenge, 'base64'));
+      writeFileSync(file, Buffer.from(text, 'base64'));
       answers.push(await ask(`The community asks what this picture says: ${file}\nAnswer:`));
     } else if (type.startsWith('url/')) {
-      await ask(`The community wants you to open this page: ${challenge}\nPress Return when you are done.`);
+      await ask(`The community wants you to open this page: ${text}\nPress Return when you are done.`);
       answers.push('');
-    } else answers.push(await ask(`The community asks: ${challenge}\nAnswer:`));
+    } else answers.push(await ask(`The community asks: ${text}\nAnswer:`));
   }
   return answers;
-};
-async function publisher(): Promise<{ to: string; key: Key; open: () => Promise<Publisher> }> {
+}
+// Hands something to the community, answers what it asks, and says what came of it.
+async function publish(first: (network: Network) => Promise<Step>): Promise<string> {
+  const network = new Network({ node: values.node, routers: defaults.routers });
+  try {
+    let step = await first(network);
+    while ('asked' in step) step = await network.answer(await answersTo(step.asked));
+    if ('refused' in step) stop(`The community refused it: ${step.refused || 'no reason given'}`);
+    return 'cid' in step ? step.cid : '';
+  } catch (error) {
+    throw error instanceof Error && error.message === 'timeout'
+      ? new Stop('The community didn’t answer. The person who runs it may be offline, so try again later.')
+      : error;
+  } finally {
+    await network.close();
+  }
+}
+async function publisher(): Promise<{ to: string; key: Key }> {
   const named = values.to.toLowerCase();
   if (!isKey(values.to) && !isName(named)) stop('Say where: --to <community address>');
   if (!isNode(values.node)) stop('A node’s address starts with ws://localhost or wss://.');
   const to = isKey(values.to) ? values.to : await keyOf(named).catch(() => stop(`${named} couldn’t be looked up.`));
   const key = await keyIn(resolve(values.key));
-  return { to, key, open: () => Publisher.open({ node: values.node, routers: defaults.routers }, key) };
+  return { to, key };
 }
 // Say what is different about this community. Whoever posts decides what to do about it.
 async function look(to: string): Promise<void> {
@@ -289,29 +308,19 @@ async function post(folder: string): Promise<void> {
   const content = (await postOf(made, values.at)) ?? stop('This list is too long for a post. Put the folder on a website and add --at https://…/');
   await reachable(content);
   const { name, count: total } = readManifest(made.manifest);
-  const { to, key, open: connect } = await publisher();
+  const { to, key } = await publisher();
   say(`Your indexer key is ${key.author}. Give it to people, so they can tell your lists from someone else’s.`);
   await look(to);
   await sure(`Post “${name}” with ${count(total, 'book')} to ${values.to}? Everyone will be able to see it, and copies can stay around after you take it back.`);
-  const network = await connect();
-  try {
-    const cid = await network.post(to, `${name}: ${count(total, 'book')}`, content, answer);
-    say(`Posted. Its address is ${cid}`);
-    say(`People can add it in the app under Indexers, with this community: ${values.to}`);
-  } finally {
-    await network.close();
-  }
+  const cid = await publish((network) => network.say(to, { title: `${name}: ${count(total, 'book')}`, text: content }, { ...key, name: '' }));
+  say(`Posted. Its address is ${cid}`);
+  say(`People can add it in the app under Indexers, with this community: ${values.to}`);
 }
 async function takeBack(cid: string): Promise<void> {
-  const { to, open: connect } = await publisher();
+  const { to, key } = await publisher();
   await sure(`Take ${cid} back? Readers’ apps stop showing its books when they next check.`);
-  const network = await connect();
-  try {
-    await network.takeBack(to, cid, answer);
-    say('Taken back.');
-  } finally {
-    await network.close();
-  }
+  await publish((network) => network.takeBack(to, cid, key));
+  say('Taken back.');
 }
 
 const [command, target = '', ...rest] = positionals;

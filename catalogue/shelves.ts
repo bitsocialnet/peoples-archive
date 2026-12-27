@@ -133,6 +133,17 @@ export class Shelves {
   rows(list: string, after = 0): StoredBook[] {
     return this.store(list)?.rows(after) ?? [];
   }
+  // These books, each as the first list that has it describes it.
+  find(ids: readonly string[]): FoundBook[] {
+    this.settle();
+    const found = new Map<string, FoundBook>();
+    for (const { key, store } of this.entries)
+      for (const { n, id } of store.matches(ids)) {
+        const book = found.has(id) ? undefined : this.get(key, n);
+        if (book) found.set(id, book);
+      }
+    return ids.flatMap((id) => found.get(id) ?? []);
+  }
   get(list: string, n: number): FoundBook | undefined {
     this.settle();
     const book = this.store(list)?.get(n);

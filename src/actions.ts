@@ -104,16 +104,20 @@ async function openFile(item: string, format: Format) {
   const opened = await mac().openItem(item, format);
   if (opened !== true) commit({ dialog: { kind: 'failure', ...(opened === 'app' && { reason: 'app', format }) } });
 }
+function visit(id: string): void {
+  const { library, found } = app();
+  // A book that people talk about may be far down the list. Then those books are the list.
+  const talk = !found.rows.some((b) => b.id === id) && !!library?.talked.some((b) => b.id === id);
+  if (library && savedCopy(library, id)) go('saved', { selection: id, sort: 'grouped' });
+  else go('browse', { selection: id, sort: talk ? 'talk' : 'grouped', choices: { ...noChoices, talk } });
+  showRecord(true);
+}
 const actions = {
   route: (value) => go(value as Route),
   browse: () => go('browse'),
   home: () => go('home'),
   // From the home page straight to one book, with the list it came from behind it.
-  visit: (id) => {
-    const { library } = app();
-    go(library && savedCopy(library, id) ? 'saved' : 'browse', { selection: id, sort: 'grouped' });
-    showRecord(true);
-  },
+  visit: (id) => visit(id),
   period: (period) => go('browse', { choices: { ...noChoices, period } }),
   unset: (name) => {
     const { choices } = app();
@@ -187,12 +191,11 @@ const actions = {
     if (app().look.layout === 'list') showRecord(true);
     else choose(app().selection);
   },
-  // Another edition that a message mentions.
-  edition: (pg) => {
-    const book = app().library?.rows.find((b) => b.pg === Number(pg));
-    if (!book) return;
-    go('browse', { selection: book.id });
-    choose(app().selection);
+  // Another book that a message mentions.
+  about: (id) => {
+    if (!app().library?.rows.some((b) => b.id === id)) return visit(id);
+    go('browse', { selection: id });
+    return choose(app().selection);
   },
   sort: (value) => sortBy(value as Sort),
   clear: () => {
@@ -237,6 +240,21 @@ const actions = {
     if (!(await mac().openGuide(guide as Guide))) failure();
   },
   people: () => go('people'),
+  // Reading and writing about books.
+  'add-community': () => commit({ dialog: { kind: 'add', address: '', talk: true } }),
+  join: async (key) => {
+    await bridge.join(key);
+  },
+  leave: async (key) => {
+    await bridge.leave(key);
+  },
+  'ask-take-back': (cid) => commit({ dialog: { kind: 'take-back', cid } }),
+  'make-name': () => commit({ dialog: { kind: 'me' } }),
+  'ask-forget': () => commit({ dialog: { kind: 'forget' } }),
+  forget: async () => {
+    commit({ dialog: null });
+    if (!(await browser().me.remove())) failure();
+  },
   'ask-delete-profile': () => commit({ dialog: { kind: 'delete-profile' } }),
   close: () => commit({ dialog: null }),
   settings: () => commit({ settings: true }),
@@ -260,6 +278,8 @@ function onKey(event: KeyboardEvent): void {
   if (dialog || settings) return;
   const { target } = event;
   if (!(target instanceof HTMLElement)) return;
+  // While somebody writes, the arrows and Escape belong to their text.
+  if (target.tagName === 'TEXTAREA') return;
   if (event.key === 'Escape') {
     if (reading) (finding ? hideFind : closeReader)();
     else if (opened) showRecord(false);

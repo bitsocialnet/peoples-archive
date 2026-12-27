@@ -15,7 +15,7 @@ test('recorded messages reach only the editions they cite', async () => {
   const messages = await read();
   assert.ok(messages.length >= 3);
   for (const m of messages) {
-    assert.ok(m.about.length && m.about.every(Number.isSafeInteger));
+    assert.ok(m.about.length && m.about.every((id) => /^gutenberg:\d+$/.test(id)));
     assert.match(m.author, /^12D3KooW/);
   }
   assert.ok(messages.some((m) => m.cid !== m.thread && m.about.length === 2));

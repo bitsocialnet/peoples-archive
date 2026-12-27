@@ -5,7 +5,7 @@ import type { Shelves } from './shelves.ts';
 
 export type Question = { id: number; method: string; args: unknown[] };
 export type Answer = { id: number; result?: unknown; reason?: string };
-export type Searching = Pick<Shelves, 'search' | 'facet' | 'counts' | 'get' | 'rows'>;
+export type Searching = Pick<Shelves, 'search' | 'facet' | 'counts' | 'get' | 'find' | 'rows'>;
 // `rest` is what is still to fetch, in bytes, when that waits for the reader.
 type Progress = { event: 'progress'; list: string; ready: number; complete: boolean; rest?: number };
 // A list that was found in a community. Whoever runs the thread gets its parts one by one.
@@ -57,4 +57,4 @@ export function respond<T extends object>(target: T, allowed: readonly (keyof T 
     return refuse(error);
   }
 }
-export const searching = ['search', 'facet', 'counts', 'get', 'rows'] as const;
+export const searching = ['search', 'facet', 'counts', 'get', 'find', 'rows'] as const;

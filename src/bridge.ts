@@ -57,16 +57,34 @@ export type IndexInfo = {
   post: string;
   available: number;
 };
+// What somebody wrote about a book. `about` has the IDs of the books. An edition
+// from a private trial is `gutenberg:` and its number.
 export type Message = {
   cid: string;
   thread: string;
-  about: number[];
+  // For a reply to a reply.
+  parent?: string;
+  community: string;
+  about: string[];
   author: string;
   alias: string;
   title: string;
   text: string;
   timestamp: number;
+  // Written here, and what it still waits for.
+  mine?: boolean;
+  waiting?: 'community' | 'approval';
 };
+// A community where the reader reads and writes. `listed` is whether one of their lists comes from it.
+// `notes` are what to know before writing there. `at` is when it was last read, in seconds.
+export type RoomInfo = { key: string; title: string; listed: boolean; notes: string[]; rules: string[]; at: number };
+// The name and key that the reader writes with. In a browser, `kept` is whether they have the file with their key.
+export type Me = { key: string; name: string; kept: boolean };
+// `about` is the ID of the book. With a `parent`, it is a reply to that message.
+export type Draft = { community: string; about: string; title: string; text: string; parent?: string };
+// Communities may ask something before they take a message: a question, a picture with letters, or a page to open.
+export type Asked = { type: string; text: string };
+export type Said = { asked: Asked[] } | { cid: string; waiting: boolean } | { refused: string } | { reason: string };
 // One of the reader's lists. Without `from`, it is the one that comes with the app.
 export type ListStatus = 'ready' | 'loading' | 'checking' | 'off' | 'network' | 'integrity' | 'format' | 'gone' | 'broken';
 export type ListInfo = {
@@ -124,6 +142,10 @@ export type View = {
   // Whether the list that comes with the app was removed, and can be put back.
   canRestore: boolean;
   talk: Message[];
+  // The books in the reader's lists that those messages are about.
+  talked: PublicBook[];
+  rooms: RoomInfo[];
+  me: Me | null;
   saved: BookRow[];
   damaged: number;
   job: Job | null;
@@ -176,6 +198,17 @@ export type People = {
   option: (name: Option, on: boolean) => Promise<boolean>;
   usage: () => Promise<Usage | false>;
 };
+// Reading and writing about books. Only `say` and `takeBack` publish anything. When a community asks
+// something first, `answer` goes on from there.
+export type Talking = {
+  join: (community: string) => Promise<boolean>;
+  leave: (community: string) => Promise<boolean>;
+  listen: () => Promise<boolean>;
+  say: (draft: Draft) => Promise<Said>;
+  takeBack: (cid: string) => Promise<Said>;
+  answer: (answers: string[]) => Promise<Said>;
+  giveUp: () => Promise<boolean>;
+};
 // The lists, and whom the app asks for them. Everything here is about reading: nothing is ever published.
 export type Indexing = {
   look: (address: string) => Promise<Looked>;
@@ -203,6 +236,16 @@ export type Browser = {
   openItem: (item: string) => Promise<boolean>;
   exportItem: (item: string, format: Format) => Promise<boolean>;
   removeItem: (item: string) => Promise<boolean>;
+  me: {
+    // Makes a key and saves the file with it. Until the reader says they have that file, nothing can be written.
+    create: (name: string) => Promise<boolean>;
+    save: () => Promise<boolean>;
+    confirm: () => Promise<boolean>;
+    // The text of a file that was saved before.
+    restore: (file: string) => Promise<boolean>;
+    rename: (name: string) => Promise<boolean>;
+    remove: () => Promise<boolean>;
+  };
   loadRest: () => void;
   // Whether the app would open without its website. This waits for the copy to finish.
   isKept: () => Promise<boolean>;
@@ -224,8 +267,10 @@ export type Desktop = {
   // The website, for somebody who wants to put it online again. The reader picks the folder.
   saveSite: () => Promise<boolean>;
   openGuide: (guide: Guide) => Promise<boolean>;
+  // A page that a community wants the reader to open before it takes a message.
+  openPage: (address: string) => Promise<boolean>;
   people: People;
   onSearch: (fn: () => void) => void;
   onSettings: (fn: () => void) => void;
 };
-export type Bridge = Library & Books & Indexing & { desktop?: Desktop; browser?: Browser };
+export type Bridge = Library & Books & Indexing & Talking & { desktop?: Desktop; browser?: Browser };

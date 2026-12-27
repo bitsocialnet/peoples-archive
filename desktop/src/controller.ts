@@ -72,6 +72,7 @@ export class Controller {
   }
 
   view(): View {
+    const lists = this.shelf?.lists.view() ?? { lists: [], catalogue: null, canRestore: false, talk: [], talked: [], rooms: [] };
     return {
       trial: this.trial?.phase ?? 'hidden',
       status: this.status,
@@ -88,8 +89,9 @@ export class Controller {
         available: books.length,
       })),
       rows: editions(this.indexes),
-      ...(this.shelf?.lists.view() ?? { lists: [], catalogue: null, canRestore: false }),
-      talk: this.talk,
+      ...lists,
+      talk: [...this.talk, ...lists.talk],
+      me: this.people?.me ?? null,
       saved: [
         ...this.library.rows().map((row) => ({ ...row, canSeed: !!this.activeSwarm(row.id) })),
         ...this.items.rows().map(({ book, files, lists }) => ({ ...toPublicBook(book), lists, files, canSeed: true })),

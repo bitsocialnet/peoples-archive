@@ -7,11 +7,13 @@ import type { Note, Profile } from '../../profiles/profile.ts';
 import type { About, Option, People as Asking, PeopleInfo, Seen, Usage } from '../bridge.ts';
 import { linkToPerson, personAt } from '../lib/address.ts';
 import { bytes, day, lastSeen, plural, short } from '../lib/format.ts';
+import type { Library } from '../lib/library.ts';
 import type { Connections } from '../lib/network.ts';
 import { app, bridge, commit, useApp } from '../store.ts';
 import { Act } from './act.tsx';
 import { Mark } from './graphics.tsx';
 import { Fact } from './indexers.tsx';
+import { MyName, Rooms } from './talk.tsx';
 
 const SHOWN = 3;
 const asking = (): Asking => {
@@ -164,7 +166,7 @@ function Create() {
           <button className='primary' disabled={busy}>
             {busy ? 'Making your profile…' : 'Make a public profile'}
           </button>
-          <button className='quiet' data-saved='true' disabled={busy}>
+          <button className='quiet' data-saved='true' formNoValidate disabled={busy}>
             Use a key you saved
           </button>
         </div>
@@ -380,7 +382,8 @@ function Node({ people }: { people: PeopleInfo }) {
   );
 }
 
-export function PeoplePage({ people }: { people: PeopleInfo | null }) {
+export function PeoplePage({ library }: { library: Library }) {
+  const { people, me } = library;
   return (
     <div className='indexers people-page'>
       <header>
@@ -388,7 +391,7 @@ export function PeoplePage({ people }: { people: PeopleInfo | null }) {
         <p>
           {people
             ? 'Readers can have a page of their own here, which they host themselves. Following somebody also keeps their page online.'
-            : 'Readers can have a page of their own, which they host themselves in the Mac app. You can open any of them here, without an account.'}
+            : 'Readers write about books here under a name of their own, and some host a page with it in the Mac app. You can read all of it without an account.'}
         </p>
       </header>
       {people?.own && <Own own={people.own} />}
@@ -403,18 +406,10 @@ export function PeoplePage({ people }: { people: PeopleInfo | null }) {
           ))}
         </section>
       )}
+      {!people && <MyName me={me} />}
+      <Rooms library={library} />
       <Look people={people} />
-      {people ? (
-        !people.own && <Create />
-      ) : (
-        <section className='lately'>
-          <h2>Have one yourself</h2>
-          <p>A browser stops when you close it, so it can’t keep a profile online. The Mac app can.</p>
-          <Act className='secondary' on='keep' value='desktop'>
-            About the Mac app
-          </Act>
-        </section>
-      )}
+      {people && !people.own && <Create />}
       {people && <Node people={people} />}
     </div>
   );

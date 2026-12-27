@@ -6,10 +6,11 @@ import { pathToFileURL } from 'node:url';
 import { pictureAt } from '../../catalogue/covers.ts';
 import { isFormat } from '../../catalogue/format.ts';
 import { optionNames } from '../../src/bridge.ts';
-import type { View } from '../../src/bridge.ts';
+import type { Draft, Said, View } from '../../src/bridge.ts';
 import { FileLists } from '../../src/lib/formats.ts';
 import { readConnections } from '../../src/lib/network.ts';
 import { indexerGuide } from '../../src/lib/project.ts';
+import { readKeyFile } from '../../talk/key.ts';
 import { Controller } from './controller.ts';
 import type { Private } from './kubo.ts';
 import { People, readAbout } from './people.ts';
@@ -54,8 +55,9 @@ async function askPeople(people: People, action: unknown, given: unknown): Promi
         properties: ['openFile'],
         filters: [{ name: 'Key', extensions: ['txt'] }],
       });
-      const key = canceled ? undefined : People.keyIn((await readFile(filePaths[0], 'utf8')).slice(0, 10_000));
-      return !!key && people.create(readAbout(first), server === true, key);
+      const key = canceled ? undefined : readKeyFile((await readFile(filePaths[0], 'utf8')).slice(0, 10_000));
+      const about = readAbout(first);
+      return !!key && people.create({ ...about, name: about.name || key.name }, server === true, key.privateKey);
     }
     case 'edit':
       return people.edit(readAbout(first));
@@ -89,6 +91,18 @@ async function askPeople(people: People, action: unknown, given: unknown): Promi
       return false;
   }
 }
+
+const draftIn = (given: unknown): Draft => {
+  const { community, about, title, text, parent } = (given ?? {}) as Record<string, unknown>;
+  const said = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, most) : '');
+  return {
+    community: said(community, 100),
+    about: said(about, 100),
+    title: said(title, 300),
+    text: said(text, 8000),
+    ...(parent !== undefined && { parent: said(parent, 100) }),
+  };
+};
 
 function openWindow(): void {
   if (window && !window.isDestroyed()) {
@@ -171,8 +185,16 @@ async function start() {
       store: code('store.cjs'),
       network: code('network.mjs'),
     },
+    () => archive.people?.writer(),
     () => archive.update(),
   ));
+  // The interface can only open a page that a community has just asked for.
+  let pages: string[] = [];
+  const told = async (said: Promise<Said>): Promise<Said> => {
+    const step = await said;
+    pages = 'asked' in step ? step.asked.filter(({ type, text }) => type.startsWith('url/') && text.startsWith('https://')).map(({ text }) => text) : [];
+    return step;
+  };
   // File sizes have a session of their own, because the interface's may only show pictures.
   const outside = session.fromPartition('sizes');
   archive.fileLists = new FileLists((url, init) => outside.fetch(url, init));
@@ -236,6 +258,24 @@ async function start() {
       case 'set-connections':
         if (!(await lists.setConnections(readConnections(arg)))) return false;
         void people.restart();
+        return true;
+      case 'join':
+        return lists.talk.join(String(arg));
+      case 'leave':
+        return lists.talk.leave(String(arg));
+      case 'listen':
+        return lists.listen();
+      case 'say':
+        return told(lists.talk.say(draftIn(arg)));
+      case 'take-back':
+        return told(lists.talk.takeBack(String(arg)));
+      case 'answer':
+        return told(lists.talk.answer(Array.isArray(arg) ? arg.slice(0, 20).map((v) => String(v).slice(0, 4000)) : []));
+      case 'give-up':
+        return lists.talk.giveUp();
+      case 'open-page':
+        if (typeof arg !== 'string' || !pages.includes(arg)) return false;
+        await shell.openExternal(arg);
         return true;
       case 'person':
         return people.look(String(arg));

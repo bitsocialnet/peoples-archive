@@ -45,7 +45,6 @@ function Group({ label, entries }: { label: string; entries: Entry[] }) {
 }
 
 export function Facets({ shown }: { shown: Shown }) {
-  const mac = useApp((s) => s.mac);
   const { library, messages, route, choices, found, searched } = shown;
   const count = (skip: Skip, test: (book: Book) => boolean) => matchedBooks(shown, skip).filter(test).length;
   const groups = searched ? found.groups : undefined;
@@ -65,7 +64,7 @@ export function Facets({ shown }: { shown: Shown }) {
   };
   return (
     <>
-      <Group label='Show' entries={show.filter(({ facet }) => (facet === 'local' ? route !== 'saved' : mac))} />
+      <Group label='Show' entries={show.filter(({ facet }) => (facet === 'local' ? route !== 'saved' : library.connected || library.talk.length > 0))} />
       <Group
         label='Indexer'
         entries={library.indexes.filter((i) => i.available).map(({ key, name }) => ({ facet: 'filter', value: key, label: name, count: listedBy(key) }))}

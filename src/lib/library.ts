@@ -16,8 +16,9 @@ export type PublicRow = PublicBook & { sources: Named[]; bytes?: number };
 export type Book = Edition | PublicRow;
 // Two kinds of book: those in the reader's lists, and texts from a private trial.
 export const isPublic = <T extends { item?: string } | undefined>(book: T): book is Extract<T, { item: string }> => !!book?.item;
-export type Library = Omit<View, 'indexes' | 'saved'> & { indexes: Indexer[]; saved: Book[] };
-export type Messages = ReadonlyMap<number, Message[]>;
+export type Library = Omit<View, 'indexes' | 'saved' | 'talked'> & { indexes: Indexer[]; saved: Book[]; talked: PublicRow[] };
+// By what they are about.
+export type Messages = ReadonlyMap<string, Message[]>;
 
 export type Route = 'home' | 'browse' | 'saved' | 'indexes' | 'keep' | 'people';
 export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'size';
@@ -66,16 +67,21 @@ export const receive = (view: View): Library => ({
   ...view,
   indexes: [...view.indexes, ...view.lists.map((list) => ({ ...list, available: list.on && list.status !== 'gone' ? list.ready : 0 }))],
   saved: view.saved.map((book) => row(book, view.lists)),
+  talked: view.talked.map((book) => publicRow(book, view.lists)),
+  // Also what the reader wrote with the same key somewhere else.
+  talk: view.talk.map((m) => (m.author === view.me?.key ? { ...m, mine: true } : m)),
 });
 export function byBook(talk: readonly Message[]): Messages {
-  const messages = new Map<number, Message[]>();
-  for (const m of talk) for (const pg of m.about) messages.set(pg, [...(messages.get(pg) ?? []), m]);
+  const messages = new Map<string, Message[]>();
+  for (const m of talk) for (const id of m.about) messages.set(id, [...(messages.get(id) ?? []), m]);
   return messages;
 }
 
 export const savedCopy = (library: Library, id: string): Book | undefined => library.saved.find((b) => b.id === id);
 export const indexerFor = (library: Library, key: string): Indexer | undefined => library.indexes.find((i) => i.key === key);
-export const messagesOn = (messages: Messages, book: Book): Message[] => (isPublic(book) ? undefined : messages.get(book.pg)) ?? [];
+// What messages call this book.
+export const subjectId = (book: Book): string => (isPublic(book) ? book.item : 'gutenberg:' + book.pg);
+export const messagesOn = (messages: Messages, book: Book): Message[] => messages.get(subjectId(book)) ?? [];
 export const isBusy = ({ job }: Library): boolean => !!job && ['starting', 'connecting', 'receiving', 'seeding', 'stopping'].includes(job.phase);
 
 export const listedBy = (b: Book): string => 'Listed by ' + plural(b.sources.length, 'indexer');
@@ -139,7 +145,9 @@ export type Skip = 'filter' | 'local' | 'talk' | FacetName;
 export function matchedBooks({ library, messages, route, filter, choices, query, sort }: Scope, skip?: Skip): Book[] {
   const terms = clean(query).split(' ');
   const own = choices.local ? library.saved.filter(isPublic) : [];
-  const rows = route === 'saved' ? library.saved : [...library.rows, ...own];
+  // A search only finds a page of books at a time, so those with messages come from here.
+  const talked = (choices.talk || sort === 'talk') && !choices.local ? library.talked : [];
+  const rows = route === 'saved' ? library.saved : [...library.rows, ...own, ...talked];
   const results = rows.filter((b) => {
     if (filter && skip !== 'filter' && !b.sources.some((s) => s.key === filter)) return false;
     if (choices.author && skip !== 'author' && b.author !== choices.author) return false;

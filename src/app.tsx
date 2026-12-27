@@ -233,8 +233,8 @@ function Head({ shown }: { shown: Shown }) {
     ['old', 'Oldest'],
     ['size', 'Size'],
   ];
-  // The built-in catalogue has no messages and no file sizes to sort by.
-  const isHidden = (value: Sort) => (value === 'talk' || value === 'size') && searched && !library.rows.length;
+  // The lists have no file sizes to sort by.
+  const isHidden = (value: Sort) => searched && !library.rows.length && (value === 'size' || (value === 'talk' && !library.talked.length));
   return (
     <section className='list-head'>
       <h1 id='heading'>{headingOf(shown, mac)}</h1>
@@ -355,7 +355,7 @@ function viewOf({ library, route, book, opened, layout }: Shown) {
 const pages = new Set(['home', 'indexes', 'keep', 'people']);
 function Page({ view, shown }: { view: string; shown: Shown }) {
   if (view === 'indexes') return <Indexers shown={shown} />;
-  if (view === 'people') return <PeoplePage people={shown.library.people} />;
+  if (view === 'people') return <PeoplePage library={shown.library} />;
   return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
 }
 

@@ -10,6 +10,7 @@
     "scripts/{start-dev,check-pinned-versions,icons}.ts",
     "study/*.ts",
     "profiles/*.test.ts",
+    "talk/*.test.ts",
     "tests/{web,indexers,torrent.test}.ts"
   ],
   "ignoreBinaries": ["uv"],

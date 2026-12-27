@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { BUILT_IN } from '../../catalogue/format.ts';
 import { day, number, short } from '../lib/format.ts';
 import { linkTo } from '../lib/address.ts';
-import { isList, labels } from '../lib/library.ts';
+import { isList, labels, subjectId } from '../lib/library.ts';
 import type { Indexer, Library, List } from '../lib/library.ts';
 import { bridge, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
@@ -134,7 +134,7 @@ function Entry({ indexer: i, selected, children }: { indexer: Indexer; selected:
   );
 }
 
-function Lately({ library: { talk, rows } }: { library: Library }) {
+function Lately({ library: { talk, talked, rows } }: { library: Library }) {
   const latest = [...talk].sort((a, b) => b.timestamp - a.timestamp).slice(0, 3);
   if (!latest.length) return null;
   return (
@@ -142,7 +142,7 @@ function Lately({ library: { talk, rows } }: { library: Library }) {
       <h2>Lately</h2>
       <ul>
         {latest.map((m) => {
-          const book = rows.find((b) => m.about.includes(b.pg));
+          const book = [...rows, ...talked].find((b) => m.about.includes(subjectId(b)));
           return (
             <li key={m.cid}>
               <Mark />
@@ -150,8 +150,8 @@ function Lately({ library: { talk, rows } }: { library: Library }) {
                 <p className='by'>
                   <b>{writer(m)}</b>
                   {book && (
-                    <Act className='link' on='edition' value={String(book.pg)}>
-                      {`${book.title}, ${book.year}`}
+                    <Act className='link' on='about' value={book.id}>
+                      {[book.title, book.year].filter(Boolean).join(', ')}
                     </Act>
                   )}
                   <time>{day(m.timestamp)}</time>

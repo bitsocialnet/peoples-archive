@@ -1,28 +1,49 @@
-// Reads Bitsocial communities, straight from other people's nodes. It never
-// publishes, and has no identity.
+// Reads Bitsocial communities, straight from other people's nodes, and hands
+// them what somebody wrote. It has no identity: whoever publishes brings a key.
 //
 // pkc-js finds the peers that have a community, and checks the community's
 // signature and that of every post. It is large, so it loads only when someone
-// adds an indexer or follows one, and it runs in a thread of its own.
+// adds or follows a community, and it runs in a thread of its own.
 import { BsoResolver } from '@bitsocial/bso-resolver';
 import PKC from '@pkcprotocol/pkc-js';
 import { ethereum } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { isProfile, toProfile } from '../profiles/profile.ts';
 import type { Profile } from '../profiles/profile.ts';
-import { fitOf } from './fit.ts';
+import type { Asked, Message } from '../src/bridge.ts';
+import type { Writer } from '../talk/key.ts';
+import { MAX_LETTERS, MAX_MESSAGES, messagesIn } from '../talk/messages.ts';
+import type { Comment } from '../talk/messages.ts';
+import { fitOf, writingIn } from './fit.ts';
 import type { Fit, Settings } from './fit.ts';
 import { MAX_POST, POST, readPost } from './post.ts';
 
 export type Posted = { cid: string; author: string; timestamp: number; content: string };
-export type Community = { key: string; title: string; posts: Posted[]; complete: boolean; fit: Fit };
+// `writing` is what somebody should know before they write a message here.
+export type Community = { key: string; title: string; posts: Posted[]; complete: boolean; fit: Fit; messages: Message[]; writing: string[] };
 export type Standing = 'posted' | 'removed';
+// A post, or a reply when it has a `parent`. `thread` is the post that the reply belongs to.
+export type Post = { title?: string; text: string; link?: string; parent?: string; thread?: string };
+// A community may ask something before it takes a post. `waiting` is for a moderator who looks at it first.
+export type Step = { asked: Asked[] } | { cid: string; author: string; timestamp: number; waiting: boolean } | { refused: string };
 
 type Client = Awaited<ReturnType<typeof PKC>>;
+type Publication = Awaited<ReturnType<Client['createComment']>> | Awaited<ReturnType<Client['createCommentEdit']>>;
+type Verdict = { challengeSuccess: boolean; reason?: string; challengeErrors?: Record<string, string> };
+type Events = {
+  on: ((event: 'challenge', listener: (asked: { challenges: Record<string, { type: string; challenge: string }> }) => void) => unknown) &
+    ((event: 'challengeverification', listener: (verdict: Verdict) => void) => unknown) &
+    ((event: 'publishingstatechange', listener: (state: string) => void) => unknown) &
+    ((event: 'error', listener: (error: Error) => void) => unknown);
+  publishChallengeAnswers: (answers: { challengeAnswers: Record<string, string> }) => Promise<unknown>;
+};
+type Sending = { publication: Publication; names: string[]; tell: (step: Step) => void; fail: (error: Error) => void };
 // The part of a community and of a post that is used here. Each has its own types for the same events.
 type Updating = { updatedAt?: number; update: () => Promise<unknown>; stop: () => Promise<unknown> };
 type Listener = { on: (event: 'update' | 'error', listener: () => void) => unknown };
 const LIMIT = 45_000;
+// Finding a community that takes posts can need a few tries.
+const PATIENCE = 120_000;
 const MAX_PAGES = 12;
 // A node first answers with the copy it has. A newer one takes about a second.
 const FRESH = 2500;
@@ -85,6 +106,7 @@ export async function keyOf(name: string): Promise<string> {
 
 export class Network {
   private client: Promise<Client> | undefined;
+  private sending: Sending | undefined;
   private readonly settings: Pick<Connections, 'node' | 'routers'>;
   constructor(settings: Pick<Connections, 'node' | 'routers'>) {
     this.settings = settings;
@@ -135,7 +157,7 @@ export class Network {
       stop(community);
     }
   }
-  // Every post here that announces a list. Newest first when the community keeps that order.
+  // Every post here that announces a list or is about a book. Newest first when the community keeps that order.
   async community(address: string): Promise<Community> {
     const { key, community } = await this.load(address);
     try {
@@ -144,19 +166,27 @@ export class Network {
       const newest = (pageCids as Record<string, string | undefined>).new;
       let page = newest ? await fetchPage(newest) : Object.values(pages)[0];
       const found: Posted[] = [];
+      const messages: Message[] = [];
+      let letters = 0;
       let seen = 0;
       let total = 0;
       for (; page && seen < MAX_PAGES; seen++) {
-        for (const { cid, content, timestamp, author, removed, deleted } of page.comments) {
+        for (const post of page.comments) {
+          const { cid, content, timestamp, author, removed, deleted } = post;
           if (removed || deleted) continue;
           total++;
+          if (messages.length < MAX_MESSAGES && letters < MAX_LETTERS)
+            for (const message of messagesIn(post as Comment, key)) {
+              messages.push(message);
+              letters += message.text.length + message.title.length;
+            }
           if (!content || content.length > MAX_POST || !content.includes(`"${POST}"`)) continue;
           found.push({ cid, author: author.publicKey, timestamp, content });
         }
         page = page.nextCid ? await fetchPage(page.nextCid) : undefined;
       }
       const fit = fitOf(community as Settings, total, found.filter((p) => isList(p.content)).length);
-      return { key, title: String(community.title ?? '').slice(0, 100), posts: found, complete: !page, fit };
+      return { key, title: String(community.title ?? '').slice(0, 100), posts: found, complete: !page, fit, messages, writing: writingIn(community as Settings) };
     } finally {
       stop(community);
     }
@@ -178,11 +208,92 @@ export class Network {
     return (await within((await within(this.open())).fetchCid({ cid }))).content;
   }
 
+  // Each of these takes one step, and the next one is only taken after that.
+  private send(publication: Publication): Promise<Step> {
+    const events = publication as unknown as Events;
+    let problem: Error | undefined;
+    const sending: Sending = { publication, names: [], tell: quiet, fail: quiet };
+    this.sending = sending;
+    events.on('error', (error) => {
+      problem = error;
+    });
+    events.on('challenge', ({ challenges }) => {
+      sending.names = Object.keys(challenges);
+      sending.tell({ asked: sending.names.map((name) => ({ type: challenges[name].type, text: challenges[name].challenge })) });
+    });
+    events.on('challengeverification', ({ challengeSuccess, reason, challengeErrors }) => {
+      if (!challengeSuccess) return sending.tell({ refused: [reason, ...Object.values(challengeErrors ?? {})].filter(Boolean).join(' ').slice(0, 500) });
+      const {
+        cid = '',
+        timestamp,
+        author,
+        pendingApproval,
+      } = publication as { cid?: string; timestamp: number; author: { publicKey: string }; pendingApproval?: boolean };
+      return sending.tell({ cid, timestamp, author: author.publicKey, waiting: pendingApproval === true });
+    });
+    // A refusal ends in the same state, a moment before or after the verdict that explains it.
+    events.on('publishingstatechange', (state) => {
+      if (state === 'failed') setTimeout(() => sending.fail(problem ?? Error('timeout')), 1000);
+    });
+    return this.step(() => publication.publish());
+  }
+  private async step(take: () => Promise<unknown>): Promise<Step> {
+    const { sending } = this;
+    if (!sending) throw Error('stopped');
+    try {
+      const step = await within(
+        new Promise<Step>((resolve, reject) => {
+          Object.assign(sending, { tell: resolve, fail: reject });
+          take().catch(reject);
+        }),
+        PATIENCE,
+      );
+      if (!('asked' in step)) await this.giveUp();
+      return step;
+    } catch (error) {
+      await this.giveUp();
+      throw error;
+    }
+  }
+  private async signer(client: Client, { privateKey }: Pick<Writer, 'privateKey'>) {
+    return client.createSigner({ type: 'ed25519', privateKey });
+  }
+  async say(communityPublicKey: string, { title, text, link, parent, thread }: Post, by: Pick<Writer, 'name' | 'privateKey'>): Promise<Step> {
+    const client = await within(this.open());
+    return this.send(
+      await client.createComment({
+        signer: await this.signer(client, by),
+        ...(by.name && { author: { displayName: by.name } }),
+        communityPublicKey,
+        content: text,
+        ...(title && { title }),
+        ...(link && { link }),
+        ...(parent && { parentCid: parent, postCid: thread }),
+      }),
+    );
+  }
+  async takeBack(communityPublicKey: string, commentCid: string, by: Pick<Writer, 'privateKey'>): Promise<Step> {
+    const client = await within(this.open());
+    const step = await this.send(await client.createCommentEdit({ signer: await this.signer(client, by), communityPublicKey, commentCid, deleted: true }));
+    return 'cid' in step ? { ...step, cid: commentCid } : step;
+  }
+  answer(answers: string[]): Promise<Step> {
+    const { publication, names = [] } = this.sending ?? {};
+    const challengeAnswers = Object.fromEntries(names.map((name, i) => [name, answers[i] ?? '']));
+    return this.step(async () => (publication as unknown as Events).publishChallengeAnswers({ challengeAnswers }));
+  }
+  async giveUp(): Promise<void> {
+    const { sending } = this;
+    this.sending = undefined;
+    await sending?.publication.stop().catch(quiet);
+  }
+
   async close(): Promise<void> {
+    await this.giveUp();
     const client = await this.client?.catch(() => undefined);
     this.client = undefined;
     if (client) await within(client.destroy(), 4000).catch(quiet);
   }
 }
-export const reading = ['community', 'profile', 'standing', 'text'] as const;
-export type Reading = Pick<Network, (typeof reading)[number]>;
+export const asking = ['community', 'profile', 'standing', 'text', 'say', 'takeBack', 'answer', 'giveUp'] as const;
+export type Asking = Pick<Network, (typeof asking)[number]>;

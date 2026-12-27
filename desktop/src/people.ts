@@ -1,6 +1,5 @@
 // The reader's own profile, and the profiles they follow: what is kept about
 // them on this Mac, and the node that runs while there is any.
-import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -9,8 +8,10 @@ import type { Answer } from '../../catalogue/thread.ts';
 import type { Hosting, Kept, Setup, Told } from '../../profiles/host.ts';
 import { MAX_ABOUT, MAX_NAME, MAX_NOTE } from '../../profiles/profile.ts';
 import type { Profile } from '../../profiles/profile.ts';
-import type { About, Option, PeopleInfo, Seen, Usage } from '../../src/bridge.ts';
+import type { About, Me, Option, PeopleInfo, Seen, Usage } from '../../src/bridge.ts';
 import type { Connections } from '../../src/lib/network.ts';
+import { keyFile, newPrivateKey } from '../../talk/key.ts';
+import type { Writer } from '../../talk/key.ts';
 import { Kubo } from './kubo.ts';
 import type { Private } from './kubo.ts';
 
@@ -83,6 +84,15 @@ export class People {
   view(): PeopleInfo {
     const { own, following, options } = this.saved;
     return { node: this.state, own, following: following.map(({ profile }) => profile), options };
+  }
+  // In this app, people write as their profile.
+  get me(): Me | null {
+    const { own } = this.saved;
+    return own && { key: own.key, name: own.name, kept: true };
+  }
+  writer(): Writer | undefined {
+    const { own } = this.saved;
+    return own && existsSync(this.secret) ? { name: own.name, key: own.key, privateKey: readFileSync(this.secret, 'utf8') } : undefined;
   }
   get options(): PeopleInfo['options'] {
     return this.saved.options;
@@ -169,7 +179,7 @@ export class People {
   async create(about: About, server: boolean, savedKey?: string): Promise<boolean> {
     const { own } = this.saved;
     if (own || !about.name || (server && !this.env.connections().node)) return false;
-    const key = savedKey ?? randomBytes(32).toString('base64');
+    const key = savedKey ?? newPrivateKey();
     this.write(this.secret, key);
     try {
       if (server && this.node) await this.shut();
@@ -241,28 +251,9 @@ export class People {
   }
   usage = async (): Promise<Usage | false> => (this.state === 'on' && this.node ? this.node.kubo.usage() : false);
 
-  // A small text file, for a person to keep.
   keyFile(): { name: string; text: string } | undefined {
-    const { own } = this.saved;
-    if (!own || !existsSync(this.secret)) return undefined;
-    return {
-      name: `${own.name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim() || 'Profile'} key.txt`,
-      text: [
-        `The key to a People’s Archive profile`,
-        '',
-        'Name: ' + own.name,
-        'Address: ' + own.key,
-        'Key: ' + readFileSync(this.secret, 'utf8'),
-        '',
-        'Anyone who has this key can write as you, and nobody can give you a new one.',
-        'Keep it where you keep your passwords. To use it on another Mac, open People',
-        'in the app there and choose “Use a key you saved”.',
-        '',
-      ].join('\n'),
-    };
-  }
-  static keyIn(file: string): string | undefined {
-    return /^Key: ([A-Za-z0-9+/]{43}=)\s*$/m.exec(file)?.[1];
+    const writer = this.writer();
+    return writer && keyFile(writer);
   }
 
   async close(): Promise<void> {

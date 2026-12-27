@@ -1,6 +1,6 @@
 // The web app's side of the bridge. It searches the reader's lists inside the
 // browser, so nobody else learns what is searched for. It also gets, keeps and
-// shares books, and reads the communities where other people post their lists.
+// shares books, and talks to the communities where people post lists and messages.
 import { BUILT_IN, bookOnly, endings, toHex } from '../../catalogue/format.ts';
 import type { Format } from '../../catalogue/format.ts';
 import { facetNames } from '../../catalogue/store.ts';
@@ -9,7 +9,7 @@ import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
 import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
-import type { Reading } from '../../indexers/network.ts';
+import type { Asking } from '../../indexers/network.ts';
 import type { Bridge, Facets, Job, Place, View } from '../bridge.ts';
 import { FileLists, sizesIn } from '../lib/formats.ts';
 import { defaults } from '../lib/network.ts';
@@ -17,6 +17,7 @@ import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
 import { readTorrent } from '../lib/torrent.ts';
 import { cached } from './cached.ts';
+import { openMe } from './me.ts';
 import { contents, entries, forget, keep, keepSetting, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { builtIn, isKept, keepApp, packSite, remember } from './site.ts';
@@ -36,7 +37,7 @@ function saveAs(data: Blob, name: string): void {
 }
 function openNetwork(settings: Connections): NetworkThread {
   const worker = new Worker(new URL('bitsocial.ts', import.meta.url), { type: 'module' });
-  const questions = new Questions<Reading>((question) => worker.postMessage(question));
+  const questions = new Questions<Asking>((question) => worker.postMessage(question));
   worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => questions.receive(data));
   worker.addEventListener('error', () => questions.stop());
   worker.postMessage({ open: settings });
@@ -50,19 +51,22 @@ function openNetwork(settings: Connections): NetworkThread {
 }
 export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named } = import.meta.env;
-  const [included, all, saveds, connections] = await Promise.all([builtIn(), entries(), setting('lists'), setting('connections')]);
+  const names = ['lists', 'connections', 'talk', 'me'] as const;
+  const [included, all, [saveds, connections, talk, saidMe]] = await Promise.all([builtIn(), entries(), Promise.all(names.map(setting))]);
   const saved = new Map<string, Entry>(all.map((entry) => [entry.book.id, entry]));
   let job: Job | null = null;
   let transfer: AbortController | null = null;
   let listener: (view: View) => void = () => {};
   const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
   const update = () => listener(view());
+  const me = openMe({ saved: saidMe, changed: () => update(), saveAs });
   const lists = new Lists({
     builtIn: included,
     search: (message) => worker.postMessage(message),
     openNetwork,
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
     save: keepSetting,
+    me: me.writer,
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
     changed: update,
@@ -79,7 +83,7 @@ export async function openLibrary(): Promise<Bridge> {
     indexes: [],
     rows: [],
     ...lists.view(),
-    talk: [],
+    me: me.view(),
     saved: [...saved.values()].map(({ book, files, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files, canSeed: true })),
     damaged: 0,
     job: job && { ...job },
@@ -94,7 +98,7 @@ export async function openLibrary(): Promise<Bridge> {
     remembered = true;
     void remember(included);
   });
-  lists.start({ lists: saveds, connections });
+  lists.start({ lists: saveds, connections, talk });
   // The books come first.
   setTimeout(keepApp, 2000);
 
@@ -156,6 +160,13 @@ export async function openLibrary(): Promise<Bridge> {
     check: lists.check,
     connections: lists.connections,
     setConnections: lists.setConnections,
+    join: (community) => Promise.resolve(lists.talk.join(community)),
+    leave: (community) => Promise.resolve(lists.talk.leave(community)),
+    listen: lists.listen,
+    say: (draft) => lists.talk.say(draft),
+    takeBack: (cid) => lists.talk.takeBack(cid),
+    answer: (answers) => lists.talk.answer(answers),
+    giveUp: () => Promise.resolve(lists.talk.giveUp()),
     search: async (query) => {
       const { rows, total } = await questions.ask('search', query);
       return { total, rows: rows.map(toPublicBook) };
@@ -249,6 +260,7 @@ export async function openLibrary(): Promise<Bridge> {
         update();
         return removed;
       },
+      me: me.actions,
       loadRest: () => worker.postMessage({ again: 'rest' }),
       isKept,
       saveSite: async (report) => {

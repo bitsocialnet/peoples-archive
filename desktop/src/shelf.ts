@@ -9,8 +9,9 @@ import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
 import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
-import type { Reading } from '../../indexers/network.ts';
+import type { Asking } from '../../indexers/network.ts';
 import type { Connections } from '../../src/lib/network.ts';
+import type { Writer } from '../../talk/key.ts';
 
 type Paths = {
   // The list that comes with the app, if there is one.
@@ -30,7 +31,7 @@ export class Shelf {
   private closing = false;
   private readonly paths: Paths;
 
-  constructor(paths: Paths, changed: () => void) {
+  constructor(paths: Paths, me: () => Writer | undefined, changed: () => void) {
     this.paths = paths;
     const { catalogue } = paths;
     const manifest = catalogue && read(join(catalogue, 'manifest.json'));
@@ -44,13 +45,14 @@ export class Shelf {
         writeFileSync(file + '.new', text, { mode: 0o600 });
         renameSync(file + '.new', file);
       },
+      me,
       read: async (base, { sha256 }) => new Uint8Array(await readFile(join(base, sha256 + '.covers'))),
       changed,
     });
   }
   private openNetwork(settings: Connections): NetworkThread {
     const worker = new Worker(this.paths.network, { workerData: settings });
-    const questions = new Questions<Reading>((question) => worker.postMessage(question));
+    const questions = new Questions<Asking>((question) => worker.postMessage(question));
     worker.on('message', (answer: Answer) => questions.receive(answer));
     worker.on('error', () => questions.stop());
     worker.on('exit', () => questions.stop());
@@ -64,7 +66,8 @@ export class Shelf {
     const { settings } = this.paths;
     mkdirSync(settings, { recursive: true, mode: 0o700 });
     this.open();
-    this.lists.start({ lists: read(join(settings, 'lists.json')), connections: read(join(settings, 'connections.json')) });
+    const kept = (name: string) => read(join(settings, name + '.json'));
+    this.lists.start({ lists: kept('lists'), connections: kept('connections'), talk: kept('talk') });
   }
   // A thread that stops gets one more try.
   private open(again = true): void {

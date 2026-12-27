@@ -47,12 +47,26 @@ function Fits({ fit: { kind, why, notes, rules } }: { fit: Fit }) {
   );
 }
 
-function Offers({ found, library }: { found: Exclude<Looked, { reason: string }>; library: Library }) {
+function Offers({ found, talk, library }: { found: Exclude<Looked, { reason: string }>; talk?: boolean; library: Library }) {
+  const joined = library.rooms.some((room) => room.key === found.key);
   return (
     <section className='offers'>
       <h3>{found.title || short(found.key)}</h3>
       <Fits fit={found.fit} />
-      {!found.lists.length && <p>Nobody has posted a book list here yet.</p>}
+      <div className='join'>
+        <p className='hint'>{found.messages ? `${plural(found.messages, 'message')} about books.` : 'No messages about books yet.'}</p>
+        {joined ? (
+          <span className='added'>
+            <Icon name='check' />
+            Shown on book pages
+          </span>
+        ) : (
+          <Act className={talk ? 'primary' : 'secondary'} on='join' value={found.key}>
+            Read and write here
+          </Act>
+        )}
+      </div>
+      {!found.lists.length && !talk && <p>Nobody has posted a book list here yet.</p>}
       <ul>
         {found.lists.map(({ key, name, about, count, author, timestamp }) => {
           const added = library.lists.find((l) => l.key === key);
@@ -85,7 +99,7 @@ function Offers({ found, library }: { found: Exclude<Looked, { reason: string }>
     </section>
   );
 }
-export function AddIndexer({ address, library }: { address: string; library: Library }) {
+export function AddIndexer({ address, talk, library }: { address: string; talk?: boolean; library: Library }) {
   const [found, setFound] = useState<Looked | 'looking' | undefined>();
   const look = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -96,7 +110,11 @@ export function AddIndexer({ address, library }: { address: string; library: Lib
   const busy = found === 'looking';
   return (
     <>
-      <p>People post book lists in Bitsocial communities. Enter a community’s address to see its lists.</p>
+      <p>
+        {talk
+          ? 'Readers write about books in Bitsocial communities. Enter the address of one that somebody gave you.'
+          : 'People post book lists in Bitsocial communities. Enter a community’s address to see its lists.'}
+      </p>
       <form className='look' onSubmit={(event) => void look(event)}>
         <label>
           Community address
@@ -113,17 +131,17 @@ export function AddIndexer({ address, library }: { address: string; library: Lib
           />
         </label>
         <button className='primary' disabled={busy}>
-          {busy ? 'Looking…' : 'Look for lists'}
+          {busy ? 'Looking…' : talk ? 'Look' : 'Look for lists'}
         </button>
       </form>
-      {busy && <progress aria-label='Looking for lists' />}
+      {busy && <progress aria-label='Looking' />}
       {typeof found === 'object' &&
         ('reason' in found ? (
           <p className='error' role='alert'>
             {problems[found.reason]}
           </p>
         ) : (
-          <Offers found={found} library={library} />
+          <Offers found={found} talk={talk} library={library} />
         ))}
       <p className='hint'>
         You don’t need an account. The servers and computers that answer can see your IP address and which community you asked for.{' '}

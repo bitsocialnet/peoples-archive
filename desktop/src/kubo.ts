@@ -11,7 +11,8 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { Usage } from '../../src/bridge.ts';
 
-// The tests run a network of their own on this Mac, which nobody else can join.
+// The tests run a network of their own on this Mac, which nobody else can join. Browsers can't use the
+// secret that closes it. Without one, the network still only has this Mac's own addresses and router.
 export type Private = { swarm: string; peers: string[]; routers: string[] };
 type Options = { program: string; folder: string; routers: string[]; port: boolean; only?: Private };
 type Config = Record<string, Record<string, unknown>>;
@@ -74,7 +75,7 @@ export class Kubo {
       IPFS_TELEMETRY: 'off',
       IPFS_CHECK_UPDATE: 'false',
       GOLOG_LOG_LEVEL: 'error',
-      ...(this.options.only && { LIBP2P_FORCE_PNET: '1', LIBP2P_TCP_MUX: 'false' }),
+      ...(this.options.only?.swarm && { LIBP2P_FORCE_PNET: '1', LIBP2P_TCP_MUX: 'false' }),
     };
   }
 
@@ -91,8 +92,9 @@ export class Kubo {
     const number = own && own !== '4001' && own !== '0' ? own : String(randomInt(20_000, 60_000));
     const everywhere = [`/ip4/0.0.0.0/tcp/${number}`, `/ip6/::/tcp/${number}`];
     const quick = ['/ip4/0.0.0.0', '/ip6/::'].flatMap((ip) => [`${ip}/udp/${number}/quic-v1`, `${ip}/udp/${number}/quic-v1/webtransport`]);
+    const here = ['/ip4/127.0.0.1/tcp/0', ...(only?.swarm ? [] : ['/ip4/127.0.0.1/tcp/0/ws'])];
     // pkc-js reads its own records back through the gateway. Only this Mac can reach it, on another port each time.
-    set('Addresses', { API: '/ip4/127.0.0.1/tcp/0', Gateway: `/ip4/127.0.0.1/tcp/${gateway}`, Swarm: only ? ['/ip4/127.0.0.1/tcp/0'] : [...everywhere, ...quick] });
+    set('Addresses', { API: '/ip4/127.0.0.1/tcp/0', Gateway: `/ip4/127.0.0.1/tcp/${gateway}`, Swarm: only ? here : [...everywhere, ...quick] });
     set('Datastore', { StorageMax: '2GB' });
     set('Pubsub', { Enabled: true });
     set('Ipns', { UsePubsub: true, RecordLifetime: '8760h' });
@@ -110,7 +112,7 @@ export class Kubo {
     if (only) {
       set('AutoConf', { Enabled: false });
       set('DNS', { Resolvers: {} });
-      writeFileSync(join(this.repo, 'swarm.key'), `/key/swarm/psk/1.0.0/\n/base16/\n${only.swarm}\n`, { mode: 0o600 });
+      if (only.swarm) writeFileSync(join(this.repo, 'swarm.key'), `/key/swarm/psk/1.0.0/\n/base16/\n${only.swarm}\n`, { mode: 0o600 });
     }
     if (routers.length || !only) {
       config.Routing = routing(routers, !only);

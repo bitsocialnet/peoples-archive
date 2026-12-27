@@ -2,17 +2,18 @@
 import { useEffect, useState } from 'react';
 import type { Format } from '../../catalogue/format.ts';
 import { placeOf } from '../actions.ts';
-import type { Edition, Job, Message } from '../bridge.ts';
-import { bytes, day, languageName, number, plural } from '../lib/format.ts';
+import type { Edition, Job } from '../bridge.ts';
+import { bytes, languageName, number, plural } from '../lib/format.ts';
 import { WEB_LIMIT, formatNames, pickFormat } from '../lib/formats.ts';
 import type { Sizes } from '../lib/formats.ts';
-import { byline, isBusy, isPublic, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
+import { byline, isBusy, isPublic, listedBy, savedCopy } from '../lib/library.ts';
 import type { Book, PublicRow } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Cover, Dot, Icon, Mark } from './graphics.tsx';
-import { People, writer } from './results.tsx';
+import { People } from './results.tsx';
+import { Conversation } from './talk.tsx';
 
 // About what archive.org sends a web page per second, except for plain text.
 const WEB_SPEED = 110_000;
@@ -295,6 +296,7 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
           File details <Icon name='right' />
         </Act>
       </section>
+      <Conversation book={book} shown={shown} />
     </div>
   );
 }
@@ -456,67 +458,6 @@ function EditionDetail({ book, shown }: { book: Edition; shown: Shown }) {
       </section>
       <Conversation book={book} shown={shown} />
     </div>
-  );
-}
-
-// Signed text stays text. Only an exact edition link turns into a control of our own.
-function Said({ text, pg, rows }: { text: string; pg: number; rows: Edition[] }) {
-  const parts = text.split(/https:\/\/www\.gutenberg\.org\/ebooks\/([1-9]\d{0,8})(?!\S*[/?#\d])/g);
-  return parts.map((part, i) => {
-    if (i % 2 === 0) return part;
-    const other = Number(part) !== pg && rows.some((b) => b.pg === Number(part));
-    return other ? (
-      <Act key={i} className='link' on='edition' value={part}>
-        {'Gutenberg #' + part}
-      </Act>
-    ) : (
-      'Gutenberg #' + part
-    );
-  });
-}
-function Post({ message: m, under, book, rows }: { message: Message; under: boolean; book: Edition; rows: Edition[] }) {
-  return (
-    <li className={under ? 'reply' : undefined}>
-      <Mark />
-      <div>
-        <p className='by'>
-          <b>{writer(m)}</b>
-          <code title={'Signed by ' + m.author}>{'…' + m.author.slice(-6)}</code>
-          <time>{day(m.timestamp)}</time>
-        </p>
-        {m.cid === m.thread ? m.title && <h4>{m.title}</h4> : !under && <p className='to'>{`In reply to “${m.title || 'a post'}”`}</p>}
-        {m.text && (
-          <p>
-            <Said text={m.text} pg={book.pg} rows={rows} />
-          </p>
-        )}
-      </div>
-    </li>
-  );
-}
-function Conversation({ book, shown }: { book: Edition; shown: Shown }) {
-  const { connected, title, rows } = shown.library;
-  const list = messagesOn(shown.messages, book);
-  return (
-    <section className='talk'>
-      <h3>
-        What readers say{list.length > 0 && ' '}
-        {list.length > 0 && <small>{list.length}</small>}
-      </h3>
-      {list.length > 0 ? (
-        <ul>
-          {list.map((m) => (
-            <Post key={m.cid} message={m} under={m.cid !== m.thread && list.some((x) => x.cid === m.thread)} book={book} rows={rows} />
-          ))}
-        </ul>
-      ) : (
-        <p className='hint'>
-          {connected
-            ? `Nobody has written about this edition yet. Posts in ${title || 'this community'} appear here when they link to Gutenberg #${book.pg}.`
-            : 'Connect to Bitsocial to see what people say about this edition.'}
-        </p>
-      )}
-    </section>
   );
 }
 

@@ -166,6 +166,7 @@ export function Home({ shown }: { shown: Shown | null }) {
       {library && (
         <div className='ways'>
           <Cards title={mac ? 'On this Mac' : 'Saved in this browser'} books={saved.slice(0, 4)} />
+          <Cards title='What readers talk about' books={library.talked.slice(0, 4)} />
           <Safety library={library} />
           {shown.searched && (
             <>

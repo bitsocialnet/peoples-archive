@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { People } from '../desktop/src/people.ts';
 import { lastSeen } from '../src/lib/format.ts';
 import { MAX_NAME, isProfile, toProfile } from './profile.ts';
 
@@ -38,11 +37,4 @@ test('when a profile was last online', () => {
     [0.5, 1, 47, 48, 24 * 59, 24 * 400].map(ago),
     ['Online within the last hour', 'Last online 1 hour ago', 'Last online 47 hours ago', 'Last online 2 days ago', 'Last online 59 days ago', 'Last online 22 Nov 2025'], // prettier-ignore
   );
-});
-
-test('a saved key is found in its file, and in nothing else', () => {
-  const key = Buffer.alloc(32, 7).toString('base64');
-  assert.equal(People.keyIn(`Name: Ada\r\nKey: ${key}\r\n\r\nKeep it safe.`), key);
-  assert.equal(People.keyIn(`Key: ${key.slice(4)}\n`), undefined);
-  assert.equal(People.keyIn('Name: Key: ' + key), undefined);
 });

@@ -7,18 +7,24 @@ import { isBusy, isPublic, savedCopy } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
+import { giveUp } from '../writing.ts';
 import { Act } from './act.tsx';
 import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
 import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
 import { DeleteProfile } from './people.tsx';
+import { Forget, MakeName, Questions, TakeBack } from './talk.tsx';
 
-export function Dialog({ open, children, ...props }: { open: boolean; children: ReactNode } & ComponentProps<'dialog'>) {
+// `page` tells one content from the next, which starts at the top.
+export function Dialog({ open, page, children, ...props }: { open: boolean; page?: string; children: ReactNode } & ComponentProps<'dialog'>) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     if (open) dialog.current?.showModal();
     else dialog.current?.close();
   }, [open]);
+  useLayoutEffect(() => {
+    dialog.current?.scrollTo(0, 0);
+  }, [open, page]);
   return (
     <dialog ref={dialog} {...props}>
       {children}
@@ -182,7 +188,15 @@ function Connection({ library }: { library: Library }) {
 function describe(content: Content, library: Library): { title: string; body: ReactNode } {
   if (content.kind === 'proof') return { title: 'File details', body: <Proof {...content} library={library} /> };
   if (content.kind === 'share') return { title: isPublic(content.book) ? 'Share this book?' : 'Seed this book?', body: <Share {...content} /> };
-  if (content.kind === 'add') return { title: 'Add an indexer', body: <AddIndexer address={content.address} library={library} /> };
+  if (content.kind === 'add')
+    return { title: content.talk ? 'Add a community' : 'Add an indexer', body: <AddIndexer address={content.address} talk={content.talk} library={library} /> };
+  if (content.kind === 'me') {
+    const { me } = library;
+    return { title: me && !me.kept ? 'Keep your key safe' : 'Write under a name', body: <MakeName me={me} draft={content.draft} /> };
+  }
+  if (content.kind === 'forget') return { title: 'Remove your key?', body: library.me && <Forget me={library.me} /> };
+  if (content.kind === 'asked') return { title: 'One more step', body: <Questions key={JSON.stringify(content.asked)} asked={content.asked} /> };
+  if (content.kind === 'take-back') return { title: 'Delete your message?', body: <TakeBack cid={content.cid} /> };
   if (content.kind === 'drop') return { title: 'Remove this indexer?', body: <DropList list={content.list} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
   if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };
@@ -207,7 +221,15 @@ export function Modal() {
   const library = useApp((s) => s.library);
   const { title, body } = content && library ? describe(content, library) : {};
   return (
-    <Dialog id='modal' open={!!title} onClose={() => commit({ dialog: null })}>
+    <Dialog
+      id='modal'
+      open={!!title}
+      page={title}
+      onClose={() => {
+        if (content?.kind === 'asked') giveUp();
+        commit({ dialog: null });
+      }}
+    >
       <div id='modal-content'>
         {title && (
           <>

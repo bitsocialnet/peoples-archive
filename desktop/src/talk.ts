@@ -45,6 +45,8 @@ function alias(wire: Wire): string {
   return typeof name === 'string' && name.length <= 60 && !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(name) ? name.trim() : '';
 }
 
+const named = (editions: (number | null)[]) => [...new Set(editions)].filter((pg) => pg !== null).map((pg) => 'gutenberg:' + pg);
+
 // Verify each original record, then attach a message to an edition only through
 // an exact citation, its own or that of the post it answers.
 export async function readTalk(community: string, threads: Thread[]): Promise<Message[]> {
@@ -60,7 +62,8 @@ export async function readTalk(community: string, threads: Thread[]): Promise<Me
     messages.push({
       cid,
       thread: cid,
-      about: about === null ? [] : [about],
+      community,
+      about: named([about]),
       author: root.author,
       alias: alias(wire),
       title,
@@ -77,7 +80,8 @@ export async function readTalk(community: string, threads: Thread[]): Promise<Me
       messages.push({
         cid: reply.cid,
         thread: cid,
-        about: [...new Set([about, own])].filter((pg) => pg !== null),
+        community,
+        about: named([about, own]),
         author: checked.author,
         alias: alias(answer),
         title,

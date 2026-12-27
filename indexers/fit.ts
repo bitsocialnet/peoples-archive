@@ -36,6 +36,15 @@ function kindOf({ suggested, features = {} }: Settings, posts: number, lists: nu
   if (!lists && posts >= ENOUGH) return { kind: 'other', why: `None of its ${posts} newest posts is a book list.` };
   return { kind: 'unknown', why: posts ? 'Its settings don’t say, and its posts don’t settle it.' : 'Its settings don’t say, and it has no posts yet.' };
 }
+// The same for somebody who wants to write a message about a book.
+export function writingIn({ features = {}, challenges = [] }: Settings): string[] {
+  const notes: string[] = [];
+  if (features.requirePostLinkIsMedia) notes.push('It only takes pictures, video and sound, so it will probably refuse this.');
+  if (features.requirePostFlairs || features.requireAuthorFlairs) notes.push('It wants a label on every post or author, which this app can’t add yet.');
+  if (features.pseudonymityMode) notes.push('It shows another name and key in place of yours.');
+  if (challenges.some((c) => c.pendingApproval)) notes.push('A moderator may have to approve a message before others see it.');
+  return notes;
+}
 export function fitOf(settings: Settings, posts: number, lists: number): Fit {
   const { features = {}, challenges = [], rules = [] } = settings;
   const notes: string[] = [];

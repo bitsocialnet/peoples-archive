@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Books, Bridge, Indexing, Library, People, View } from '../../src/bridge.ts';
+import type { Books, Bridge, Indexing, Library, People, Talking, View } from '../../src/bridge.ts';
 
 const call = (...args: unknown[]) => ipcRenderer.invoke('archive:action', ...args);
 const library: Library = {
@@ -27,6 +27,15 @@ const indexing: Indexing = {
   connections: () => call('connections'),
   setConnections: (connections) => call('set-connections', connections),
 };
+const talking: Talking = {
+  join: (community) => call('join', community),
+  leave: (community) => call('leave', community),
+  listen: () => call('listen'),
+  say: (draft) => call('say', draft),
+  takeBack: (cid) => call('take-back', cid),
+  answer: (answers) => call('answer', answers),
+  giveUp: () => call('give-up'),
+};
 const people: People = {
   create: (about, where) => call('people', 'create', [about, where]),
   edit: (about) => call('people', 'edit', [about]),
@@ -43,6 +52,7 @@ const bridge: Bridge = {
   ...library,
   ...books,
   ...indexing,
+  ...talking,
   desktop: {
     trial: () => call('trial'),
     connect: (directory, rpc) => call('connect', { directory, rpc }),
@@ -54,6 +64,7 @@ const bridge: Bridge = {
     reveal: (id) => call('reveal', id),
     saveSite: () => call('save-site'),
     openGuide: (guide) => call('guide', guide),
+    openPage: (address) => call('open-page', address),
     people,
     onSearch: (fn) => void ipcRenderer.on('archive:search', () => fn()),
     onSettings: (fn) => void ipcRenderer.on('archive:settings', () => fn()),

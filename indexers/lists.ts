@@ -6,15 +6,18 @@ import { BUILT_IN, readManifest } from '../catalogue/format.ts';
 import type { Pack } from '../catalogue/format.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Seen } from '../src/bridge.ts';
+import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Seen } from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
+import { toPublicBook } from '../src/lib/public-book.ts';
+import type { Writer } from '../talk/key.ts';
+import { Talk } from '../talk/talk.ts';
 import { Following } from './following.ts';
-import type { Reading } from './network.ts';
+import type { Asking } from './network.ts';
 import { sha256 } from './post.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
-export type NetworkThread = { ask: Questions<Reading>['ask']; close: () => void };
+export type NetworkThread = { ask: Questions<Asking>['ask']; close: () => void };
 type Bytes = Uint8Array<ArrayBuffer>;
 type Env = {
   builtIn?: { manifest: string; base: string };
@@ -22,7 +25,9 @@ type Env = {
   openNetwork: (settings: Connections) => NetworkThread;
   // Other defaults, for a mirror that names its own.
   standard?: Connections;
-  save: (name: 'lists' | 'connections', text: string) => void | Promise<void>;
+  save: (name: 'lists' | 'connections' | 'talk', text: string) => void | Promise<void>;
+  // Who writes here, if somebody does.
+  me: () => Writer | undefined;
   changed: () => void;
   // Parts and covers of lists, kept between visits by a browser.
   kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void> };
@@ -30,6 +35,8 @@ type Env = {
   read: (base: string, pack: Pack) => Promise<Bytes>;
 };
 const OPEN_PACKS = 12;
+// The most books that people wrote about to look up.
+const MAX_TALKED = 500;
 type Loaded = { ready: number; complete: boolean; rest?: number };
 const reasons = ['address', 'name', 'unknown', 'timeout'] as const;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : '');
@@ -41,6 +48,7 @@ const AGAIN = 3 * 60 * 60_000;
 export class Lists implements Indexing {
   readonly questions: Questions<Searching>;
   readonly following: Following;
+  readonly talk: Talk;
   connected: Connections;
   private readonly env: Env;
   private readonly loaded = new Map<string, Loaded>();
@@ -48,6 +56,8 @@ export class Lists implements Indexing {
   private readonly packs = new Map<string, Promise<(Bytes | undefined)[]>>();
   private network: { thread: NetworkThread; uses: number; timer?: ReturnType<typeof setTimeout> } | undefined;
   private sent = '';
+  private talked: PublicBook[] = [];
+  private looked = '';
   private checks: ReturnType<typeof setInterval> | undefined;
 
   constructor(env: Env) {
@@ -57,9 +67,13 @@ export class Lists implements Indexing {
     this.following = new Following({
       builtIn: env.builtIn,
       network: () => ({
-        community: (address) => this.use((thread) => thread.ask('community', address)),
-        standing: (cid) => this.use((thread) => thread.ask('standing', cid)),
-        text: (cid) => this.use((thread) => thread.ask('text', cid)),
+        community: async (address) => {
+          const community = await this.use((network) => network.community(address));
+          this.talk.hear(community);
+          return community;
+        },
+        standing: (cid) => this.use((network) => network.standing(cid)),
+        text: (cid) => this.use((network) => network.text(cid)),
       }),
       save: (text) => env.save('lists', text),
       changed: () => {
@@ -67,26 +81,47 @@ export class Lists implements Indexing {
         env.changed();
       },
     });
+    this.talk = new Talk({
+      listed: () => this.following.communities(),
+      me: env.me,
+      use: (work) => this.use(work),
+      save: (text) => env.save('talk', text),
+      changed: () => {
+        void this.findTalked();
+        env.changed();
+      },
+    });
   }
-  start(saved: { lists?: string; connections?: string }): void {
+  start(saved: { lists?: string; connections?: string; talk?: string }): void {
     try {
       if (saved.connections) this.connected = readConnections(JSON.parse(saved.connections), this.connected);
     } catch {}
     this.following.load(saved.lists);
+    this.talk.load(saved.talk);
     this.arrange();
     const check = () => {
-      if (this.following.view().some((e) => e.source && e.on)) void this.following.check();
+      if (this.talk.isUsed || this.following.view().some((e) => e.source && e.on)) void this.listen();
     };
     check();
     this.checks = setInterval(check, AGAIN);
   }
 
-  private async use<T>(work: (thread: NetworkThread) => Promise<T>): Promise<T> {
+  private async use<T>(work: (network: Asking) => Promise<T>): Promise<T> {
     const network = (this.network ??= { thread: this.env.openNetwork(this.connected), uses: 0 });
     clearTimeout(network.timer);
     network.uses++;
     try {
-      return await work(network.thread);
+      const { thread } = network;
+      return await work({
+        community: (address) => thread.ask('community', address),
+        profile: (address) => thread.ask('profile', address),
+        standing: (cid) => thread.ask('standing', cid),
+        text: (cid) => thread.ask('text', cid),
+        say: (...post) => thread.ask('say', ...post),
+        takeBack: (...post) => thread.ask('takeBack', ...post),
+        answer: (answers) => thread.ask('answer', answers),
+        giveUp: () => thread.ask('giveUp'),
+      });
     } finally {
       if (!--network.uses) network.timer = setTimeout(() => this.disconnect(network), IDLE);
     }
@@ -114,6 +149,7 @@ export class Lists implements Indexing {
       const { list, ready, complete, rest } = message;
       if (ready > (this.loaded.get(list)?.ready ?? 0)) this.following.fine(list);
       this.loaded.set(list, { ready, complete, rest });
+      if (complete || rest) void this.findTalked();
       this.env.changed();
     } else if (message.event === 'need') void this.supply(message.list, message.part);
     else {
@@ -135,6 +171,26 @@ export class Lists implements Indexing {
       this.following.fail(key, error);
     }
   }
+  // The books that people wrote about, wherever they are in the lists.
+  private async findTalked(): Promise<void> {
+    const ids = [
+      ...new Set(
+        this.talk
+          .view()
+          .talk.toReversed()
+          .flatMap((m) => m.about),
+      ),
+    ].slice(0, MAX_TALKED);
+    const loaded = [...this.loaded].filter(([, l]) => l.complete || l.rest).map(([key, l]) => key + l.ready);
+    const asked = JSON.stringify([ids, loaded]);
+    if (asked === this.looked) return;
+    this.looked = asked;
+    const found = ids.length && loaded.length ? await this.questions.ask('find', ids).catch(() => []) : [];
+    if (asked !== this.looked || (!found.length && !this.talked.length)) return;
+    this.talked = found.map(toPublicBook);
+    this.env.changed();
+  }
+
   // The cover of the book in row `n` of a list, if it came with one.
   async cover(key: string, n: number): Promise<Bytes | undefined> {
     const found = this.following.pack(key, n);
@@ -170,7 +226,7 @@ export class Lists implements Indexing {
     this.env.changed();
   }
 
-  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; canRestore: boolean } {
+  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; canRestore: boolean; talk: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
     const lists = this.following.view().map(({ key, on, problem, checking, manifest, source }): ListInfo => {
       const { ready = 0, complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;
@@ -221,6 +277,8 @@ export class Lists implements Indexing {
           }
         : null,
       canRestore: !!this.env.builtIn && !this.following.hasBuiltIn,
+      ...this.talk.view(),
+      talked: this.talked,
     };
   }
 
@@ -234,7 +292,7 @@ export class Lists implements Indexing {
   // Somebody's profile. The Mac app asks its own node instead, which also reaches people at home.
   async person(address: string): Promise<Seen> {
     try {
-      return await this.use((thread) => thread.ask('profile', String(address).slice(0, 300)));
+      return await this.use((network) => network.profile(String(address).slice(0, 300)));
     } catch (error) {
       const reason = messageOf(error);
       return { reason: reason === 'other' ? reason : (reasons.find((r) => r === reason) ?? 'worker') };
@@ -244,8 +302,13 @@ export class Lists implements Indexing {
   drop = (key: string): Promise<boolean> => Promise.resolve(this.following.drop(key));
   turn = (key: string, on: boolean): Promise<boolean> => Promise.resolve(typeof on === 'boolean' && this.following.turn(key, on));
   move = (key: string, to: number): Promise<boolean> => Promise.resolve(this.following.move(key, to));
+  // The lists' communities are read for their lists, and their messages come along. The others are only read for messages.
+  listen = async (): Promise<boolean> => {
+    await Promise.all([this.following.check(), this.talk.check(new Set(this.following.communities().map((c) => c.key)))]);
+    return true;
+  };
   check = async (): Promise<boolean> => {
-    await this.following.check();
+    await this.listen();
     this.env.search({ again: 'missing' });
     return true;
   };
