@@ -68,7 +68,7 @@ Last reviewed December 27, 2026.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
 5. **Which account service does the app use by default?** Forge, with a way to choose another, is the pattern in the other apps.
-6. **How does the web app deliver books?** Browsers cannot join BitTorrent. Until this is decided, the web app sends people to the Mac app.
+6. **How does the web app deliver books?** Browsers cannot reach ordinary BitTorrent peers, but [WebTorrent](https://webtorrent.io) lets them exchange the same torrents over WebRTC. Checks on December 27, 2026: the Mac app’s libtorrent already accepts WebSocket trackers, so it could serve browsers. archive.org lets other sites read a book’s plain text, so that can be the fallback, but not its PDF except through a slower route without partial reads. No exchange between a browser and the Mac app has been tried. Readers would find each other through a WebSocket tracker, so somebody has to run one, and it sees who asks for which book. Until this is decided, the web app sends people to the Mac app.
 
 ## Order of work
 
@@ -76,7 +76,7 @@ Last reviewed December 27, 2026.
 2. A Bitsocial node inside the Mac app, signed large catalogues, and the first public community and indexer. **Next.**
 3. Sign-up, profiles, posting and taking over an indexer.
 4. Directories, voting and reports.
-5. Books in the web app, and links to a single book. The interface and search were done on December 27, 2026.
+5. Books in the web app, and links to a single book. The interface, home page and search were done on December 27, 2026.
 6. Installers, policy, and a test with people outside the project.
 
 Announce it when a stranger can install the app or open the site, sign up, find a book, read it and reply to someone.
