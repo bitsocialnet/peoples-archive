@@ -23,7 +23,15 @@
 
 People’s Archive is a desktop app for finding, checking and keeping books. Independent indexers publish the catalogues. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. Readers talk about the books in ordinary [Bitsocial](https://bitsocial.net) communities.
 
-**Early preview.** The Mac app works, on a private network it starts for itself on one computer. There is no public archive, installer or web app yet.
+**Early preview.** The Mac app can search 1.39 million public-domain books and download them. The part that makes it ownerless, independent indexers and the social layer, still runs only on a private network the app starts for itself. There is no installer or web app yet.
+
+## 1.39 Million Books to Start With
+
+[![A search for Jane Austen showing 241 books. Sense and Sensibility is selected, with a choice of scanned pages or plain text and a Download button.](docs/readme/library.webp)](#try-it-on-a-mac)
+
+The app comes with a [catalogue](catalogue/README.md) of scanned books from the Internet Archive that are out of copyright in the United States. Results appear as you type, and your searches never leave your computer.
+
+Choose the scanned pages or the plain text. The app asks other readers first, then archive.org for the pieces nobody else has. Every piece is checked against the torrent in the catalogue, so it does not matter who sent it. If the archive changes or removes a book, readers who kept the listed version can still pass it on.
 
 ## When an Indexer Goes Offline
 
@@ -69,13 +77,18 @@ node desktop/build.mjs
 open 'local/desktop/People’s Archive-darwin-arm64/People’s Archive.app'
 ```
 
-1. Choose **Start private trial**. Three indexers start on your Mac, and the first one shuts down.
-2. Open **Indexers** to see which ones are left.
-3. In **Browse**, search for `Frankenstein 1831`. **File details** shows the publisher’s key, the signed post, the catalogue and the expected file hash.
-4. Choose **Download with BitTorrent**, then **Read book**.
-5. Quit, disconnect from the internet and open the app again. Your book is under **On this Mac**.
+The build includes the public-domain catalogue once you have [made it](catalogue/README.md), which takes about 15 minutes. Without it, the app starts empty.
 
-The trial uses temporary keys and three public-domain texts from Project Gutenberg. Nothing leaves your Mac. The [desktop guide](desktop/README.md) covers every step, and how to connect your own Bitsocial node.
+**Get a real book.** Search for a title or an author, choose a format and press **Download**. It is then under **On this Mac**, also offline. Other readers and archive.org can see your IP address.
+
+**See an indexer disappear.** This part runs entirely on your Mac.
+
+1. Choose **Connect to Bitsocial**, then **Start private trial**. Three indexers start on your Mac, and the first one shuts down.
+2. Open **Indexers** to see which ones are left.
+3. In **Browse**, search for `Frankenstein 1831`. The trial’s books come first. **File details** shows the publisher’s key, the signed post, the catalogue and the expected file hash.
+4. Choose **Download with BitTorrent**, then **Read book**.
+
+The trial uses temporary keys and three public-domain texts from Project Gutenberg. The [desktop guide](desktop/README.md) covers every step, and how to connect your own Bitsocial node.
 
 ## How It Works
 
@@ -89,7 +102,7 @@ The trial uses temporary keys and three public-domain texts from Project Gutenbe
 | Running costs | Servers paid for by donations or memberships | No central server. Indexers and communities run their own nodes |
 | If the operator disappears | Search stops, and someone has to rebuild it from backups | Other indexers stay listed, and anyone can publish the next catalogue |
 
-The app checks every download against the size and SHA-256 in the signed catalogue, and checks the file again each time you open it. A signature proves who published a record. It cannot prove the record is right, so the app always shows which indexer it came from.
+The app checks every download against the hashes in its catalogue, and checks the file again each time you open it. A signature proves who published a record. It cannot prove the record is right, so the app always shows which indexer it came from.
 
 A file still needs someone to keep it. If nobody has a copy, the catalogue can say exactly which book is missing but cannot bring it back.
 
@@ -107,10 +120,10 @@ You can replay two of them in a browser without installing anything. Download [c
 
 ## What Is Missing
 
-- **A public archive.** Someone has to run the first public directory and indexers. The trial network is private.
+- **Public indexers.** The large catalogue ships inside the app. Someone has to run the first public community and indexers, so that new lists arrive without an app update and nobody controls them.
+- **More readers sharing.** In our tests every public book came from archive.org, because no reader was sharing it. **Share book** changes that one book at a time.
 - **Writing from the app.** It reads messages but cannot post yet. Use another Bitsocial app to write one.
 - **Restarting an indexer in one click.** Anyone may take over, but today that means running a node and the [publishing script](desktop/lab/publish.mjs).
-- **Scale.** The app reads plain-text Gutenberg editions of up to 16 MiB and catalogues of up to 256 books. It has not been tried with millions of records.
 - **Other platforms.** A web app, Windows and Linux are not built.
 - **Independent people.** No one outside the project has run an indexer, and [no study with readers](research/field-study.md) has taken place.
 
@@ -122,7 +135,7 @@ No. [Anna’s Archive went offline on December 16, 2026](research/annas-archive.
 
 ### Is it legal?
 
-People’s Archive is software, like a BitTorrent client. Whether you may share a book depends on the book and on where you live. This repository contains no books, and its tests use public-domain texts. Each indexer chooses what to list, and each community moderates its own posts.
+People’s Archive is software, like a BitTorrent client. Whether you may share a book depends on the book and on where you live. The built-in catalogue lists only books that the Internet Archive marks as out of copyright and dates to 1930 or earlier, which is the United States rule. [Mistakes are possible](catalogue/README.md#which-books), and other countries differ. This repository contains no books. Each indexer chooses what to list, and each community moderates its own posts.
 
 ### Do I need an account, a wallet or a token?
 
@@ -134,12 +147,13 @@ A host can go offline, a community can remove a post and an indexer can stop. Th
 
 ### Can other people see what I read?
 
-Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. In the trial, those peers are all on your own Mac.
+Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org when it downloads a book from the built-in catalogue. In the trial, every peer is on your own Mac.
 
 ## Development
 
 | Folder | What is in it |
 | --- | --- |
+| [catalogue](catalogue/README.md) | The public-domain catalogue: where it comes from, its rules and its format |
 | [desktop](desktop/README.md) | The Mac app: interface, Bitsocial discovery, BitTorrent worker, private trial and tests |
 | [cross-app](cross-app/README.md) | The discussion experiment with Seedit, 5chan, Forum and the Bitsocial Indexer |
 | [handoff](handoff/README.md) | The signed catalogue and the change of curator |
@@ -149,7 +163,7 @@ Search stays on your computer. Downloading or seeding over BitTorrent shows your
 The app is plain HTML, CSS and JavaScript in a sandboxed Electron window, with a Python and libtorrent worker for transfers. These tests need no network.
 
 ```sh
-node --test desktop/tests/catalogue.test.mjs desktop/tests/talk.test.mjs
+node --test catalogue/catalogue.test.mjs desktop/tests/{store,catalogue,talk}.test.mjs
 node --test cross-app/reader.test.mjs
 ```
 

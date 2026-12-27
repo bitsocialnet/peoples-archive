@@ -10,13 +10,14 @@ Last reviewed December 27, 2026.
 
 | Part | What it does | State | Waits on |
 | --- | --- | --- | --- |
-| Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | In progress | A public indexer to publish it |
-| Public downloads | Get a book from other readers, or from its source library when nobody else has it | In progress | |
+| Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | **Built.** [1,394,827 books](catalogue/README.md), included in the app | |
+| Signed large catalogues | Get that list, and its updates, from any indexer instead of from an app update | Format built, publishing not started | A public community and indexer |
+| Public downloads | Get a book from other readers, or from its source library when nobody else has it | **Built** for PDF and plain text. Not yet tested with outside readers | |
 | Bitsocial node in the app | Connect without setting up a node | Not started | |
 | Sign-up ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) | Email and password, with a key the service cannot read | Not started. Forum, Seedit and GitCommons share code for it. | Public Forge RPC |
 | Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | One page per person, online when their computer is off | Not started | Public Forge RPC |
 | Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Slots such as `/fiction/` that communities compete for | Not started | The list of slots, and approval to change `bitsocialnet/lists` |
-| Pass voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Pass holders vote on each slot | Not started | A pass on Ethereum mainnet, and the two decisions below |
+| Pass voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Pass holders vote on each slot | Not started | A pass on Ethereum mainnet, and decisions 2 and 4 below |
 | Posting | Write and reply from the app | Not started | Sign-up |
 | Taking over an indexer | Continue a catalogue that went offline, in one click | Not started | Sign-up |
 | Web app | The same interface in a browser | Not started | Sign-up |
@@ -43,12 +44,12 @@ Last reviewed December 27, 2026.
 
 ### Voting
 
-- Holders of a 5chan Pass or Seedit Gold can vote. We do not sell a People's Archive pass. The voting library accepts [any one of several passes](https://github.com/bitsocialnet/pubsub-voting#readme).
 - Votes are shown from day one. They do not pick the winner until BSIP-19 settles how a live count becomes a ranking. 5chan works this way today.
 
 ### Books
 
 - Only works that may be shared. A work needs its source library's public-domain mark **and** a publication year up to 1930. The mark alone is not enough: the Internet Archive puts it on [a 1982 children's *Frankenstein*](https://archive.org/details/frankensteinorm00brangoog).
+- A book is also left out when its record contradicts its year. A wrong year with nothing to contradict it still gets through, so reporting a listing has to work before launch.
 - The cutoff follows United States law and moves forward each January 1. Other countries differ, and the app says so.
 - No import of the Anna's Archive, LibGen, Z-Library or Sci-Hub collections.
 
@@ -58,18 +59,20 @@ Last reviewed December 27, 2026.
 - **Report this listing** goes to the indexer that published the listing and to the moderators of the community it came from.
 - An indexer removes one book by publishing a new revision with that book listed as withdrawn. The app then hides it, even if an older copy of the catalogue is on disk.
 - We publish a short policy for what we choose ourselves: the slots, the first rankings, and any community or indexer we run. It says how to report a listing, ask for a removal and appeal. Tom takes this to a lawyer before launch.
+- Also for the lawyer: Google's scans open with a page that asks for non-commercial use and for the notice to stay in place. The app does not change the files.
 
 ## Decisions still open
 
 1. **Which slots?** `/fiction/` and `/papers/` are the examples so far. The first catalogue covers every subject, so it needs a general slot such as `/books/`, or has to be split.
-2. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
-3. **How do votes become a ranking?** Open in BSIP-19.
-4. **Which account service does the app use by default?** Forge, with a way to choose another, is the pattern in the other apps.
+2. **Who votes?** The suggestion is to accept either a 5chan Pass or Seedit Gold, and not to sell a People's Archive pass. The voting library accepts [any one of several passes](https://github.com/bitsocialnet/pubsub-voting#readme).
+3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
+4. **How do votes become a ranking?** Open in BSIP-19.
+5. **Which account service does the app use by default?** Forge, with a way to choose another, is the pattern in the other apps.
 
 ## Order of work
 
-1. Public-domain catalogue and public downloads.
-2. A Bitsocial node inside the Mac app, and the first public community and indexer.
+1. ~~Public-domain catalogue and public downloads.~~ Done on December 27, 2026.
+2. A Bitsocial node inside the Mac app, signed large catalogues, and the first public community and indexer. **Next.**
 3. Sign-up, profiles, posting and taking over an indexer.
 4. Directories, voting and reports.
 5. The web app, sharing the interface.
