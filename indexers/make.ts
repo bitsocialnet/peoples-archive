@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { author, language, title } from '../catalogue/build.ts';
 import { encodePack } from '../catalogue/covers.ts';
-import { PART_ROWS, SCHEMA, encodePart, endings, formatNames, isListedFile, readManifest, validBook } from '../catalogue/format.ts';
+import { PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, endings, formatNames, isListedFile, needsV4, readManifest, validBook } from '../catalogue/format.ts';
 import type { Book, Format, ListedFile, Manifest, Pack, Part } from '../catalogue/format.ts';
 import { fileOf, pathIn } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
@@ -181,7 +181,7 @@ export function listOf(
   const listed = parts.map(({ sha256, bytes, count }) => ({ sha256, bytes, count }));
   const { packs, files } = packsOf(covers);
   const manifest = JSON.stringify({
-    schema: SCHEMA,
+    schema: needsV4(books) ? SCHEMA_V4 : SCHEMA,
     name,
     about,
     created,

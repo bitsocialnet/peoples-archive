@@ -13,7 +13,7 @@ import type { Asking, Community, Posted } from './network.ts';
 import { agree, getManifest, getPack, getPart, readPost } from './post.ts';
 import type { Post } from './post.ts';
 
-const MAX_LISTS = 24;
+const MAX_LISTS = 64;
 
 type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string };
 type Entry = { key: string; on: boolean; source?: Source; manifest?: string; gone?: boolean };
@@ -109,6 +109,32 @@ export class Following {
   }
   get hasBuiltIn(): boolean {
     return !!this.entry(BUILT_IN);
+  }
+  // Raw verified manifest text for a followed list, if already loaded.
+  manifestOf(key: string): string | undefined {
+    if (key === BUILT_IN) return this.env.builtIn?.manifest;
+    return this.entry(key)?.manifest;
+  }
+  sourceOfEntry(key: string): { community: string; title: string; author: string; cid: string; timestamp: number; post: Post } | undefined {
+    const source = this.entry(key)?.source;
+    return source ? { ...source, post: readPost(source.content) } : undefined;
+  }
+  builtInBase(): string | undefined {
+    return this.env.builtIn?.base;
+  }
+  // Add every list posted in a community (up to `limit`), returning how many were newly added.
+  async followCommunity(address: string, limit = 8): Promise<{ added: number; total: number; community: string; title: string }> {
+    const offer = await this.look(address);
+    let added = 0;
+    for (const item of offer.lists.slice(0, limit)) {
+      if (this.add(item.key)) added++;
+    }
+    return { added, total: offer.lists.length, community: offer.key, title: offer.title };
+  }
+  async coverPackBytes(key: string, pack: Pack): Promise<Uint8Array<ArrayBuffer>> {
+    const post = this.entry(key)?.source?.content;
+    if (!post) throw Error('network');
+    return getPack(readPost(post), pack);
   }
 
   async look(address: string): Promise<Offer> {

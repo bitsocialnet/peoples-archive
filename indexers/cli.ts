@@ -1,8 +1,10 @@
-// Makes a book list, checks it, and posts it to a community. See README.md.
+// Makes a book list, checks it, mirrors it, continues it, and posts it to a community. See README.md.
 //
-//   corepack yarn indexer make  <folder> --name "My list" <books…>
-//   corepack yarn indexer check <folder>
-//   corepack yarn indexer post  <folder> --to <community> [--at https://…/]
+//   corepack yarn indexer make     <folder> --name "My list" <books…>
+//   corepack yarn indexer check    <folder>
+//   corepack yarn indexer post     <folder> --to <community> [--at https://…/] [--ipfs http://127.0.0.1:5001/api/v0]
+//   corepack yarn indexer mirror   <community> <list-name-or-key> <out-folder>
+//   corepack yarn indexer continue <folder> --to <community> [--name "…"] [--at …] [--ipfs …]
 //   corepack yarn indexer take-back <post> --to <community>
 import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -22,9 +24,12 @@ import type { ArchiveItem, Details, Made } from './make.ts';
 import { verdicts } from './fit.ts';
 import type { Asked } from '../src/bridge.ts';
 import { newPrivateKey, publicKeyOf } from '../talk/key.ts';
+import { newest } from './following.ts';
 import { Network, isKey, isName, keyOf } from './network.ts';
 import type { Step } from './network.ts';
-import { getManifest, getPack, getPart, isPlace, readPost } from './post.ts';
+import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from './post.ts';
+import { composePost, mirrorGuide, pinListToIpfs, rebuildFromParts } from './publish.ts';
+import type { BuiltList } from './publish.ts';
 
 const usage = `Make a list of books and post it, so that others can add you as an indexer.
 
@@ -36,6 +41,11 @@ const usage = `Make a list of books and post it, so that others can add you as a
   check <folder>                            Read a list back and count its books
   post <folder> --to <community>            Post it to a Bitsocial community
       --at https://…/     Where you put the folder, if the list is too long for a post
+      --ipfs http://…     Pin parts and manifest to a local Kubo API and post ipfs:<cid>
+  mirror <community> <list> <out-folder>    Download and verify a list as a local mirror folder
+  continue <folder> --to <community>        Continue a mirrored list under your own key
+      --name "…"          Optional updated list name
+      --about "…"         Optional updated description
   take-back <post> --to <community>         Take a post back
 
   --key <file>    Your key. The default is ~/.peoples-archive/indexer.key
@@ -54,6 +64,7 @@ const { values, positionals } = parseArgs({
     withdraw: { type: 'string', multiple: true, default: [] },
     to: { type: 'string', default: '' },
     at: { type: 'string', multiple: true, default: [] },
+    ipfs: { type: 'string', default: '' },
     key: { type: 'string', default: join(homedir(), '.peoples-archive/indexer.key') },
     node: { type: 'string', default: '' },
   },
@@ -301,13 +312,66 @@ async function sure(question: string): Promise<void> {
   if (!/^y(?:es)?$/i.test(await ask(question + ' Type yes to go on:'))) stop('Nothing was posted.');
 }
 
-async function post(folder: string): Promise<void> {
+async function pinToKubo(apiBase: string, text: string): Promise<string> {
+  const endpoint = apiBase.replace(/\/+$/, '') + '/add?pin=true&cid-version=1';
+  const form = new FormData();
+  form.append('file', new Blob([text], { type: 'text/plain;charset=utf-8' }), 'data.txt');
+  const reply = await fetch(endpoint, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) });
+  if (!reply.ok) stop(`Kubo API ${apiBase} answered ${reply.status}.`);
+  const parsed = (await reply.json()) as { Hash?: string };
+  const hash = parsed.Hash ?? stop(`Kubo API ${apiBase} returned no CID.`);
+  return hash;
+}
+
+async function openBuilt(folder: string): Promise<BuiltList> {
+  const file = join(folder, 'manifest.json');
+  if (!existsSync(file)) stop(`There is no list in ${folder}.`);
+  const manifestText = readFileSync(file, 'utf8');
+  const parsed = readManifest(manifestText);
+  const parts = await Promise.all(
+    parsed.parts.map(async (part) => {
+      const raw = readFileSync(join(folder, part.sha256 + '.part'));
+      const data = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice();
+      if ((await sha256(data)) !== part.sha256) stop(`Part ${part.sha256} in ${folder} failed verification.`);
+      return { ...part, data };
+    }),
+  );
+  const covers = await Promise.all(
+    parsed.covers.map(async (pack) => {
+      const raw = readFileSync(join(folder, pack.sha256 + '.covers'));
+      const data = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice();
+      if ((await sha256(data)) !== pack.sha256) stop(`Covers ${pack.sha256} in ${folder} failed verification.`);
+      return { ...pack, data };
+    }),
+  );
+  return rebuildFromParts(parsed, parts, covers, { created: parsed.created });
+}
+
+async function post(folder: string, overrides?: { name?: string; about?: string; refreshDate?: boolean }): Promise<void> {
   for (const place of values.at)
     if (!isPlace(place)) stop(`${place} can’t be used. It has to be a folder that starts with https:// and ends with /, or ipfs: and an address.`);
-  const made = open(folder);
-  const content = (await postOf(made, values.at)) ?? stop('This list is too long for a post. Put the folder on a website and add --at https://…/');
+  let built = await openBuilt(folder);
+  if (overrides) {
+    const parsed = readManifest(built.manifest);
+    built = await rebuildFromParts(parsed, built.parts, built.covers, {
+      name: overrides.name ?? parsed.name,
+      about: overrides.about ?? parsed.about,
+      ...(overrides.refreshDate ? { created: new Date().toISOString().slice(0, 10) } : { created: parsed.created }),
+    });
+    writeFileSync(join(folder, 'manifest.json'), built.manifest);
+  }
+  const places = [...values.at];
+  if (values.ipfs) {
+    say(`Pinning ${built.parts.length} part(s) and manifest to IPFS via ${values.ipfs}…`);
+    const pinned = await pinListToIpfs(built, (text) => pinToKubo(values.ipfs, text));
+    built = pinned.built;
+    writeFileSync(join(folder, 'manifest.json'), built.manifest);
+    places.unshift(`ipfs:${pinned.manifestCid}`);
+    say(`Pinned manifest to ipfs:${pinned.manifestCid}`);
+  }
+  const content = (await composePost(built, places)) ?? stop('This list is too long for a post. Put the folder on a website and add --at https://…/ or use --ipfs.');
   await reachable(content);
-  const { name, count: total } = readManifest(made.manifest);
+  const { name, count: total } = readManifest(built.manifest);
   const { to, key } = await publisher();
   say(`Your indexer key is ${key.author}. Give it to people, so they can tell your lists from someone else’s.`);
   await look(to);
@@ -316,6 +380,38 @@ async function post(folder: string): Promise<void> {
   say(`Posted. Its address is ${cid}`);
   say(`People can add it in the app under Indexers, with this community: ${values.to}`);
 }
+
+async function mirror(communityAddress: string, query: string, outFolder: string): Promise<void> {
+  if (!query || !outFolder) stop('Usage: indexer mirror <community> <list-name-or-key> <out-folder>');
+  const network = new Network({ node: values.node, routers: defaults.routers });
+  try {
+    const community = await network.community(communityAddress);
+    const lists = newest(community.posts);
+    const match =
+      lists.find((item) => item.key === query || item.post.name.toLowerCase() === query.toLowerCase()) ??
+      stop(`No list matching “${query}” found in ${communityAddress}. Available: ${lists.map((l) => l.post.name).join(', ') || 'none'}`);
+    const fetcher = { text: (cid: string) => network.text(cid) };
+    const manifestText = await getManifest(match.post, fetcher);
+    const manifest = agree(match.post, manifestText);
+    const out = resolve(outFolder);
+    mkdirSync(out, { recursive: true });
+    for (let i = 0; i < manifest.parts.length; i++) {
+      const part = manifest.parts[i];
+      const data = await getPart(match.post, manifest, i, fetcher);
+      writeFileSync(join(out, part.sha256 + '.part'), data);
+    }
+    for (const pack of manifest.covers) {
+      const data = await getPack(match.post, pack);
+      writeFileSync(join(out, pack.sha256 + '.covers'), data);
+    }
+    writeFileSync(join(out, 'manifest.json'), manifestText);
+    writeFileSync(join(out, 'how-to-mirror.txt'), mirrorGuide(manifest, { community: community.key, author: match.author, post: match.cid }));
+    say(`Mirrored “${manifest.name}” (${count(manifest.count, 'book')}, ${manifest.parts.length} parts) to ${out}.`);
+  } finally {
+    await network.close();
+  }
+}
+
 async function takeBack(cid: string): Promise<void> {
   const { to, key } = await publisher();
   await sure(`Take ${cid} back? Readers’ apps stop showing its books when they next check.`);
@@ -325,10 +421,12 @@ async function takeBack(cid: string): Promise<void> {
 
 const [command, target = '', ...rest] = positionals;
 try {
-  if (!target || !['make', 'check', 'post', 'take-back'].includes(command)) say(usage);
+  if (!target || !['make', 'check', 'post', 'mirror', 'continue', 'take-back'].includes(command)) say(usage);
   else if (command === 'make') await make(resolve(target), rest);
   else if (command === 'check') await check(resolve(target));
   else if (command === 'post') await post(resolve(target));
+  else if (command === 'mirror') await mirror(target, rest[0] ?? '', rest[1] ?? '');
+  else if (command === 'continue') await post(resolve(target), { name: values.name, about: values.about || undefined, refreshDate: true });
   else await takeBack(target);
   process.exit(0);
 } catch (error) {

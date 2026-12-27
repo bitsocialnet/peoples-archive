@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { SCHEMA, SCHEMA_V4, readManifest } from '../catalogue/format.ts';
+import type { Book } from '../catalogue/format.ts';
+import { Lists } from './lists.ts';
+import type { Community, Posted, Step } from './network.ts';
+import { POST, getManifest, getPart, readPost } from './post.ts';
+import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts } from './publish.ts';
+
+const torrentBook: Book = {
+  id: 'frankenstein1818',
+  title: 'Frankenstein',
+  author: 'Mary Shelley',
+  volume: '',
+  year: 1818,
+  language: 'eng',
+  btih: 'a'.repeat(40),
+  formats: ['epub', 'text'],
+};
+
+const oaBook: Book = {
+  id: 'arxiv:2401.12345',
+  title: 'Decentralized Preservation',
+  author: 'Ada Lovelace',
+  volume: '',
+  year: 2024,
+  language: 'eng',
+  btih: '',
+  formats: ['pdf'],
+  files: [{ format: 'pdf', path: 'arxiv/Decentralized Preservation.pdf', bytes: 0, url: 'https://arxiv.org/pdf/2401.12345.pdf' }],
+  doi: '10.48550/arXiv.2401.12345',
+};
+
+test('buildList selects schema v3 for torrent books and v4 for open-access works, and pins cleanly to IPFS', async () => {
+  const v3 = await buildList([torrentBook], { name: 'Classics', about: 'Public domain', created: '2026-12-27' });
+  assert.equal(readManifest(v3.manifest).schema, SCHEMA);
+  const inlinePost = await composePost(v3, []);
+  assert.ok(inlinePost && readPost(inlinePost).list);
+
+  const v4 = await buildList([oaBook], { name: 'OA Papers', about: 'Open access', created: '2026-12-27' });
+  assert.equal(readManifest(v4.manifest).schema, SCHEMA_V4);
+
+  // Pin to simulated IPFS and verify getManifest + getPart can retrieve everything back!
+  const ipfsStore = new Map<string, string>();
+  let seq = 2;
+  const { built: pinned, manifestCid } = await pinListToIpfs(v4, async (text) => {
+    // Valid CIDv1-style base32 test address matching isCid() (base32 uses a-z and 2-7).
+    const cid = 'b' + String(seq++).padStart(58, 'a');
+    ipfsStore.set(cid, text);
+    return cid;
+  });
+  const hostedPost = await composePost(pinned, [`ipfs:${manifestCid}`]);
+  assert.ok(hostedPost);
+  const parsedPost = readPost(hostedPost);
+  assert.equal(parsedPost.schema, POST);
+  const fetchedManifest = await getManifest(parsedPost, { text: async (cid) => ipfsStore.get(cid) ?? Promise.reject(Error('missing')) });
+  assert.equal(fetchedManifest, pinned.manifest);
+  const fetchedPart = await getPart(parsedPost, readManifest(fetchedManifest), 0, { text: async (cid) => ipfsStore.get(cid) ?? Promise.reject(Error('missing')) });
+  assert.deepEqual(fetchedPart, pinned.parts[0].data);
+
+  // Rebuilding from parts preserves exact part SHA-256 digests.
+  const continued = await rebuildFromParts(readManifest(v3.manifest), v3.parts, v3.covers, { name: 'Classics (Mirror)', created: '2026-12-28' });
+  assert.equal(readManifest(continued.manifest).parts[0].sha256, v3.parts[0].sha256);
+  const files = mirrorFiles(continued);
+  assert.deepEqual(
+    files.map((f) => f.path),
+    ['manifest.json', `${v3.parts[0].sha256}.part`, 'how-to-mirror.txt'],
+  );
+});
+
+test('Lists can mirror and continue an offline indexer from local cache and report a listing', async () => {
+  const built = await buildList([torrentBook], { name: 'First Editions', about: 'Early texts', created: '2026-12-27' });
+  const postText = (await composePost(built, []))!;
+  const communityKey = '12D3KooW' + 'A'.repeat(44);
+  const posted: Posted = { cid: 'QmPost1', author: '12D3KooW' + 'B'.repeat(44), timestamp: 1700000000, content: postText };
+  let offline = false;
+  const published: { community: string; title?: string; text: string }[] = [];
+  const cache = new Map<string, Uint8Array<ArrayBuffer>>();
+
+  const lists = new Lists({
+    search: () => {},
+    openNetwork: () => ({
+      ask: (async (method: string, ...args: unknown[]) => {
+        if (method === 'community') {
+          if (offline) throw Error('timeout');
+          const c: Community = {
+            key: communityKey,
+            title: 'Books Hub',
+            posts: [posted],
+            complete: true,
+            fit: { kind: 'made', why: '', notes: [], rules: [] },
+            messages: [],
+            writing: [],
+          };
+          return c;
+        }
+        if (method === 'say') {
+          const [to, post] = args as [string, { title?: string; text: string }];
+          published.push({ community: to, title: post.title, text: post.text });
+          const step: Step = { cid: 'QmNew' + published.length, author: '12D3KooW' + 'C'.repeat(44), timestamp: 1700000500, waiting: false };
+          return step;
+        }
+        throw Error('unexpected ' + method);
+      }) as never,
+      close: () => {},
+    }),
+    save: () => {},
+    me: () => ({ key: '12D3KooW' + 'C'.repeat(44), name: 'Curator', privateKey: 'secret' }),
+    kept: {
+      get: async (digest) => cache.get(digest),
+      put: async (digest, data) => {
+        cache.set(digest, data);
+      },
+    },
+    read: () => Promise.reject(Error('none')),
+    changed: () => {},
+  });
+
+  lists.start({});
+  const offer = await lists.look(communityKey);
+  assert.ok('lists' in offer && offer.lists.length === 1);
+  const key = offer.lists[0].key;
+  await lists.add(key);
+  await new Promise((r) => setTimeout(r, 25));
+
+  // Populate cache by mirroring once while online, then go completely offline.
+  const firstMirror = await lists.mirror(key);
+  assert.equal(firstMirror.missingParts, 0);
+  assert.equal(firstMirror.count, 1);
+
+  offline = true;
+  // Even with the original community unreachable, mirroring and continuing work from verified cache!
+  const offlineMirror = await lists.mirror(key);
+  assert.equal(offlineMirror.missingParts, 0);
+
+  const takeover = await lists.continueList({ key, community: communityKey, name: 'First Editions (Continued)' });
+  assert.ok('cid' in takeover);
+  assert.equal(published.length, 1);
+  assert.equal(readPost(published[0].text).name, 'First Editions (Continued)');
+
+  // Report a listing to the community that hosts the indexer.
+  const report = await lists.reportListing({
+    listKey: key,
+    bookId: torrentBook.id,
+    title: torrentBook.title,
+    reason: 'Wrong publication year',
+    details: 'Title page shows 1831 revision.',
+  });
+  assert.ok('cid' in report);
+  assert.equal(published.length, 2);
+  assert.ok(published[1].text.includes('Wrong publication year'));
+  lists.close();
+});

@@ -2,19 +2,22 @@
 // that reads Bitsocial. Both apps hold one of these. They differ in where things
 // are kept, and in how a thread is started.
 import { decodePack } from '../catalogue/covers.ts';
-import { BUILT_IN, readManifest } from '../catalogue/format.ts';
-import type { Pack } from '../catalogue/format.ts';
+import { BUILT_IN, readManifest, validBook } from '../catalogue/format.ts';
+import type { Book, Pack, Part, Rights } from '../catalogue/format.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Seen } from '../src/bridge.ts';
+import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Said, Seen } from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
 import type { Writer } from '../talk/key.ts';
 import { Talk } from '../talk/talk.ts';
 import { Following } from './following.ts';
+import { isKey, isName, keyOf } from './network.ts';
 import type { Asking } from './network.ts';
 import { sha256 } from './post.ts';
+import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts } from './publish.ts';
+import type { BuiltList } from './publish.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
 export type NetworkThread = { ask: Questions<Asking>['ask']; close: () => void };
@@ -29,11 +32,29 @@ type Env = {
   // Who writes here, if somebody does.
   me: () => Writer | undefined;
   changed: () => void;
-  // Parts and covers of lists, kept between visits by a browser.
+  // Parts and covers of lists, kept between visits so mirrors and takeovers work offline.
   kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void> };
   // A file that comes with the app.
   read: (base: string, pack: Pack) => Promise<Bytes>;
+  // Read a part of the built-in catalogue, for mirroring or continuing it.
+  readPart?: (base: string, part: Part) => Promise<Bytes>;
+  // Optional IPFS pinning hook (Mac app's Kubo node) for publishing large lists without a web server.
+  pinIpfs?: (text: string) => Promise<string>;
 };
+
+export type MirrorBundle = { name: string; count: number; files: { path: string; data: Bytes }[]; missingParts: number };
+export type ContinueRequest = { key: string; community: string; name?: string; about?: string; at?: string[]; pinIpfs?: boolean };
+export type PublishListRequest = {
+  name: string;
+  about: string;
+  books: Book[];
+  community: string;
+  at?: string[];
+  rights?: Rights | null;
+  withdrawn?: string[];
+  pinIpfs?: boolean;
+};
+export type ReportListingRequest = { listKey: string; bookId: string; title: string; reason: string; details: string };
 const OPEN_PACKS = 12;
 // The most books that people wrote about to look up.
 const MAX_TALKED = 500;
@@ -323,6 +344,157 @@ export class Lists implements Indexing {
     this.env.changed();
     return true;
   };
+  // Assemble the verified bytes of any followed list from local cache (falling back to network/built-in)
+  // so a reader can export a static mirror or take over an offline indexer.
+  async collectBuilt(key: string): Promise<{ built: BuiltList; missingParts: number }> {
+    const manifestText = this.following.manifestOf(key);
+    if (!manifestText) throw Error('missing');
+    const manifest = readManifest(manifestText);
+    const base = key === BUILT_IN ? this.following.builtInBase() : undefined;
+    const parts: { sha256: string; bytes: number; count: number; data: Bytes; cid?: string }[] = [];
+    let missingParts = 0;
+    for (let i = 0; i < manifest.parts.length; i++) {
+      const part = manifest.parts[i];
+      let data = await this.env.kept?.get(part.sha256);
+      if (!data) {
+        try {
+          data = base && this.env.readPart ? await this.env.readPart(base, part) : await this.following.part(key, i);
+          if ((await sha256(data)) !== part.sha256) throw Error('integrity');
+          await this.env.kept?.put(part.sha256, data).catch(() => {});
+        } catch {
+          missingParts++;
+          continue;
+        }
+      } else if ((await sha256(data)) !== part.sha256) {
+        missingParts++;
+        continue;
+      }
+      parts.push({ ...part, data });
+    }
+    if (!parts.length) throw Error('missing');
+    const covers: { sha256: string; bytes: number; first: number; count: number; data: Bytes }[] = [];
+    for (const pack of manifest.covers) {
+      let data = await this.env.kept?.get(pack.sha256);
+      if (!data) {
+        try {
+          data = base ? await this.env.read(base, pack) : await this.following.coverPackBytes(key, pack);
+          if ((await sha256(data)) !== pack.sha256) continue;
+          await this.env.kept?.put(pack.sha256, data).catch(() => {});
+        } catch {
+          continue;
+        }
+      }
+      covers.push({ ...pack, data });
+    }
+    const built = await rebuildFromParts({ ...manifest, count: parts.reduce((n, p) => n + p.count, 0) }, parts, covers, { created: manifest.created });
+    return { built, missingParts };
+  }
+
+  async mirror(key: string): Promise<MirrorBundle> {
+    const { built, missingParts } = await this.collectBuilt(key);
+    const manifest = readManifest(built.manifest);
+    const source = this.following.sourceOfEntry(key);
+    return {
+      name: manifest.name,
+      count: manifest.count,
+      files: mirrorFiles(built, source && { community: source.community, author: source.author, post: source.cid }),
+      missingParts,
+    };
+  }
+
+  private async resolveCommunityKey(address: string): Promise<string> {
+    const typed = address.trim();
+    const named = typed.toLowerCase();
+    if (isKey(typed)) return typed;
+    if (isName(named)) return keyOf(named);
+    throw Error('address');
+  }
+
+  private async publishBuilt(
+    built: BuiltList,
+    communityAddress: string,
+    at: readonly string[] = [],
+    pinIpfs = false,
+  ): Promise<Said & { ipfsCid?: string; needsHosting?: boolean }> {
+    const communityKey = await this.resolveCommunityKey(communityAddress);
+    let ready = built;
+    let places = at.map((p) => p.trim()).filter(Boolean);
+    let ipfsCid: string | undefined;
+    let content = await composePost(ready, places);
+    if (!content && pinIpfs && this.env.pinIpfs) {
+      const pinned = await pinListToIpfs(ready, this.env.pinIpfs);
+      ready = pinned.built;
+      ipfsCid = pinned.manifestCid;
+      places = [`ipfs:${ipfsCid}`, ...places];
+      content = await composePost(ready, places);
+    }
+    if (!content) return { reason: 'hosting', needsHosting: true };
+    const manifest = readManifest(ready.manifest);
+    // Keep our own published parts cached immediately so re-following works offline.
+    for (const p of ready.parts) await this.env.kept?.put(p.sha256, p.data).catch(() => {});
+    const title = `${manifest.name}: ${manifest.count.toLocaleString('en')} book${manifest.count === 1 ? '' : 's'}`;
+    const said = await this.talk.publishRaw(communityKey, { title, text: content }, () => {
+      void this.listen();
+    });
+    return { ...said, ...(ipfsCid && { ipfsCid }) };
+  }
+
+  // One-click indexer takeover: re-publish a verified cached catalogue under the reader's own key.
+  async continueList(request: ContinueRequest): Promise<Said & { ipfsCid?: string; needsHosting?: boolean }> {
+    try {
+      const { built: original, missingParts } = await this.collectBuilt(request.key);
+      if (missingParts > 0) return { reason: 'incomplete' };
+      const baseManifest = readManifest(original.manifest);
+      const rebuilt = await rebuildFromParts(baseManifest, original.parts, original.covers, {
+        name: request.name?.trim() || baseManifest.name,
+        about: request.about?.trim() ?? baseManifest.about,
+      });
+      return await this.publishBuilt(rebuilt, request.community, request.at ?? [], request.pinIpfs ?? true);
+    } catch (error) {
+      return { reason: error instanceof Error ? error.message : 'worker' };
+    }
+  }
+
+  // In-app publishing: build a catalogue from user-supplied books and announce it in a community.
+  async publishList(request: PublishListRequest): Promise<Said & { ipfsCid?: string; needsHosting?: boolean; built?: BuiltList }> {
+    try {
+      const cleanBooks = request.books.filter((b) => validBook(b));
+      if (!cleanBooks.length || !request.name.trim()) return { reason: 'format' };
+      const built = await buildList(cleanBooks, {
+        name: request.name,
+        about: request.about,
+        rights: request.rights ?? null,
+        withdrawn: request.withdrawn ?? [],
+      });
+      const result = await this.publishBuilt(built, request.community, request.at ?? [], request.pinIpfs ?? true);
+      return { ...result, built };
+    } catch (error) {
+      return { reason: error instanceof Error ? error.message : 'worker' };
+    }
+  }
+
+  // Report a book listing to the community that hosts the indexer announcement.
+  async reportListing(request: ReportListingRequest): Promise<Said> {
+    const source = this.following.sourceOfEntry(request.listKey);
+    if (!source) return { reason: 'built-in' };
+    const reason = request.reason.trim().slice(0, 120);
+    const details = request.details.trim().slice(0, 2000);
+    if (!reason) return { reason: 'format' };
+    const lines = [
+      `Listing report: ${reason}`,
+      `Book: ${request.title} (${request.bookId})`,
+      `Indexer: ${source.post.name} (${source.author})`,
+      `Announcement post: ${source.cid}`,
+      ...(details ? ['', details] : []),
+    ];
+    return this.talk.publishRaw(source.community, {
+      title: `Report listing: ${request.title.slice(0, 120)}`,
+      text: lines.join('\n'),
+    });
+  }
+
+  followCommunity = (address: string, limit = 8) => this.following.followCommunity(address, limit);
+
   close(): void {
     clearInterval(this.checks);
     this.disconnect();
