@@ -6,6 +6,7 @@ import { MAX_CUSTOM, coloursOf, customTheme, isDark, options, palette, swatches,
 import type { Colours, CustomTheme, LayoutName, Look, NavName, Theme } from '../lib/look.ts';
 import { app, commit, restyle, useApp } from '../store.ts';
 import { Act } from './act.tsx';
+import { bugReportingEnabled, openBugReport } from './bug-report-button.ts';
 import { Dialog } from './dialogs.tsx';
 import { Icon } from './graphics.tsx';
 import { layoutNames } from './results.tsx';
@@ -267,6 +268,11 @@ function Preferences() {
         <p id='mode-note' className='hint'>
           Your own theme looks the same in light and dark.
         </p>
+      )}
+      {!mac && bugReportingEnabled && (
+        <button type='button' className='secondary' aria-haspopup='dialog' onClick={openBugReport}>
+          Report a bug
+        </button>
       )}
     </>
   );

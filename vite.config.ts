@@ -7,18 +7,21 @@ import { readerTrackers } from './src/lib/network.ts';
 
 // The Mac app reads its catalogue and everything else through its own bridge,
 // so its interface may not connect to anything at all.
-// The web app may also ask archive.org for a book, and trackers for other readers.
+// The web app may also ask archive.org for a book, trackers for other readers,
+// and the Bitsocial gateways and SpamBlocker when someone sends a bug report.
 const policy = (desktop: boolean, trackers: string) =>
   [
     "default-src 'none'",
-    "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval'"),
+    "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval' https://challenges.cloudflare.com"),
     // React sets a few sizes and the theme's colours through the DOM, which this allows.
     "style-src 'self'",
-    "img-src 'self' data:",
+    desktop ? "img-src 'self' data:" : "img-src 'self' data: blob:",
     "font-src 'self'",
-    desktop ? "connect-src 'none'" : `connect-src 'self' https://archive.org https://*.archive.org ${trackers}`.trim(),
+    desktop
+      ? "connect-src 'none'"
+      : `connect-src 'self' https://img-api.bitsocialforge.com https://archive.org https://*.archive.org https://ipfsgateway.xyz https://gateway.routing.lol https://gateway.routerofbitsocial.xyz https://pubsubprovider.xyz https://pubsub.routing.lol ${trackers}`.trim(),
     desktop ? "worker-src 'none'" : "worker-src 'self'",
-    ...(desktop ? [] : ["manifest-src 'self'"]),
+    ...(desktop ? [] : ["manifest-src 'self'", 'frame-src https://spamblocker.bitsocial.net https://challenges.cloudflare.com']),
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
@@ -85,6 +88,9 @@ export default defineConfig(({ mode, command }) => {
     // Relative paths, so the build works from a folder, an IPFS gateway or the Mac app.
     base: './',
     plugins: [react(), page(desktop, trackers), !desktop && catalogue()],
+    // The browser entry of pkc-js depends on these Node-compatible modules.
+    resolve: desktop ? {} : { alias: { assert: 'assert/', buffer: 'buffer/', events: 'events/' } },
+    define: desktop ? {} : { global: 'globalThis', 'process.version': '""', __dirname: '""' },
     server: { port: 5193 },
     worker: { format: 'es' as const },
     optimizeDeps: {

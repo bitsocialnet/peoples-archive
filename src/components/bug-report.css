@@ -1,0 +1,61 @@
+/* The global dialog rules supply the reading room's frame and heading. */
+dialog.bug-report {
+  --bug-gap: 14px;
+  user-select: text;
+  overscroll-behavior: contain;
+}
+
+.bug-report::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.bug-report .bug-close {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.bug-report :is(textarea, input:not([type='file'])) {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px 11px;
+  background: none;
+  color: var(--ink);
+  font: 16px/1.45 var(--sans);
+}
+
+.bug-report :is(p, dt, footer > span, .bug-attach span),
+.bug-report textarea::placeholder {
+  color: var(--muted);
+}
+
+.bug-report :is(p, footer > span, .bug-attach span) {
+  font-size: 14px;
+}
+
+.bug-report a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.bug-report details {
+  border-block: 1px solid var(--rule);
+  padding-block: 12px;
+}
+
+.bug-report summary {
+  font-weight: 600;
+}
+
+.bug-report dl {
+  font: 12px/1.7 var(--mono);
+}
+
+.bug-report .primary {
+  width: auto;
+}
+
+.bug-report [role='alert'] {
+  color: var(--error);
+}
