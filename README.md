@@ -11,6 +11,7 @@
 
 <p align="center">
   <strong><a href="#try-it-on-a-mac">Try it on a Mac</a></strong> ·
+  <a href="#try-it-in-a-browser">Try it in a browser</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#what-has-been-tested">What has been tested</a> ·
   <a href="#what-is-missing">What is missing</a> ·
@@ -23,7 +24,7 @@
 
 People’s Archive is a desktop app for finding, checking and keeping books. Independent indexers publish the catalogues. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. Readers talk about the books in ordinary [Bitsocial](https://bitsocial.net) communities.
 
-**Early preview.** The Mac app can search 1.39 million public-domain books and download them. The part that makes it ownerless, independent indexers and the social layer, still runs only on a private network the app starts for itself. There is no installer or web app yet.
+**Early preview.** The Mac app can search 1.39 million public-domain books and download them. The part that makes it ownerless, independent indexers and the social layer, still runs only on a private network the app starts for itself. A web app searches the same catalogue, but it is not online yet and cannot download books. There is no installer.
 
 ## 1.39 Million Books to Start With
 
@@ -70,12 +71,14 @@ Open **Settings** (**⌘,**) to choose how you browse. Changes show at once.
 
 ## Try It on a Mac
 
-You need Apple silicon and macOS 15 or newer. There is no installer, so the app is built from this checkout. Prepare the [listed dependencies](desktop/README.md#rebuild-and-verify) first, then run this from the repository root.
+You need Apple silicon, macOS 15 or newer, Node 24.2 or newer and [uv](https://docs.astral.sh/uv/). There is no installer, so the app is built from this checkout.
 
 ```sh
-node desktop/build.mjs
-open 'local/desktop/People’s Archive-darwin-arm64/People’s Archive.app'
+corepack yarn install
+corepack yarn desktop
 ```
+
+This builds the app in `local/desktop/` and opens it.
 
 The build includes the public-domain catalogue once you have [made it](catalogue/README.md), which takes about 15 minutes. Without it, the app starts empty.
 
@@ -88,7 +91,18 @@ The build includes the public-domain catalogue once you have [made it](catalogue
 3. In **Browse**, search for `Frankenstein 1831`. The trial’s books come first. **File details** shows the publisher’s key, the signed post, the catalogue and the expected file hash.
 4. Choose **Download with BitTorrent**, then **Read book**.
 
-The trial uses temporary keys and three public-domain texts from Project Gutenberg. The [desktop guide](desktop/README.md) covers every step, and how to connect your own Bitsocial node.
+The trial needs a [few more tools](desktop/README.md#set-up-the-private-trial). It uses temporary keys and three public-domain texts from Project Gutenberg. The [desktop guide](desktop/README.md) covers every step, and how to connect your own Bitsocial node.
+
+## Try It in a Browser
+
+```sh
+corepack yarn install
+corepack yarn start
+```
+
+This opens `https://peoples-archive.localhost`. The 100,000 most used books load first, about 7 MB, and you can load the rest from the bottom of the page. The search runs inside the browser, so nobody else sees it.
+
+It has the same layouts, themes and settings as the Mac app. It cannot download books, because browsers cannot join BitTorrent, and it has no trial or messages.
 
 ## How It Works
 
@@ -123,8 +137,9 @@ You can replay two of them in a browser without installing anything. Download [c
 - **Public indexers.** The large catalogue ships inside the app. Someone has to run the first public community and indexers, so that new lists arrive without an app update and nobody controls them.
 - **More readers sharing.** In our tests every public book came from archive.org, because no reader was sharing it. **Share book** changes that one book at a time.
 - **Writing from the app.** It reads messages but cannot post yet. Use another Bitsocial app to write one.
-- **Restarting an indexer in one click.** Anyone may take over, but today that means running a node and the [publishing script](desktop/lab/publish.mjs).
-- **Other platforms.** A web app, Windows and Linux are not built.
+- **Restarting an indexer in one click.** Anyone may take over, but today that means running a node and the [publishing script](desktop/lab/publish.ts).
+- **Books in the browser.** The web app only searches. How it should deliver books is not decided.
+- **Other platforms.** Windows and Linux are not built.
 - **Independent people.** No one outside the project has run an indexer, and [no study with readers](research/field-study.md) has taken place.
 
 ## FAQ
@@ -154,20 +169,25 @@ Search stays on your computer. Downloading or seeding over BitTorrent shows your
 | Folder | What is in it |
 | --- | --- |
 | [catalogue](catalogue/README.md) | The public-domain catalogue: where it comes from, its rules and its format |
-| [desktop](desktop/README.md) | The Mac app: interface, Bitsocial discovery, BitTorrent worker, private trial and tests |
+| [src](src/) | The interface, shared by the Mac app and the web app |
+| [desktop](desktop/README.md) | The Mac app: Bitsocial discovery, BitTorrent workers, private trial and tests |
+| [protocol](protocol/) | Signature checks for Bitsocial records, and publishing for the tests |
 | [cross-app](cross-app/README.md) | The discussion experiment with Seedit, 5chan, Forum and the Bitsocial Indexer |
 | [handoff](handoff/README.md) | The signed catalogue and the change of curator |
 | [study](study/index.html) | The earlier offline search study |
 | [research](#research) | Findings, comparisons and design notes |
 
-The app is plain HTML, CSS and JavaScript in a sandboxed Electron window, with a Python and libtorrent worker for transfers. These tests need no network.
+The interface uses React, Vite and strict TypeScript, like the other Bitsocial apps. The Mac app shows it in a sandboxed Electron window, with a Python and libtorrent worker for transfers.
 
-```sh
-node --test catalogue/catalogue.test.mjs desktop/tests/{store,catalogue,talk}.test.mjs
-node --test cross-app/reader.test.mjs
-```
+| Command | What it does |
+| --- | --- |
+| `corepack yarn start` | Opens the web app at `https://peoples-archive.localhost` and reloads it as you edit |
+| `corepack yarn desktop` | Builds the Mac app and opens it |
+| `corepack yarn build` | Writes the web app to `build/` |
+| `corepack yarn test` | Runs the tests that need no network |
+| `corepack yarn type-check`, `lint`, `format`, `knip` | Checks and formats the code |
 
-The [desktop guide](desktop/README.md#rebuild-and-verify) lists the pinned dependencies and the full tests, which start private nodes and drive the built app.
+The [desktop guide](desktop/README.md#rebuild-and-verify) lists the full tests, which start private nodes and drive the built app.
 
 ## Research
 
@@ -197,11 +217,11 @@ The [desktop guide](desktop/README.md#rebuild-and-verify) lists the pinned depen
 | Project | Role |
 | --- | --- |
 | [Bitsocial](https://bitsocial.net) | The protocol for communities, posts and identities |
-| [ModelSwarm](https://github.com/bitsocialnet/modelswarm) | Hugging Face alternative. The app uses its signature checks and BitTorrent code |
+| [ModelSwarm](https://github.com/bitsocialnet/modelswarm) | Hugging Face alternative. This project includes copies of its signature checks and BitTorrent code |
 | [Seedit](https://github.com/bitsocialnet/seedit) and [5chan](https://github.com/bitsocialnet/5chan) | Apps whose posts can cite a book |
 | [Bitsocial Indexer](https://github.com/bitsocialnet/bitsocial-indexer) | Search across Bitsocial communities |
 | [Infinipedia](https://github.com/bitsocialnet/infinipedia) | Encyclopedia whose articles could cite the same editions |
 
 ## License
 
-[GPL-3.0-or-later](LICENSE) for the code. [Newsreader](desktop/ui/fonts/Newsreader-OFL.txt) and [Instrument Sans](desktop/ui/fonts/InstrumentSans-OFL.txt) are under the SIL Open Font License. Books keep their own terms.
+[GPL-3.0-or-later](LICENSE) for the code. [Newsreader](src/fonts/Newsreader-OFL.txt) and [Instrument Sans](src/fonts/InstrumentSans-OFL.txt) are under the SIL Open Font License. Books keep their own terms.

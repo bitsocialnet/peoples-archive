@@ -3,19 +3,19 @@
 A list of 1,394,827 scanned books at the Internet Archive that may be shared, made on December 27, 2026. It is a list only. The books come from other readers over BitTorrent, or from archive.org when no reader has them.
 
 ```sh
-node catalogue/archive-org.mjs   # Fetch the metadata. 15 minutes, 115 MB. Finished ranges are kept.
-node catalogue/build.mjs         # Build the catalogue. Under a minute, 100 MB.
-node desktop/build.mjs           # Package it inside the Mac app.
+corepack yarn catalogue:fetch   # Fetch the metadata. 15 minutes, 115 MB. Finished ranges are kept.
+corepack yarn catalogue:build   # Build the catalogue. Under a minute, 100 MB.
+corepack yarn desktop:build     # Package it inside the Mac app.
 ```
 
-Everything goes to `local/catalogue/`, which Git ignores. Give `build.mjs` the same metadata and date (`node catalogue/build.mjs local/catalogue/archive-org OUT 2026-12-27`) and it writes the same bytes, so anyone can check a build.
+Everything goes to `local/catalogue/`, which Git ignores. Give `build.ts` the same metadata and date (`node catalogue/build.ts local/catalogue/archive-org OUT 2026-12-27`) and it writes the same bytes, so anyone can check a build.
 
 ## Which books
 
 A book is listed only if all of these hold.
 
 1. The Internet Archive marks it `NOT_IN_COPYRIGHT` and offers a torrent.
-2. Its year is 1930 or earlier, which is the public-domain line in the United States during 2026. [`CUTOFF`](archive-org.mjs) moves forward each January 1.
+2. Its year is 1930 or earlier, which is the public-domain line in the United States during 2026. [`CUTOFF`](archive-org.ts) moves forward each January 1.
 3. Nothing in its record contradicts that year. This removed 13,534 items.
 
 The third rule matters. The archive's year is sometimes that of the first volume of a series, or a placeholder. Harold Nicolson's *Friday Mornings, 1941-1944* is filed under 1807, and Massachusetts laws from 1945 under 1663. A book is left out when its title, volume or identifier names a year after 1930, or when an author was born too late to have written it.
@@ -38,6 +38,6 @@ The third rule matters. The archive's year is sometimes that of the first volume
 
 **A part** is a gzip file of up to 20,000 books, stored as one array per column: `id`, `title`, `author`, `volume`, `year`, `language` and `btih`. The torrent ID is base64url. Books are ordered by how often the archive has served them, so the first part holds the most used ones and can be searched while the others load.
 
-Each part is named by its own digest. It can come from anyone, and a reader can keep every part that a new manifest reuses. [`format.mjs`](format.mjs) runs in Node and in browsers and refuses anything outside this description.
+Each part is named by its own digest. It can come from anyone, and a reader can keep every part that a new manifest reuses. [`format.ts`](format.ts) runs in Node and in browsers and refuses anything outside this description.
 
-**Not built yet:** publishing a manifest as a signed post, and sending the parts over BitTorrent. For now the catalogue travels inside the app.
+**Not built yet:** publishing a manifest as a signed post, and sending the parts over BitTorrent. For now the catalogue travels inside the Mac app, and the web app gets the same parts from its own site.

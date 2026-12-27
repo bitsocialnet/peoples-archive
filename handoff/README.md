@@ -47,10 +47,9 @@ The [Zhicang control](../research/zhicang.md) tests both a standalone installati
 
 ## Generate a fresh history and transfer the works
 
-Tested with Python 3.12.16, Node 26.12.1, Kubo 0.43.2 on PATH as `ipfs`, and libtorrent 2.1.1 on Apple silicon. The following dependencies are separate from this repository.
+Tested with Python 3.12.16, Node 26.12.1, Kubo 0.43.2 on PATH as `ipfs`, and libtorrent 2.1.1 on Apple silicon. It also needs the following.
 
-* `MODELSWARM_ROOT` defaults to `../modelswarm`. The trial uses [14c2a9a](https://github.com/bitsocialnet/modelswarm/tree/14c2a9ab158292318d0204e8e4c5e7dc198e6273) with its JavaScript dependencies installed. The Python processes use its packing and loopback exchange code. Node uses the portable record encoder and discussion verifiers.
-* `PKC_ROOT` defaults to `../gitcommons`. Set it to the absolute path of a Node project with `@pkcprotocol/pkc-js@0.0.198` and a compatible native SQLite binding installed. The experiment resolves the SDK there. It does not import GitCommons application code. The local ModelSwarm directory had a different SDK installed.
+* `corepack yarn install` in this repository, which supplies pkc-js 0.0.198. The packing code and record checks are [copies](../desktop/python/modelswarm/README.md) from ModelSwarm.
 * The full test needs working loopback sockets. Do not start a public Kubo daemon. The code creates isolated stores and ephemeral private networks. The live community test checks listeners and connected peers. Torrent endpoints are restricted to 127.0.0.1.
 
 ```sh
@@ -76,6 +75,6 @@ To rerun just the Linux reader, pass a completed trial’s replay directory to `
 
 ## What connects the programs?
 
-[record.mjs](record.mjs) creates one native PKC publication per signer process. [curator.py](curator.py) binds the previous record digest, sequence, collection name and exact new JSON Lines digest, count and byte length. [community.mjs](community.mjs) verifies the delivered crosspost separately. [community.py](community.py) reconstructs the chain over a private IPFS connection. [transport.py](transport.py) checks both torrent identities and payload traffic.
+[record.ts](record.ts) creates one native PKC publication per signer process. [curator.py](curator.py) binds the previous record digest, sequence, collection name and exact new JSON Lines digest, count and byte length. [community.ts](community.ts) verifies the delivered crosspost separately. [community.py](community.py) reconstructs the chain over a private IPFS connection. [transport.py](transport.py) checks both torrent identities and payload traffic.
 
 [reader.py](reader.py) independently verifies a narrow PKC profile in Python. It requires the five signed fields, checks Ed25519 over canonical CBOR, derives the author ID, verifies lineage and applies the reader’s policy. It rebuilds SQLite FTS5 and commits the accepted head in the same transaction. This is a lab format with tight size limits. Use fresh scratch databases only. [clients.py](clients.py) handles Mac interoperability. [guest/replay.py](guest/replay.py) drives the unmodified Vellum and Swarmholler executables on Linux.

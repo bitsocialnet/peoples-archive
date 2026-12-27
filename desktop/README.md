@@ -2,15 +2,15 @@
 
 The app has two parts. The [built-in library](#built-in-library) searches 1,394,827 public-domain books and downloads them from the public internet. The [private trial](#try-the-private-trial) shows how independent catalogues survive the loss of their publishers, with three Gutenberg texts, real network processes and one physical Mac.
 
-[Recorded run](example/acceptance.txt) · [Test code](tests/acceptance.py) · [Discovery code](src/bitsocial.mjs) · [Torrent worker](src/torrent.py)
+[Recorded run](example/acceptance.txt) · [Test code](tests/acceptance.py) · [Discovery code](src/bitsocial.ts) · [Torrent worker](python/torrent.py)
 
 ![Covers, edition details and readers’ messages in the packaged application](example/browse.png)
 
 ## Built-in library
 
-The [catalogue](../catalogue/README.md) ships inside the app. On first launch a [separate thread](src/store-worker.mjs) loads it into a [SQLite word index](src/store.mjs) at `~/Library/Application Support/People’s Archive/search/`, about 320 MB. The most used books can be searched after 0.2 seconds and all of them after about 18. Later launches take under 0.1 seconds. On an Apple silicon Mac a search then takes 5 to 25 ms. The index is a cache, and deleting it is safe.
+The [catalogue](../catalogue/README.md) ships inside the app. On first launch a [separate thread](src/store-worker.ts) loads it into a [SQLite word index](../catalogue/store.ts) at `~/Library/Application Support/People’s Archive/search/`, about 320 MB. The most used books can be searched after 0.2 seconds and all of them after about 18. Later launches take under 0.1 seconds. On an Apple silicon Mac a search then takes 5 to 25 ms. The index is a cache, and deleting it is safe.
 
-**Downloads** run in a [Python and libtorrent worker](src/public.py) that is given only an archive.org item name and a torrent ID.
+**Downloads** run in a [Python and libtorrent worker](python/public.py) that is given only an archive.org item name and a torrent ID.
 
 1. It asks archive.org and the public DHT for the torrent’s file list. A list whose ID differs from the catalogue’s is refused.
 2. It picks one file: the scanned pages (PDF) or the plain text. Only the pieces of that file are fetched.
@@ -23,15 +23,11 @@ Books are saved in `library/items/<torrent ID>/` with a receipt that says how ma
 
 Other readers and archive.org see your IP address. Search terms stay on the Mac. The plain text is machine-read from the scans, so it contains errors.
 
-Set `PA_CATALOGUE` to another folder made by `catalogue/build.mjs` to use that one, or to nothing to start without a catalogue.
+Set `PA_CATALOGUE` to another folder made by `catalogue/build.ts` to use that one, or to nothing to start without a catalogue.
 
 ## Try the private trial
 
-From the repository root, open the local app in place.
-
-```sh
-open 'local/desktop/People’s Archive-darwin-arm64/People’s Archive.app'
-```
+[Set it up](#set-up-the-private-trial), then run `corepack yarn desktop` from the repository root to build the app and open it in place.
 
 1. Choose **Connect to Bitsocial**, then **Start private trial**. Leave the app in its build folder so it can locate this checkout’s trial companion. On a later launch, use the connection button beside the search box or **On this Mac** to start a new trial.
 2. Wait for **Bitsocial connected**. Open **Indexers**. The original, First Editions, should still have a signed post. Its IPFS catalogue is unavailable. Northstar Library and Riverbank Books should each show two editions.
@@ -65,36 +61,43 @@ The most demanding steps run in the automated test. The interactive trial leaves
 
 ## How it works
 
-- **Bitsocial discovery.** Each indexer uses a different signer, PKC node and Kubo store. An ordinary community post carries a `peoples-archive/index/1` header with a name, revision, snapshot CID, size, count and SHA-256. The reader subscribes to the directory via pkc-js JSON-RPC. It uses the node’s membership and moderation view, then verifies each post’s raw CID, author signature, signed fields and community with [ModelSwarm’s verifier](https://github.com/bitsocialnet/modelswarm/blob/14c2a9ab158292318d0204e8e4c5e7dc198e6273/src/lib/discussion-client-protocol.ts). An authentic key can publish bad metadata. Verify keys independently.
+- **Bitsocial discovery.** Each indexer uses a different signer, PKC node and Kubo store. An ordinary community post carries a `peoples-archive/index/1` header with a name, revision, snapshot CID, size, count and SHA-256. The reader subscribes to the directory via pkc-js JSON-RPC. It uses the node’s membership and moderation view, then verifies each post’s raw CID, author signature, signed fields and community with [ModelSwarm’s verifier](../protocol/records.ts). An authentic key can publish bad metadata. Verify keys independently.
 - **IPFS catalogues.** The reader uses `fetchCid` to get each snapshot and checks its CID, size, digest and book schema. A fork at the highest visible revision is refused. A previously verified copy can cover a temporary fetch failure for the exact same signed post. Edition identity includes the work metadata and file digest. Search runs against local data only.
-- **Readers’ messages.** The [reader](src/talk.mjs) checks each post and direct reply with ModelSwarm’s verifier. It attaches a message to an edition only through an exact `https://www.gutenberg.org/ebooks/N` link, in the message or in the post it answers. Display names are chosen by their authors, so the key is shown beside each one. Messages stay in memory and are read again on every connection, so a removal by the community takes effect.
+- **Readers’ messages.** The [reader](src/talk.ts) checks each post and direct reply with ModelSwarm’s verifier. It attaches a message to an edition only through an exact `https://www.gutenberg.org/ebooks/N` link, in the message or in the post it answers. Display names are chosen by their authors, so the key is shown beside each one. Messages stay in memory and are read again on every connection, so a removal by the community takes effect.
 - **BitTorrent delivery.** The [publisher](lab/network.py) uses ModelSwarm’s hybrid packer. Snapshot rows carry metainfo, both infohashes, a file digest and shared private DHT bootstrap ports. There are no book-specific endpoints. The worker uses [BEP 5 peer discovery](https://www.bittorrent.org/beps/bep_0005.html), [read-only DHT clients](https://www.bittorrent.org/beps/bep_0043.html) and libtorrent. ModelSwarm checks the hybrid layout. Only `pg-N/book.txt` is allowed. No trackers, web seeds, PEX, HTTP fallback or public DHT bootstrap are used. A stale endpoint can appear before its successor. The downloader keeps looking for up to 28 seconds while retaining the same transfer.
 - **Local custody.** The app checks both torrent IDs, length, SHA-256, UTF-8 and the Gutenberg number before publishing a completed file into its library. It checks bytes again on open and before sharing. Only the test independently compares against [known Gutenberg digests](../handoff/editions.py). For a new catalogue the publisher supplies the expected digest. Files, source receipts and the catalogue cache live under `~/Library/Application Support/People’s Archive/library/` in a normal launch. Tests use disposable profiles.
 
 ## Rebuild and verify
 
-Run from the repository root on Apple silicon, macOS 15 or newer. The local build uses the following prepared dependencies.
-
-- Node 26.12.1, Kubo 0.43.2, Python 3.12.16 and the [handoff setup](../handoff/README.md#prepare-and-check-the-existing-projects) for `local/lab-env` and the three pinned texts in `local/readers-sources`. Only the explicit edition setup fetches missing texts.
-- [ModelSwarm 14c2a9a](https://github.com/bitsocialnet/modelswarm/tree/14c2a9ab158292318d0204e8e4c5e7dc198e6273) in `../modelswarm`, with root and desktop dependencies installed. The app packages its transfer modules and a relocatable CPython 3.11.15 with libtorrent 2.1.1 from `../modelswarm/cli/.venv`. Its desktop dependencies supply @electron/packager 20.3.0 and playwright-core 1.65.0.
-- `../gitcommons/node_modules` with pkc-js 0.0.198 and its native SQLite binding. `../bitsocial-discovery/node_modules` supplies esbuild 0.28.2. The build does not modify sibling projects.
-- The cached Electron 44.10.1 darwin-arm64 archive under `~/Library/Caches/electron/` or `ELECTRON_ZIP_DIR`. The [builder](build.mjs) checks its SHA-256, generates a macOS icon, packages the native worker and the [Newsreader and Instrument Sans](ui/fonts) fonts with their licences, and verifies a local ad hoc signature. It never submits to Apple. This development build depends on a trusted checkout. Rebuild after changing the trial sources or moving the repo.
+Building needs Apple silicon, macOS 15 or newer, Node 24.2 or newer and [uv](https://docs.astral.sh/uv/). Run everything from the repository root.
 
 ```sh
-node desktop/build.mjs
-node --test catalogue/catalogue.test.mjs desktop/tests/{store,catalogue,talk}.test.mjs
-node desktop/tests/library.mjs --network
+corepack yarn install
+corepack yarn desktop:build
+```
+
+The [builder](build.ts) packages the shared [interface](../src), the TypeScript in [src](src) and the [Python workers](python) with Electron 44.10.1. It checks the Electron archive’s SHA-256, adds the fonts and licences, and signs the app ad hoc. It never submits to Apple. The [runtime step](runtime.ts) has uv install CPython 3.11.15 and libtorrent 2.1.1 into `local/`, with the [expected digests](python/requirements.txt). This development build depends on a trusted checkout. Rebuild after changing the code or moving the repo.
+
+### Set up the private trial
+
+The trial and the tests that start private nodes also need Kubo 0.43.2 on PATH as `ipfs`, and the [handoff setup](../handoff/README.md#prepare-and-check-the-existing-projects) for `local/lab-env` and the three pinned texts in `local/readers-sources`. Only the explicit edition setup fetches missing texts.
+
+### Tests
+
+```sh
+corepack yarn test
+node desktop/tests/library.ts --network
 local/lab-env/bin/python -Bu desktop/tests/late.py
 local/lab-env/bin/python -Bu desktop/tests/acceptance.py
-node desktop/tests/trial.mjs
+node desktop/tests/trial.ts
 NATIVE='local/desktop/People’s Archive-darwin-arm64/People’s Archive.app/Contents/Resources/native'
 local/lab-env/bin/python -Bu desktop/tests/discovery.py "$NATIVE"
 "$NATIVE/python/bin/python3.11" -IBS desktop/tests/public.py "$NATIVE"
 ```
 
-[library.mjs](tests/library.mjs) drives the built-in library. With `--network` it also downloads one 1901 book of about 300 KB and compares both formats with known digests. It never shares. [public.py](tests/public.py) runs the download worker against a stand-in archive on this Mac: readers only, archive only, a rebuilt item, altered files, missing files, redirects elsewhere and cancellation. The other tests run without the catalogue.
+[library.ts](tests/library.ts) drives the built-in library. With `--network` it also downloads one 1901 book of about 300 KB and compares both formats with known digests. It never shares. [public.py](tests/public.py) runs the download worker against a stand-in archive on this Mac: readers only, archive only, a rebuilt item, altered files, missing files, redirects elsewhere and cancellation. The other tests run without the catalogue.
 
-The tests create private nodes, open real app windows and use separately stored texts. Screenshots go to `local/desktop/screens/`. The [appearance checks](tests/appearance.mjs) run inside the one-click trial. They go through every layout and navigation style at two window sizes, then a custom theme and a restart. The [late-seed regression](tests/late.py) launches a replacement only after the first DHT response names a dead seed. The worker checks include swapped catalogues, altered posts, malformed torrents, wrong hashes, cancellation, a corrupted local file and cleanup. The signed posts, keys and CIDs change with each run.
+The tests create private nodes, open real app windows and use separately stored texts. Screenshots go to `local/desktop/screens/`. The [appearance checks](tests/appearance.ts) run inside the one-click trial. They go through every layout and navigation style at two window sizes, then a custom theme and a restart. The [late-seed regression](tests/late.py) launches a replacement only after the first DHT response names a dead seed. The worker checks include swapped catalogues, altered posts, malformed torrents, wrong hashes, cancellation, a corrupted local file and cleanup. The signed posts, keys and CIDs change with each run.
 
 ## Boundaries
 

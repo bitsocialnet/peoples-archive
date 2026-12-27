@@ -17,7 +17,7 @@ Headless Chromium and WebKit opened both sizes offline in isolated contexts. The
 
 ## 2. Can Bitsocial carry useful proof without carrying every record?
 
-Yes, for an offline message exchange. [The test](../study/verify-pkc.mjs) used three ephemeral signers and native pkc-js comment creation, with data persistence disabled and the configured transports empty. It used the real [ModelSwarm wire encoder](https://github.com/bitsocialnet/modelswarm/blob/14c2a9ab158292318d0204e8e4c5e7dc198e6273/cli/src/modelswarm/bridge/protocol.mjs#L83-L85) and [publisher, thread and reply verifiers](https://github.com/bitsocialnet/modelswarm/blob/14c2a9ab158292318d0204e8e4c5e7dc198e6273/src/lib/discussion-client-protocol.ts#L186-L241). It did not borrow a real user's identity.
+Yes, for an offline message exchange. [The test](../study/verify-pkc.ts) used three ephemeral signers and native pkc-js comment creation, with data persistence disabled and the configured transports empty. It used the real [ModelSwarm wire encoder](https://github.com/bitsocialnet/modelswarm/blob/14c2a9ab158292318d0204e8e4c5e7dc198e6273/cli/src/modelswarm/bridge/protocol.mjs#L83-L85) and [publisher, thread and reply verifiers](https://github.com/bitsocialnet/modelswarm/blob/14c2a9ab158292318d0204e8e4c5e7dc198e6273/src/lib/discussion-client-protocol.ts#L186-L241). It did not borrow a real user's identity.
 
 | Observation | Result |
 |---|---|
@@ -46,9 +46,9 @@ From the repository root. The compact copy and Python restore test need no packa
 python3 study/restore.py
 python3 study/build.py /path/to/pg_catalog.csv
 python3 study/restore.py local/peoples-archive.html
-node study/check.cjs chromium /path/to/project-with-playwright
-node study/check.cjs webkit /path/to/project-with-playwright
-node study/verify-pkc.mjs ../modelswarm /path/to/project-with-pkc-js local/peoples-archive.html
+node study/check.ts chromium
+node study/check.ts webkit
+node study/verify-pkc.ts local/peoples-archive.html
 ```
 
-The browser checks require installed Playwright and its matching browser. The PKC test needs Node with TypeScript stripping, a ModelSwarm checkout with installed dependencies, and a working pkc-js installation in the second directory. Omit the HTML argument to test the compact data. The local browser study searches in memory. All runtime dependencies for that experience are embedded.
+Run `corepack yarn install` first. The browser checks also need Playwright’s matching browser. The PKC test now uses this repository’s copy of the ModelSwarm verifiers. Omit the HTML argument to test the compact data. The local browser study searches in memory. All runtime dependencies for that experience are embedded.

@@ -20,7 +20,7 @@ Last reviewed December 27, 2026.
 | Pass voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Pass holders vote on each slot | Not started | A pass on Ethereum mainnet, and decisions 2 and 4 below |
 | Posting | Write and reply from the app | Not started | Sign-up |
 | Taking over an indexer | Continue a catalogue that went offline, in one click | Not started | Sign-up |
-| Web app | The same interface in a browser | Not started | Sign-up |
+| Web app | The same interface in a browser | **Search built.** It uses the Mac app's interface. Not published | Decision 6 below, and sign-up |
 | Reports and rules | Report one listing, and a short policy for our defaults | Not started | Legal advice on the policy |
 | Installers | A signed Mac app, then Windows and Linux | Not started | An Apple Developer ID |
 
@@ -68,6 +68,7 @@ Last reviewed December 27, 2026.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
 5. **Which account service does the app use by default?** Forge, with a way to choose another, is the pattern in the other apps.
+6. **How does the web app deliver books?** Browsers cannot join BitTorrent. Until this is decided, the web app sends people to the Mac app.
 
 ## Order of work
 
@@ -75,7 +76,7 @@ Last reviewed December 27, 2026.
 2. A Bitsocial node inside the Mac app, signed large catalogues, and the first public community and indexer. **Next.**
 3. Sign-up, profiles, posting and taking over an indexer.
 4. Directories, voting and reports.
-5. The web app, sharing the interface.
+5. Books in the web app, and links to a single book. The interface and search were done on December 27, 2026.
 6. Installers, policy, and a test with people outside the project.
 
 Announce it when a stranger can install the app or open the site, sign up, find a book, read it and reply to someone.
