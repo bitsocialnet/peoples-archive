@@ -9,6 +9,7 @@ import checksums from 'electron/checksums.json' with { type: 'json' };
 import electron from 'electron/package.json' with { type: 'json' };
 import { build } from 'vite';
 import project from '../package.json' with { type: 'json' };
+import { draw, drawing } from '../scripts/icons.ts';
 import { bundleRuntime } from './runtime.ts';
 import type { TrialManifest } from './src/trial.ts';
 
@@ -42,16 +43,29 @@ const trial = [
 ];
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 
-function icon(temp: string): string {
+// The newer format has a dark version of its own. Compiling it takes Xcode 26 or
+// newer. Without it, or before macOS 26, the app shows the plain drawing.
+function icon(temp: string): string[] {
   const folder = join(temp, 'Archive.iconset');
   mkdirSync(folder);
+  const sizes = [];
   for (const size of [16, 32, 128, 256, 512])
     for (const scale of [1, 2]) {
-      const target = join(folder, 'icon_' + size + 'x' + size + (scale === 2 ? '@2x' : '') + '.png');
-      execFileSync('/usr/bin/sips', ['-s', 'format', 'png', '-Z', String(size * scale), join(home, 'public/mark.svg'), '--out', target]);
+      sizes.push({ size: size * scale, to: join(folder, 'icon_' + size + 'x' + size + (scale === 2 ? '@2x' : '') + '.png') });
     }
+  // Apple's grid for icons before macOS 26 leaves a margin around the square.
+  draw(drawing({ side: 824, radius: 185, mark: 560 }), sizes);
   execFileSync('/usr/bin/iconutil', ['-c', 'icns', folder]);
-  return join(temp, 'Archive.icns');
+  const plain = join(temp, 'Archive.icns');
+  try {
+    const [, major] =
+      /short-bundle-version<\/key>\s*<string>(\d+)/.exec(
+        execFileSync('/usr/bin/xcrun', ['actool', '--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+      ) ?? [];
+    if (Number(major) >= 26) return [join(root, 'Archive.icon'), plain];
+  } catch {}
+  console.warn('Xcode 26 or newer was not found, so macOS makes its own dark version of the app icon.');
+  return [plain];
 }
 
 // Everything the main process needs goes into three files, so nothing is installed next to them.
