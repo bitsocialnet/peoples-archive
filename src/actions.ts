@@ -1,7 +1,7 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
 import type { Format } from '../catalogue/format.ts';
-import type { Browser, Desktop } from './bridge.ts';
+import type { Browser, Desktop, Guide } from './bridge.ts';
 import { addressOf, communityAt, routeAt } from './lib/address.ts';
 import { pickFormat } from './lib/formats.ts';
 import { indexerFor, isList, isPublic, noChoices, savedCopy } from './lib/library.ts';
@@ -227,6 +227,14 @@ const actions = {
   refresh: async () => {
     if (app().library?.connected) await mac().refresh();
     else commit({ dialog: { kind: 'connection' } });
+  },
+  keep: (id) => {
+    commit({ settings: false });
+    go('keep');
+    $('keep-' + id)?.scrollIntoView({ block: 'center' });
+  },
+  guide: async (guide) => {
+    if (!(await mac().openGuide(guide as Guide))) failure();
   },
   close: () => commit({ dialog: null }),
   settings: () => commit({ settings: true }),

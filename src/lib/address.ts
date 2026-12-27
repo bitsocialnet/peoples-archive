@@ -5,6 +5,7 @@ const pages: [Route, string][] = [
   ['browse', '#browse'],
   ['saved', '#saved'],
   ['indexes', '#indexers'],
+  ['keep', '#keep'],
 ];
 export const routeAt = (hash: string): Route => pages.find(([, name]) => name === hash || hash.startsWith(name + '/'))?.[0] ?? 'home';
 // A community in a link to its indexers: #indexers/<address>

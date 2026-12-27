@@ -7,6 +7,7 @@ import { useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Cover, Icon, Mark } from './graphics.tsx';
+import { Banner, Ways } from './keep.tsx';
 import { People } from './results.tsx';
 
 const CARDS = 8;
@@ -123,6 +124,7 @@ export function Home({ shown }: { shown: Shown | null }) {
   const periods = new Map(shown?.found.groups?.period);
   return (
     <div className='home'>
+      <Banner />
       <section className='hero'>
         <Mark name='logo' />
         <div>
@@ -171,6 +173,7 @@ export function Home({ shown }: { shown: Shown | null }) {
               <Cards title='Most used' books={shown.found.rows.slice(0, CARDS)} />
             </>
           )}
+          <Ways />
         </div>
       )}
     </div>

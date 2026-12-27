@@ -39,6 +39,8 @@ const bridge: Bridge = {
     revealItem: (item, format) => call('reveal-item', item, format),
     read: (id) => call('read', id),
     reveal: (id) => call('reveal', id),
+    saveSite: () => call('save-site'),
+    openGuide: (guide) => call('guide', guide),
     onSearch: (fn) => void ipcRenderer.on('archive:search', () => fn()),
     onSettings: (fn) => void ipcRenderer.on('archive:settings', () => fn()),
   },

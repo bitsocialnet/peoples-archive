@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, session, shell, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, Menu } from 'electron';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,10 +7,12 @@ import { isFormat } from '../../catalogue/format.ts';
 import type { View } from '../../src/bridge.ts';
 import { FileLists } from '../../src/lib/formats.ts';
 import { readConnections } from '../../src/lib/network.ts';
+import { indexerGuide } from '../../src/lib/project.ts';
 import { Covers } from '../../indexers/covers.ts';
 import { Controller } from './controller.ts';
 import { pictures } from './pictures.ts';
 import { Shelf } from './shelf.ts';
+import { saveSite } from './site.ts';
 import { Trial } from './trial.ts';
 
 const startup = process.env.PA_CONNECTION;
@@ -40,10 +42,12 @@ async function start() {
   const trial = new Trial(process.resourcesPath, archive);
   archive.trial = trial;
   const folder = otherCatalogue ?? join(process.resourcesPath, 'catalogue');
+  const listed = folder && existsSync(join(folder, 'manifest.json')) ? folder : undefined;
+  const website = join(process.resourcesPath, 'site');
   const code = (name: string) => join(app.getAppPath(), name);
   const { lists } = (archive.shelf = new Shelf(
     {
-      ...(folder && existsSync(join(folder, 'manifest.json')) && { catalogue: folder }),
+      ...(listed && { catalogue: listed }),
       search: join(profile, 'search'),
       settings: join(profile, 'library'),
       store: code('store.cjs'),
@@ -136,6 +140,25 @@ async function start() {
           return false;
         }
       }
+      case 'save-site': {
+        const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+          message: 'Choose where to put the folder with the website.',
+          buttonLabel: 'Save here',
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        if (canceled || !filePaths[0]) return false;
+        try {
+          shell.showItemInFolder(await saveSite(website, listed, filePaths[0]));
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      case 'guide':
+        if (arg === 'mirror') return !(await shell.openPath(join(website, 'how-to-host.txt')));
+        if (arg !== 'indexer') return false;
+        await shell.openExternal(indexerGuide);
+        return true;
       default:
         return false;
     }

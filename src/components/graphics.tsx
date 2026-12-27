@@ -27,6 +27,8 @@ const paths = {
   talk: 'M4 5h16v11h-9l-5 4v-4H4z',
   signal: 'M5 15a8.500 8.500 0 1 1 14 0M8.500 13a4.500 4.500 0 1 1 7 0M12 11v10',
   plus: 'M12 5v14M5 12h14',
+  phone: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm4 15h2',
+  globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3q8 9 0 18M12 3q-8 9 0 18',
 };
 export type IconName = keyof typeof paths;
 export const Icon = ({ name }: { name: IconName }) => (

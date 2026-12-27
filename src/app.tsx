@@ -11,6 +11,7 @@ import { Dot, Icon, Mark } from './components/graphics.tsx';
 import type { IconName } from './components/graphics.tsx';
 import { Home } from './components/home.tsx';
 import { Indexers } from './components/indexers.tsx';
+import { Keep } from './components/keep.tsx';
 import { Reader } from './components/reader.tsx';
 import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
@@ -113,7 +114,7 @@ function Tools({ library }: { library: Library | null }) {
   const placeholder = indexers ? 'Search indexers' : library && !library.catalogue ? 'Search title, author, year or book ID' : 'Search title, author or year';
   return (
     <div id='tools'>
-      <label className='search' hidden={route === 'home'}>
+      <label className='search' hidden={route === 'home' || route === 'keep'}>
         <span data-icon='search'>
           <Icon name='search' />
         </span>
@@ -345,8 +346,15 @@ function useMoreRows() {
 function viewOf({ library, route, book, opened, layout }: Shown) {
   if (steps[library.trial]) return 'blank';
   if (route === 'home') return 'home';
-  if (route === 'indexes') return 'indexes';
+  if (route === 'indexes' || route === 'keep') return route;
   return book ? (opened ? 'record' : layout) : 'blank';
+}
+
+// These fill the whole view. The others show books.
+const pages = new Set(['home', 'indexes', 'keep']);
+function Page({ view, shown }: { view: string; shown: Shown }) {
+  if (view === 'indexes') return <Indexers shown={shown} />;
+  return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
 }
 
 export function App() {
@@ -399,11 +407,11 @@ export function App() {
               {shown?.filters && <Facets shown={shown} />}
             </aside>
             <main>
-              {shown && view !== 'home' && view !== 'indexes' && <Head shown={shown} />}
-              <div id='results'>{view === 'home' ? <Home shown={shown} /> : shown && (view === 'indexes' ? <Indexers shown={shown} /> : <Results shown={shown} />)}</div>
+              {shown && !pages.has(view) && <Head shown={shown} />}
+              <div id='results'>{view === 'home' ? <Home shown={shown} /> : shown && <Page view={view} shown={shown} />}</div>
             </main>
             <section id='detail' aria-label='Details'>
-              {shown && view !== 'home' && view !== 'indexes' && !steps[shown.library.trial] && <Details shown={shown} />}
+              {shown && !pages.has(view) && !steps[shown.library.trial] && <Details shown={shown} />}
             </section>
           </div>
           <footer id='footer'>{shown && <Status shown={shown} />}</footer>

@@ -110,6 +110,22 @@ async function browse(session: Session) {
   await page.locator('.indexer summary').click();
   await page.getByText(/dated 1930 or earlier/).waitFor();
   await capture('library-source');
+  // The app carries the website, and puts it together for whoever wants to host it.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'See how' }).click();
+  await session.client.evaluate(({ dialog, shell }, into) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [into] });
+    shell.showItemInFolder = () => {};
+  }, profile);
+  await page.getByRole('button', { name: 'Save the site' }).click();
+  await page.getByText('Saved. The guide is inside').waitFor({ timeout: 30000 });
+  await capture('library-keep');
+  const site = join(profile, 'peoples-archive');
+  const { files } = JSON.parse(readFileSync(join(site, 'files.json'), 'utf8')) as { files: string[] };
+  const listed = [...manifest.parts.map((p) => p.sha256 + '.part'), ...manifest.covers.map((c) => c.sha256 + '.covers'), 'manifest.json'];
+  assert.deepEqual(readdirSync(join(site, 'catalogue')).sort(), listed.sort());
+  for (const file of files) assert.ok(readFileSync(join(site, file)).length, file);
+  console.log('Saved the website ·', files.length, 'files and the list of books');
   // The home page leads to one period, and to one book.
   await page.getByRole('button', { name: 'People’s Archive, home' }).click();
   const [first, name] = [page.locator('.share').first(), page.locator('.card strong').first()];

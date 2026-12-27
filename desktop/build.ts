@@ -121,6 +121,9 @@ async function make() {
     };
     writeFileSync(join(dir, 'trial.json'), JSON.stringify(manifest));
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: project.name, productName: name, main: 'main.cjs', version: project.version, private: true }));
+    // The website, for readers who want to put it online again.
+    const site = join(temp, 'site');
+    await build({ root: home, mode: 'bare', logLevel: 'warn', build: { outDir: site } });
     const [output] = await packager({
       name,
       dir,
@@ -143,6 +146,7 @@ async function make() {
     const catalogue = join(home, 'local/catalogue/build');
     if (existsSync(join(catalogue, 'manifest.json'))) cpSync(catalogue, join(resources, 'catalogue'), { recursive: true });
     else console.warn('No catalogue in local/catalogue/build. The app will start empty.');
+    cpSync(site, join(resources, 'site'), { recursive: true });
     const notices = join(resources, 'notices');
     cpSync(join(root, 'licenses'), notices, { recursive: true });
     cpSync(join(home, 'LICENSE'), join(notices, 'GPL-3.0.txt'));

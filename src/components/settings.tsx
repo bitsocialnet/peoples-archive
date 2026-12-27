@@ -301,6 +301,13 @@ function Preferences() {
           Change connections
         </Act>
       </section>
+      <section className='more'>
+        <h3>Keep it alive</h3>
+        <p className='hint'>{mac ? 'Host a mirror of the website, or publish a list of books.' : 'Install the app, host a mirror, or publish a list of books.'}</p>
+        <Act className='secondary' on='keep' value=''>
+          See how
+        </Act>
+      </section>
     </>
   );
 }
