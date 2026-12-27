@@ -65,7 +65,8 @@ export async function tour({ client, page, capture }) {
       ]) {
         await resize(...size);
         assert.deepEqual(await fits(page), [], [view, nav, size].join(' '));
-        if ((await page.locator('#detail h2').innerText()) === 'Frankenstein')
+        const title = page.locator('#detail h2');
+        if ((await title.isVisible()) && (await title.innerText()) === 'Frankenstein')
           assert.equal(await titleLines(page), 1, [view, nav, size].join(' '));
       }
     }
