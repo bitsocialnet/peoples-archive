@@ -912,6 +912,9 @@ h1 {
 .holding .you .person {
   color: var(--accent);
 }
+.record aside > .facts:first-child {
+  margin-top: 14px;
+}
 .facts > div {
   display: flex;
   gap: 20px;
@@ -928,6 +931,48 @@ h1 {
 }
 .get {
   margin-top: 16px;
+}
+.formats {
+  margin-bottom: 12px;
+}
+.formats label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  cursor: pointer;
+}
+.formats input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+.get progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 2px 0 10px;
+  appearance: none;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--rule);
+}
+.get progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+.get progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.get > .secondary {
+  width: 100%;
+  justify-content: center;
+}
+.get :is(.primary, .secondary) + :is(.primary, .secondary) {
+  margin-top: 8px;
+}
+.ending {
+  padding: 26px 0 10px;
+  color: var(--muted);
 }
 .source-heading {
   display: flex;

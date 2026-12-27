@@ -63,13 +63,14 @@ try {
   const dir = join(temp, 'app');
   mkdirSync(dir);
   await esbuild.build({
-    entryPoints: [join(root, 'src/main.mjs')],
+    entryPoints: { main: join(root, 'src/main.mjs'), store: join(root, 'src/store-worker.mjs') },
     bundle: true,
     format: 'cjs',
     target: 'node24',
     platform: 'node',
     external: ['electron'],
-    outfile: join(dir, 'main.cjs'),
+    outdir: dir,
+    outExtension: { '.js': '.cjs' },
     legalComments: 'eof',
     minify: true,
   });
@@ -135,6 +136,12 @@ try {
   const app = join(output, name + '.app');
   const resources = join(app, 'Contents/Resources');
   const python = bundleRuntime(join(resources, 'native'));
+  // The built-in catalogue, if catalogue/build.mjs has made one. It is checked
+  // again part by part when the app first reads it.
+  const catalogue = resolve(root, '../local/catalogue/build');
+  if (existsSync(join(catalogue, 'manifest.json')))
+    cpSync(catalogue, join(resources, 'catalogue'), { recursive: true });
+  else console.warn('No catalogue in local/catalogue/build. The app will start empty.');
   const notices = join(resources, 'notices');
   cpSync(join(modelswarm, 'LICENSE'), join(notices, 'ModelSwarm-GPL-3.0.txt'));
   for (const file of ['boost.txt', 'libtorrent.txt', 'openssl.txt'])

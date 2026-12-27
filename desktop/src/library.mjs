@@ -20,7 +20,7 @@ import {
 import { editionKey, editions, MAX_INDEXERS, restore, sha } from './catalogue.mjs';
 
 const hex = /^[a-f0-9]{64}$/;
-function regular(file, limit) {
+export function regular(file, limit) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
@@ -40,7 +40,7 @@ function validate(path, book) {
   return bytes;
 }
 
-function ensure(path) {
+export function ensure(path) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   if (!lstatSync(path).isDirectory()) throw Error('Invalid storage');
   return realpathSync(path);
@@ -48,9 +48,19 @@ function ensure(path) {
 
 // The worker gets one checked record over a pipe and a new private working
 // directory. No PKC credentials, HTTP source, path from the renderer or shell.
-function worker(runtime, folder, book, action, report, signal) {
+async function worker(runtime, folder, book, action, report, signal) {
+  const limit = action === 'seed' ? 86425000 : 45000;
+  const result = await job(runtime, 'torrent.py', folder, { action, book }, { limit, report, signal });
+  if (!Number.isSafeInteger(result.downloaded) || !Number.isSafeInteger(result.uploaded))
+    throw Error('worker');
+  return { downloaded: result.downloaded, uploaded: result.uploaded };
+}
+
+// Run one Python job and return its "complete" event. `limit` bounds the whole
+// job; `idle` bounds the time between two events.
+export function job(runtime, script, folder, request, { limit, idle, report, signal }) {
   signal.throwIfAborted();
-  const child = spawn(join(runtime, 'python/bin/python3.11'), ['-IBS', join(runtime, 'torrent.py')], {
+  const child = spawn(join(runtime, 'python/bin/python3.11'), ['-IBS', join(runtime, script)], {
     cwd: folder,
     stdio: ['pipe', 'pipe', 'ignore'],
     env: { HOME: folder, PATH: '/usr/bin:/bin', TMPDIR: folder },
@@ -64,7 +74,7 @@ function worker(runtime, folder, book, action, report, signal) {
       kill ??= setTimeout(() => child.kill('SIGKILL'), 3000);
     };
     signal.addEventListener('abort', stop, { once: true });
-    const watchdog = setTimeout(stop, action === 'seed' ? 86425000 : 45000);
+    const watchdog = setTimeout(stop, limit ?? idle);
     child.stdin.on('error', () => {});
     child.on('error', () => {
       reason = 'worker';
@@ -73,6 +83,7 @@ function worker(runtime, folder, book, action, report, signal) {
     lines.on('line', (line) => {
       try {
         const event = JSON.parse(line);
+        if (idle) watchdog.refresh();
         if (event.event === 'complete') result = event;
         else if (event.event === 'error') reason = event.reason;
         else if (!signal.aborted) report(event);
@@ -84,11 +95,10 @@ function worker(runtime, folder, book, action, report, signal) {
       clearTimeout(watchdog);
       clearTimeout(kill);
       signal.removeEventListener('abort', stop);
-      if (!code && result && Number.isSafeInteger(result.downloaded) && Number.isSafeInteger(result.uploaded))
-        resolve({ downloaded: result.downloaded, uploaded: result.uploaded });
+      if (!code && result) resolve(result);
       else reject(Error(reason));
     });
-    child.stdin.write(JSON.stringify({ action, book }) + '\n');
+    child.stdin.write(JSON.stringify(request) + '\n');
   });
 }
 

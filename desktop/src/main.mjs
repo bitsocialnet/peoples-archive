@@ -1,11 +1,17 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, session, shell, Menu } from 'electron';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Controller } from './controller.mjs';
+import { Shelf } from './shelf.mjs';
 import { Trial } from './trial.mjs';
 
 const startup = process.env.PA_CONNECTION;
 delete process.env.PA_CONNECTION;
+// Another folder made by catalogue/build.mjs, or an empty value for none.
+const otherCatalogue = process.env.PA_CATALOGUE;
+delete process.env.PA_CATALOGUE;
 app.setName('People’s Archive');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -25,6 +31,14 @@ async function start() {
   const profile = app.getPath('userData');
   controller = new Controller(join(profile, 'library'), join(process.resourcesPath, 'native'), send);
   controller.trial = new Trial(process.resourcesPath, controller);
+  const catalogue = otherCatalogue ?? join(process.resourcesPath, 'catalogue');
+  if (catalogue && existsSync(join(catalogue, 'manifest.json')))
+    controller.shelf = new Shelf(
+      catalogue,
+      join(profile, 'search'),
+      join(app.getAppPath(), 'store.cjs'),
+      () => controller.update(),
+    );
   await controller.load();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -34,7 +48,7 @@ async function start() {
     (_details, callback) => callback({ cancel: true }),
   );
 
-  ipcMain.handle('archive:action', (_event, action, arg, key) => {
+  ipcMain.handle('archive:action', async (_event, action, arg, key) => {
     if (
       !window ||
       window.isDestroyed() ||
@@ -56,8 +70,26 @@ async function start() {
       case 'download':
       case 'seed':
         return controller.start(action, arg, key);
+      case 'search':
+      case 'facets':
+        return controller[action](arg).catch(() => false);
+      case 'fetch':
+        return controller.fetch(arg, key).catch(() => false);
       case 'stop':
         return controller.stop();
+      case 'read-item':
+      case 'open-item':
+      case 'reveal-item': {
+        try {
+          const path = await controller.items.open(arg, key);
+          if (action === 'read-item') return key === 'text' && (await readFile(path, 'utf8'));
+          if (action === 'open-item') return key === 'pdf' && !(await shell.openPath(path));
+          shell.showItemInFolder(path);
+          return true;
+        } catch {
+          return false;
+        }
+      }
       case 'read':
       case 'reveal': {
         try {

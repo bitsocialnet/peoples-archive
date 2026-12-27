@@ -1,0 +1,489 @@
+"""One job on the public BitTorrent network: get or share one file of one book.
+
+The signed catalogue names a torrent by its v1 ID and an Internet Archive item.
+Two things can supply it, and both are checked against that ID:
+
+  readers    DHT and the archive's trackers, for the file list and the pieces
+  archive    https://archive.org, when readers do not have them
+
+A torrent made by the archive holds every file of an item. Only the pieces of
+the chosen file are fetched. The rest of a piece shared with a neighbouring
+file stays in libtorrent's .parts file, so the piece can be shared again.
+"""
+import hashlib
+import json
+from pathlib import Path
+import re
+import select
+import signal
+import ssl
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import libtorrent as lt
+
+ORIGIN = "https://archive.org"
+TRACKERS = ["http://bt1.archive.org:6969/announce", "http://bt2.archive.org:6969/announce"]
+ROUTERS = "router.bittorrent.com:6881,dht.transmissionbt.com:6881,dht.libtorrent.org:25401"
+KINDS = {"pdf": ("{}.pdf", ".pdf"), "text": ("{}_djvu.txt", "_djvu.txt")}
+MAX_TORRENT = 4 * 1024 * 1024
+MAX_FILE = {"pdf": 2 * 1024 ** 3, "text": 64 * 1024 * 1024}
+BATCH = 8 * 1024 * 1024
+SLICE = 2 * 1024 * 1024
+HEAD_START = 3      # Seconds readers get before the archive is asked for pieces.
+PATIENCE = 75       # Seconds without a new byte before giving up.
+GRACE = 25          # The same, once the archive has already failed.
+
+
+class Failed(Exception):
+    """A reason the app can explain."""
+
+
+class Stop:
+    requested = False
+
+    def stop(self, *_):
+        self.requested = True
+
+    def is_set(self):
+        # The parent keeps the pipe open. Stop on EOF even if it dies abruptly.
+        return self.requested or bool(select.select([sys.stdin], [], [], 0)[0])
+
+
+def emit(event, **details):
+    print(json.dumps(dict(event=event, **details)), flush=True)
+
+
+class Archive:
+    """HTTPS reads from one origin and its own storage hosts. Nothing else."""
+
+    def __init__(self, base=ORIGIN):
+        self.base = base
+        self.home = urlsplit(base)
+        self.stores = {}
+        bundle = Path("/etc/ssl/cert.pem")
+        context = ssl.create_default_context(cafile=str(bundle) if bundle.exists() else None)
+        archive = self
+
+        class Redirects(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, request, fp, code, msg, headers, url):
+                archive.allowed(url)
+                return super().redirect_request(request, fp, code, msg, headers, url)
+
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context), Redirects)
+
+    def allowed(self, url):
+        parts = urlsplit(url)
+        host = self.home.hostname
+        if parts.scheme != self.home.scheme or not (parts.hostname == host or (parts.hostname or "").endswith("." + host)):
+            raise Failed("origin")
+
+    def read(self, path, limit, start=None):
+        """The whole file, or exactly `limit` bytes from `start`."""
+        item, name = path.split("/", 1)
+        store = self.stores.get(item)
+        if store:
+            try:
+                return self.get(store + quote(name), limit, start)[0]
+            except (OSError, Failed):
+                self.stores.pop(item, None)
+        data, final = self.get(f"{self.base}/download/{quote(path)}", limit, start)
+        # The archive redirects each file to the host that stores the item.
+        # Later reads go straight there, which saves a round trip each time.
+        if final.endswith("/" + quote(name)):
+            self.stores[item] = final[:-len(quote(name))]
+        return data
+
+    def get(self, url, limit, start):
+        headers = {"User-Agent": "book-client/0.1", "Accept-Encoding": "identity"}
+        if start is not None:
+            headers["Range"] = f"bytes={start}-{start + limit - 1}"
+        request = urllib.request.Request(url, headers=headers)
+        with self.opener.open(request, timeout=30) as reply:
+            data = reply.read(limit + 1)
+            partial, final = reply.status == 206, reply.url
+        if start is None:
+            if len(data) > limit:
+                raise Failed("origin")
+            return data, final
+        if not partial and start:
+            raise Failed("origin")
+        if len(data) < limit:
+            raise Failed("origin")
+        return data[:limit], final
+
+
+def parse(raw, book):
+    """Accept only the torrent that the catalogue names, laid out as one item."""
+    try:
+        params = lt.load_torrent_buffer(raw, {"max_buffer_size": MAX_TORRENT, "max_pieces": 0x40000})
+        info = params.ti
+    except (RuntimeError, ValueError, TypeError):
+        raise Failed("integrity")
+    if str(info.info_hashes().v1) != book["btih"]:
+        raise Failed("changed")
+    if info.name() != book["id"] or not 1 <= info.num_files() <= 20000:
+        raise Failed("integrity")
+    return info
+
+
+def layout(info):
+    files = info.layout()
+    return [(i, files.file_path(i), files.file_offset(i), files.file_size(i),
+             bool(files.file_flags(i) & lt.file_flags_t.flag_pad_file)) for i in range(files.num_files())]
+
+
+def choose(info, book, kind):
+    exact, ending = KINDS[kind]
+    named = [f for f in layout(info) if f[1].lower().endswith(ending) and f[3] and not f[4]]
+    named.sort(key=lambda f: (f[1] != f"{book['id']}/{exact.format(book['id'])}", f[1].endswith("_bw.pdf"), -f[3]))
+    if not named:
+        raise Failed("format")
+    if named[0][3] > MAX_FILE[kind]:
+        raise Failed("size")
+    return named[0]
+
+
+def session(public, share=False):
+    category = lt.alert.category_t
+    return lt.session({
+        "listen_interfaces": "0.0.0.0:0,[::]:0" if public else "127.0.0.1:0",
+        "enable_dht": public, "dht_bootstrap_nodes": ROUTERS if public else "",
+        "enable_lsd": False, "enable_upnp": public and share, "enable_natpmp": public and share,
+        "user_agent": "libtorrent/" + lt.__version__, "announce_to_all_trackers": True,
+        "alert_mask": int(category.storage_notification | category.error_notification | category.status_notification),
+    })
+
+
+def params_for(folder, trackers, share=False):
+    params = lt.add_torrent_params()
+    params.save_path = str(folder)
+    params.trackers = list(trackers)
+    flags = lt.torrent_flags
+    params.flags &= ~(flags.paused | flags.auto_managed)
+    params.flags |= flags.override_trackers | flags.override_web_seeds | flags.default_dont_download
+    if not share:
+        params.flags |= flags.disable_lsd
+    return params
+
+
+def find_metadata(book, folder, archive, stop, public, trackers, peers=()):
+    """The torrent's file list, from the archive or from a reader who has it."""
+    saved = folder / "metadata.torrent"
+    if saved.exists() and saved.stat().st_size <= MAX_TORRENT:
+        try:
+            return parse(saved.read_bytes(), book), "local"
+        except Failed:
+            saved.unlink()
+    answer = {}
+
+    def ask():
+        try:
+            answer["raw"] = archive.read(f"{book['id']}/{book['id']}_archive.torrent", MAX_TORRENT)
+        except HTTPError as error:
+            answer["error"] = "gone" if error.code in (403, 404) else "network"
+        except (OSError, Failed):
+            answer["error"] = "network"
+
+    asking = threading.Thread(target=ask, daemon=True)
+    asking.start()
+    ses = session(public)
+    params = params_for(folder, trackers)
+    params.info_hashes = lt.info_hash_t(lt.sha1_hash(bytes.fromhex(book["btih"])))
+    handle = ses.add_torrent(params)
+    for peer in peers:
+        handle.connect_peer(peer)
+    expires = time.monotonic() + PATIENCE
+    problem = None
+    try:
+        while time.monotonic() < expires:
+            if stop.is_set():
+                raise Failed("cancelled")
+            if "raw" in answer:
+                raw = answer.pop("raw")
+                try:
+                    info = parse(raw, book)
+                    saved.write_bytes(raw)
+                    return info, "archive"
+                except Failed as error:
+                    # The archive rebuilt this item. Only readers can have the old version.
+                    problem = str(error)
+                    expires = min(expires, time.monotonic() + GRACE)
+            if "error" in answer:
+                problem = answer.pop("error")
+                expires = min(expires, time.monotonic() + GRACE)
+            if handle.status().has_metadata:
+                info = handle.torrent_file()
+                raw = lt.bencode({b"info": lt.bdecode(info.info_section())})
+                info = parse(raw, book)
+                saved.write_bytes(raw)
+                return info, "readers"
+            time.sleep(.05)
+        raise Failed(problem or "timeout")
+    finally:
+        ses.pause()
+        ses.remove_torrent(handle)
+
+
+class Pieces(threading.Thread):
+    """Fill the pieces readers have not supplied, in order, from the archive."""
+
+    def __init__(self, info, wanted, archive, missing, deliver):
+        super().__init__(daemon=True)
+        self.info, self.wanted, self.archive = info, wanted, archive
+        self.missing, self.deliver = missing, deliver
+        self.files = layout(info)
+        self.stopping = threading.Event()
+        self.problem = None
+        self.bytes = 0
+        self.lock = threading.Lock()
+
+    def span(self, start, end, pool):
+        """Bytes start to end of the torrent, from every file that overlaps them."""
+        parts = []
+        for _, path, offset, size, pad in self.files:
+            low, high = max(start, offset), min(end, offset + size)
+            while low < high:
+                stop = min(high, low + SLICE)
+                parts.append((path, low - offset, stop - low, pad))
+                low = stop
+
+        def part(entry):
+            path, begin, length, pad = entry
+            data = bytes(length) if pad else self.archive.read(path, length, begin)
+            with self.lock:
+                self.bytes += length
+            return data
+
+        return b"".join(pool.map(part, parts))
+
+    def run(self):
+        with ThreadPoolExecutor(4) as pool:
+            self.fill(pool)
+
+    def fill(self, pool):
+        length = self.info.piece_length()
+        failures = 0
+        while not self.stopping.is_set():
+            batch = []
+            for piece in self.wanted:
+                if self.missing(piece):
+                    if batch and (piece != batch[-1] + 1 or (len(batch) + 1) * length > BATCH):
+                        break
+                    batch.append(piece)
+                elif batch:
+                    break
+            if not batch:
+                return
+            start = batch[0] * length
+            end = min((batch[-1] + 1) * length, self.info.total_size())
+            before = self.bytes
+            try:
+                data = self.span(start, end, pool)
+            except (URLError, OSError, Failed) as error:
+                failures += 1
+                self.bytes = before
+                self.problem = "gone" if getattr(error, "code", 0) in (403, 404) else "network"
+                if failures == 4 or self.problem == "gone":
+                    return
+                self.stopping.wait(2 ** failures)
+                continue
+            failures = 0
+            self.problem = None
+            for i, piece in enumerate(batch):
+                chunk = data[i * length:(i + 1) * length]
+                if hashlib.sha1(chunk).digest() != self.info.hash_for_piece(piece):
+                    # The archive's copy no longer matches this torrent.
+                    self.problem = "changed"
+                    return
+                self.deliver(piece, chunk)
+
+
+def looks_right(path, kind):
+    with path.open("rb") as stream:
+        head = stream.read(4096)
+    if kind == "pdf":
+        return b"%PDF-" in head[:1024]
+    return b"\0" not in head
+
+
+def check_written(ses, handle, info, path, offset, size, wanted):
+    """SHA-256 of the file on disk, once every piece of it there is correct.
+
+    libtorrent reports a piece as done before its bytes reach the file. Pieces
+    inside the file are hashed from disk. The first and last can belong partly
+    to other files, so those are checked in memory and compared with the disk.
+    """
+    handle.flush_cache()
+    length = info.piece_length()
+    shared = {}
+    expected = [p for p in {wanted[0], wanted[-1]}
+                if p * length < offset or min((p + 1) * length, info.total_size()) > offset + size]
+    for piece in expected:
+        handle.read_piece(piece)
+    expires = time.monotonic() + 30
+
+    def correct(stream):
+        digest = hashlib.sha256()
+        for piece in wanted:
+            low = max(piece * length, offset)
+            high = min((piece + 1) * length, offset + size)
+            data = stream.read(high - low)
+            if piece in shared:
+                if data != shared[piece][low - piece * length:high - piece * length]:
+                    return None
+            elif hashlib.sha1(data).digest() != info.hash_for_piece(piece):
+                return None
+            digest.update(data)
+        return None if stream.read(1) else digest.hexdigest()
+
+    while time.monotonic() < expires:
+        for alert in ses.pop_alerts():
+            if isinstance(alert, (lt.file_error_alert, lt.torrent_error_alert)):
+                raise Failed("disk")
+            if isinstance(alert, lt.read_piece_alert) and alert.piece in expected:
+                data = bytes(alert.buffer)
+                if hashlib.sha1(data).digest() != info.hash_for_piece(alert.piece):
+                    raise Failed("disk")
+                shared[alert.piece] = data
+        if len(shared) == len(expected) and path.is_file() and not path.is_symlink():
+            with path.open("rb") as stream:
+                digest = correct(stream)
+            if digest:
+                return digest
+        time.sleep(.1)
+    raise Failed("disk")
+
+
+def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, trackers=TRACKERS, peers=()):
+    archive = archive or Archive()
+    emit("connecting")
+    info, found = find_metadata(book, folder, archive, stop, public, trackers, peers)
+    index, path, offset, size, _ = choose(info, book, kind)
+    emit("found", bytes=size, by=found)
+    ses = session(public)
+    params = params_for(folder, trackers)
+    params.ti = info
+    handle = ses.add_torrent(params)
+    handle.prioritize_files([4 if i == index else 0 for i in range(info.num_files())])
+    for peer in peers:
+        handle.connect_peer(peer)
+    wanted = list(range(offset // info.piece_length(), (offset + size - 1) // info.piece_length() + 1))
+    checking = (lt.torrent_status.checking_files, lt.torrent_status.checking_resume_data)
+    filler = None
+    started = moved = shown = time.monotonic()
+    done = -1
+    try:
+        while True:
+            if stop.is_set():
+                raise Failed("cancelled")
+            for alert in ses.pop_alerts():
+                if isinstance(alert, (lt.file_error_alert, lt.torrent_error_alert)):
+                    raise Failed("disk")
+            status = handle.status()
+            if status.errc.value():
+                raise Failed("disk")
+            now = time.monotonic()
+            if status.state in checking:
+                moved = started = now
+                time.sleep(.05)
+                continue
+            have = max(status.total_wanted_done, filler.bytes if filler else 0)
+            if have != done:
+                done, moved = have, now
+            if all(handle.have_piece(p) for p in wanted):
+                break
+            if not filler and now - started > HEAD_START and now - moved > 1:
+                filler = Pieces(info, wanted, archive, lambda p: not handle.have_piece(p),
+                                lambda p, data: handle.add_piece(p, data, lt.add_piece_flags_t.overwrite_existing))
+                filler.start()
+            if filler and not filler.is_alive() and not status.num_peers and now - moved > GRACE:
+                raise Failed(filler.problem or "timeout")
+            if now - moved > PATIENCE:
+                raise Failed(filler and filler.problem or "timeout")
+            if now - shown > .4:
+                shown = now
+                emit("progress", done=min(done, status.total_wanted), total=status.total_wanted, readers=status.num_peers)
+            time.sleep(.05)
+        from_archive = min(filler.bytes if filler else 0, status.total_wanted)
+        from_readers = handle.status().total_payload_download
+        target = folder / path
+        digest = check_written(ses, handle, info, target, offset, size, wanted)
+        if not looks_right(target, kind):
+            raise Failed("integrity")
+        emit("complete", path=path, bytes=size, sha256=digest, archive=from_archive, readers=from_readers)
+    finally:
+        if filler:
+            filler.stopping.set()
+        if handle:
+            ses.pause()
+            ses.remove_torrent(handle)
+
+
+def share(book, kinds, folder, stop, emit=emit, public=True, trackers=TRACKERS):
+    """Seed the files already on disk until the app says stop."""
+    info = parse((folder / "metadata.torrent").read_bytes(), book)
+    chosen = {choose(info, book, kind)[0] for kind in kinds}
+    ses = session(public, share=True)
+    params = params_for(folder, trackers, share=True)
+    params.ti = info
+    handle = ses.add_torrent(params)
+    handle.prioritize_files([4 if i in chosen else 0 for i in range(info.num_files())])
+    ready = shown = 0
+    try:
+        while not stop.is_set():
+            for alert in ses.pop_alerts():
+                if isinstance(alert, (lt.file_error_alert, lt.torrent_error_alert)):
+                    raise Failed("disk")
+            status = handle.status()
+            if not ready and status.is_finished:
+                ready = ses.listen_port()
+                emit("seeding", port=ready)
+            now = time.monotonic()
+            if ready and now - shown > 1:
+                shown = now
+                emit("sharing", uploaded=status.total_payload_upload, readers=status.num_peers)
+            time.sleep(.1)
+        emit("complete", uploaded=handle.status().total_payload_upload)
+    finally:
+        ses.pause()
+        ses.remove_torrent(handle)
+
+
+def check_job(job):
+    book = job["book"]
+    if (set(job) != {"action", "book", "kinds"} or set(book) != {"id", "btih"}
+            or job["action"] not in ("fetch", "share")
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", book["id"]) or ".." in book["id"]
+            or not re.fullmatch(r"[a-f0-9]{40}", book["btih"])
+            or not job["kinds"] or any(kind not in KINDS for kind in job["kinds"])
+            or (job["action"] == "fetch" and len(job["kinds"]) != 1)):
+        raise Failed("integrity")
+    return book
+
+
+if __name__ == "__main__":
+    stopper = Stop()
+    signal.signal(signal.SIGTERM, stopper.stop)
+    signal.signal(signal.SIGINT, stopper.stop)
+    try:
+        job = json.loads(sys.stdin.buffer.readline(4096))
+        target = check_job(job)
+        here = Path.cwd().resolve()
+        if job["action"] == "fetch":
+            fetch(target, job["kinds"][0], here, stopper)
+        else:
+            share(target, job["kinds"], here, stopper)
+    except Failed as error:
+        emit("error", reason=str(error))
+        sys.exit(1)
+    except Exception as error:
+        emit("error", reason="worker", detail=type(error).__name__)
+        sys.exit(1)

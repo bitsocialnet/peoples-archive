@@ -46,8 +46,11 @@ const mark = (name = 'person') =>
 // A plain cloth binding. The file digest picks one of the theme's six cloths, so
 // an edition keeps its place in the set. The longest word decides the title size.
 function cover(book) {
-  const { title, author, year, sha256 } = book;
+  const { author, year, sha256, btih } = book;
+  // Old title pages run on for lines. A binding shows the part before the first colon.
+  const [main] = book.title.split(/\s*[:;]\s|,\s(?:or|by|with|being|containing)\b/i);
+  const title = main.length > 64 ? main.slice(0, 62).replace(/\s+\S*$/, '') + '…' : main;
   const longest = Math.max(...title.split(/[\s-]/).map((word) => word.length));
   const size = Math.min(title.length > 34 ? 9 : title.length > 20 ? 11 : 14, Math.floor(134 / longest));
-  return `<span class="cover cloth-${parseInt(sha256.slice(3, 8), 16) % 6} type-${Math.max(5, size)}" aria-hidden="true"><span><b>${esc(title)}</b><i>${esc(author)}</i><i>${year}</i></span></span>`;
+  return `<span class="cover cloth-${parseInt((btih ?? sha256).slice(3, 8), 16) % 6} type-${Math.max(5, size)}" aria-hidden="true"><span><b>${esc(title)}</b><i>${esc(author)}</i><i>${year}</i></span></span>`;
 }

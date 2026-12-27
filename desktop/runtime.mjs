@@ -51,9 +51,10 @@ export function bundleRuntime(native) {
     cpSync(join(modelswarm, 'cli/src/modelswarm', name + '.py'), join(native, 'modelswarm', name + '.py'));
   cpSync(join(import.meta.dirname, 'src/torrent.py'), join(native, 'torrent.py'));
   cpSync(join(import.meta.dirname, 'src/peer_discovery.py'), join(native, 'peer_discovery.py'));
+  cpSync(join(import.meta.dirname, 'src/public.py'), join(native, 'public.py'));
   const prefix = execFileSync(
     binary,
-    ['-IBS', '-c', "import sys; sys.path.insert(0,'.'); import torrent; print(sys.base_prefix)"],
+    ['-IBS', '-c', "import sys; sys.path.insert(0,'.'); import torrent, public; print(sys.base_prefix)"],
     { cwd: native, encoding: 'utf8' },
   ).trim();
   if (realpathSync(prefix) !== realpathSync(join(native, 'python'))) throw Error('Python is not relocatable');

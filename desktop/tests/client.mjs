@@ -7,7 +7,9 @@ export const output = resolve(import.meta.dirname, '../../local/desktop');
 export const app = join(output, 'People’s Archive-darwin-arm64/People’s Archive.app');
 export const executablePath = join(app, 'Contents/MacOS/People’s Archive');
 
-export async function desktop(profile, config, run) {
+// The private-network tests run without the built-in catalogue, so every book
+// they see came from their own indexers. `catalogue: true` keeps it.
+export async function desktop(profile, config, run, { catalogue = false } = {}) {
   const client = await _electron.launch({
     executablePath,
     args: [
@@ -22,6 +24,7 @@ export async function desktop(profile, config, run) {
       PATH: '/usr/bin:/bin',
       LANG: 'en_US.UTF-8',
       ...(config ? { PA_CONNECTION: JSON.stringify(config) } : {}),
+      ...(catalogue ? {} : { PA_CATALOGUE: '' }),
     },
     timeout: 20000,
   });

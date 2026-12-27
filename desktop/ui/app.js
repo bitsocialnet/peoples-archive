@@ -4,7 +4,8 @@ const api = window.archive;
 const bytes = (n) =>
   n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 const short = (hash) => hash.slice(0, 9) + '…' + hash.slice(-6);
-const plural = (n, s) => n + ' ' + s + (n === 1 ? '' : 's');
+const plural = (n, s) => n.toLocaleString('en-US') + ' ' + s + (n === 1 ? '' : 's');
+const brief = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 const clean = (s) =>
   s
     .toLowerCase()
@@ -28,7 +29,19 @@ const labels = {
   cached: 'Saved index',
   invalid: 'Invalid catalogue',
   conflict: 'Conflicting revisions',
+  included: 'Included with the app',
 };
+// The catalogue inside the app. It has no publisher key, so it gets a fixed one.
+const BUILT_IN = 'archive.org';
+const builtIn = (c) => ({
+  key: BUILT_IN,
+  name: 'Internet Archive',
+  status: 'included',
+  available: c.ready,
+  count: c.count,
+});
+const formats = { pdf: 'Scanned pages (PDF)', text: 'Plain text' };
+const ROW_LIMIT = 1200;
 let state,
   route = 'browse',
   filter = '',
@@ -39,14 +52,88 @@ let state,
   facets = {},
   messages = new Map(),
   reading = null;
+// Rows of the built-in catalogue for the search in `key`, and how many match.
+let found = { key: '', rows: [], total: 0 },
+  asking = '',
+  format = localStorage.getItem('format') === 'text' ? 'text' : 'pdf';
 const saved = (id) => state.saved.find((r) => r.id === id);
 const busy = () => state.job && ['starting', 'connecting', 'seeding', 'stopping'].includes(state.job.phase);
 const clearFacets = () => {
-  facets = { author: '', local: false, talk: false };
+  facets = { author: '', local: false, talk: false, language: '', period: '' };
   opened = false;
 };
 clearFacets();
 const indexFor = (key) => state.indexes.find((x) => x.key === key);
+function receive(next) {
+  state = next;
+  if (state.catalogue) state.indexes.push(builtIn(state.catalogue));
+  for (const row of [...state.rows, ...state.saved]) if (row.item) complete(row);
+}
+// Catalogue rows arrive without the parts that every row in the interface has.
+function complete(row) {
+  row.sources = [{ key: BUILT_IN, name: 'Internet Archive' }];
+  if (row.files) row.bytes = Object.values(row.files).reduce((n, f) => n + f.bytes, 0);
+  return row;
+}
+const wantsCatalogue = () =>
+  !!state.catalogue &&
+  !state.catalogue.failed &&
+  route === 'browse' &&
+  (!filter || filter === BUILT_IN) &&
+  !facets.talk &&
+  !facets.local;
+const question = () => ({
+  text: $('query').value.trim(),
+  language: facets.language,
+  period: facets.period === '' ? '' : +facets.period,
+  author: facets.author,
+  order: { title: 'title', author: 'author', new: 'new', old: 'old' }[$('sort').value] ?? 'used',
+});
+// Books load most used first. A full first page in that order only needs a new
+// total at the end. Other lists are asked for again as more books arrive.
+const questionKey = () => {
+  const asked = question();
+  const { ready, complete } = state.catalogue;
+  const full = found.rows.length >= 60 && asked.order === 'used';
+  return JSON.stringify([asked, found.rows.length > 60 ? found.stamp : full ? complete : ready]);
+};
+async function ask() {
+  const key = questionKey();
+  if (asking === key) return;
+  asking = key;
+  const asked = question();
+  const { ready, complete: whole } = state.catalogue;
+  const result = await api.search(asked);
+  if (asking !== key) return;
+  asking = '';
+  const { rows, total } = result || { rows: [], total: 0 };
+  found = { ...found, rows: rows.map(complete), total, failed: !result };
+  found.stamp = rows.length >= 60 && asked.order === 'used' ? whole : ready;
+  found.key = JSON.stringify([asked, found.stamp]);
+  render();
+}
+// The filters' counts can take longer than the books, so they follow separately.
+async function count() {
+  const { key } = found;
+  if (found.counted === key) return;
+  found.counted = key;
+  const groups = await api.facets(question());
+  if (found.key !== key || !groups) return;
+  found.groups = groups;
+  render();
+}
+async function more() {
+  const { key, rows, total } = found;
+  if (asking || !wantsCatalogue() || rows.length >= Math.min(total, ROW_LIMIT)) return;
+  asking = key;
+  const result = await api.search({ ...question(), offset: rows.length });
+  if (asking !== key) return;
+  asking = '';
+  if (!result?.rows.length) return;
+  found.rows = [...rows, ...result.rows.map(complete)];
+  found.total = result.total;
+  render();
+}
 
 document.querySelectorAll('[data-icon]').forEach((n) => (n.innerHTML = icon(n.dataset.icon)));
 document.querySelectorAll('[data-mark]').forEach((n) => (n.innerHTML = mark('logo')));
@@ -65,11 +152,11 @@ function dot(status) {
   return `<span class="dot ${status}" aria-hidden="true"></span>`;
 }
 function nav() {
-  const offline = state.indexes.filter((i) => !i.available && i.status !== 'checking').length;
+  const offline = state.indexes.filter((i) => !i.available && !['checking', 'included'].includes(i.status)).length;
   paint(
     $('nav'),
     [
-      ['browse', 'books', 'Browse', state.rows.length],
+      ['browse', 'books', 'Browse', brief.format(state.rows.length + (state.catalogue?.ready ?? 0))],
       ['saved', 'mac', 'On this Mac', state.saved.length],
       ['indexes', 'nodes', 'Indexers', state.indexes.length],
     ]
@@ -84,7 +171,7 @@ function nav() {
     state.indexes
       .map(
         (i) =>
-          `<button data-action="filter" data-value="${i.key}" class="publisher" aria-current="${filter === i.key ? 'page' : 'false'}" title="${esc(i.name)} · ${labels[i.status]} · ${i.key}">${dot(i.status)}<span>${esc(i.name)}</span><small>${i.available || '–'}</small></button>`,
+          `<button data-action="filter" data-value="${i.key}" class="publisher" aria-current="${filter === i.key ? 'page' : 'false'}" title="${esc(i.name)} · ${labels[i.status]} · ${i.key}">${dot(i.status)}<span>${esc(i.name)}</span><small>${i.available ? brief.format(i.available) : '–'}</small></button>`,
       )
       .join('') || '<p>No active catalogues</p>',
   );
@@ -120,11 +207,14 @@ function nav() {
 function matched(skip) {
   const terms = clean($('query').value).split(' ');
   const indexes = route === 'indexes';
-  const rows = indexes ? state.indexes : route === 'saved' ? state.saved : state.rows;
+  const own = facets.local ? state.saved.filter((b) => b.item) : [];
+  const rows = indexes ? state.indexes : route === 'saved' ? state.saved : [...state.rows, ...own];
   const results = rows.filter((b) => {
     if (filter && skip !== 'filter' && !b.sources.some((s) => s.key === filter)) return false;
     if (facets.author && skip !== 'author' && b.author !== facets.author) return false;
     if (facets.local && skip !== 'local' && !saved(b.id)) return false;
+    if (facets.language && skip !== 'language' && b.language !== facets.language) return false;
+    if (facets.period !== '' && skip !== 'period' && periodOf(b.year) !== +facets.period) return false;
     if (facets.talk && skip !== 'talk' && !messages.has(b.pg)) return false;
     const search = clean(
       indexes
@@ -133,9 +223,7 @@ function matched(skip) {
             b.title,
             b.author,
             b.year,
-            b.pg,
-            'gutenberg pg txt',
-            b.sha256,
+            ...(b.item ? [b.item, b.volume] : [b.pg, 'gutenberg pg txt', b.sha256]),
             ...b.sources.map((s) => s.name),
           ].join(' '),
     );
@@ -162,8 +250,8 @@ function matched(skip) {
 
 function publisher(i) {
   return `<button class="entry${i.available ? '' : ' away'}" data-action="select" ${pressed(i.key)}>${mark()}
-    <span><strong>${esc(i.name)}</strong><small>${dot(i.status)}${labels[i.status]}</small><code>${short(i.key)}</code></span>
-    <span class="tag">${plural(i.available, 'edition')}</span></button>`;
+    <span><strong>${esc(i.name)}</strong><small>${dot(i.status)}${labels[i.status]}</small><code>${i.key === BUILT_IN ? i.key : short(i.key)}</code></span>
+    <span class="tag">${plural(i.available, i.key === BUILT_IN ? 'book' : 'edition')}</span></button>`;
 }
 function blank(heading, description, action = '', label = '', symbol = 'book') {
   return `<div class="blank">${icon(symbol)}<h3>${heading}</h3><p>${description}</p>${action ? `<button class="secondary" data-action="${action}">${label}</button>` : ''}</div>`;
@@ -190,24 +278,46 @@ function render() {
   $('notice').hidden = !notices.length;
   $('notice').textContent = notices.join(' ');
   const indexes = route === 'indexes';
+  const library = wantsCatalogue();
+  if (library && found.key !== questionKey()) {
+    ask();
+    // The answer takes a few milliseconds. Keep the last one on screen until then.
+    if (found.key) return;
+  }
   $('heading').textContent = indexes
     ? 'Indexers'
     : route === 'saved'
       ? 'On this Mac'
       : filter
         ? indexFor(filter).name
-        : 'All editions';
-  $('query').placeholder = indexes ? 'Search indexers' : 'Search title, author, year or book ID';
+        : state.catalogue
+          ? 'All books'
+          : 'All editions';
+  $('query').placeholder = indexes
+    ? 'Search indexers'
+    : state.catalogue
+      ? 'Search title, author or year'
+      : 'Search title, author, year or book ID';
   $('query').setAttribute('aria-label', indexes ? 'Search indexers' : 'Search books');
   $('sort').parentElement.hidden = indexes;
+  for (const option of $('sort').options) {
+    if (option.value === 'grouped') option.textContent = library ? 'Most used' : 'By work';
+    if (['talk', 'size'].includes(option.value)) option.hidden = library && !state.rows.length;
+  }
   visible = matched();
-  $('count').textContent = plural(visible.length, indexes ? 'indexer' : 'edition');
+  const { text, language, period, author } = question();
+  const everything = !text && !language && period === '' && !author;
+  const matches = visible.length + (!library ? 0 : everything ? state.catalogue.ready : found.total);
+  if (library) visible.push(...found.rows);
+  $('count').textContent = plural(matches, indexes ? 'indexer' : state.catalogue ? 'book' : 'edition');
   const id = (b) => (indexes ? b.key : b.id);
   const current = visible.find((b) => id(b) === selection) ?? visible[0];
   selection = current ? id(current) : '';
   const view = $('view').dataset;
   view.view = steps[state.trial] || !current ? 'blank' : indexes ? 'indexes' : opened ? 'record' : look.layout;
-  view.filters = String(!indexes && look.layout === 'list' && !opened && state.rows.length + state.saved.length > 0);
+  view.filters = String(
+    !indexes && look.layout === 'list' && !opened && (library || state.rows.length + state.saved.length > 0),
+  );
   if (steps[state.trial]) {
     paint(
       $('results'),
@@ -221,17 +331,28 @@ function render() {
     );
     paint($('detail'), '');
   } else if (current) {
-    paint($('results'), indexes ? visible.map(publisher).join('') : layouts[look.layout](visible));
+    paint($('results'), indexes ? visible.map(publisher).join('') : layouts[look.layout](visible) + ending(library));
     markSelection();
-    if (view.filters === 'true') drawFacets();
+    if (view.filters === 'true') {
+      drawFacets();
+      if (library) count();
+    }
     if (indexes) indexDetail(current);
     else bookDetail(current);
   } else {
     let empty;
-    if ($('query').value || facets.author || facets.local || facets.talk)
+    if (library && !state.catalogue.ready)
+      empty = blank('Opening the library', 'The first books appear in a moment.');
+    else if (library && found.failed)
+      empty = blank('Search stopped', 'Quit the app and open it again.');
+    else if ($('query').value || Object.values(facets).some((v) => v !== '' && v !== false))
       empty = blank(
         'No matches',
-        'Try fewer words, a year or a Gutenberg number.',
+        library && !state.catalogue.complete
+          ? 'The catalogue is still loading. More books become searchable every second.'
+          : state.catalogue
+            ? 'Try fewer words, or only a title or an author.'
+            : 'Try fewer words, a year or a Gutenberg number.',
         'clear',
         'Clear search and filters',
         'search',
@@ -277,17 +398,30 @@ function render() {
     paint($('detail'), '');
     if (view.filters === 'true') drawFacets();
   }
-  const available = state.indexes.filter((x) => x.available).length;
+  const signed = state.indexes.filter((x) => x.key !== BUILT_IN);
+  const available = signed.filter((x) => x.available).length;
+  const loading = state.catalogue && !state.catalogue.complete && !state.catalogue.failed;
   paint(
     $('footer'),
-    route === 'saved'
+    loading
+      ? `${icon('refresh')} Loading the catalogue: ${plural(state.catalogue.ready, 'book')} of ${state.catalogue.count.toLocaleString('en-US')}`
+      : route === 'saved'
       ? `${icon('mac')}${bytes(state.saved.reduce((n, b) => n + b.bytes, 0))} on this Mac`
       : state.status === 'syncing'
         ? `${icon('refresh')} Checking signed catalogues…`
         : available
-          ? `${icon('verified')}${available} of ${state.indexes.length} catalogues ${state.status === 'cached' ? 'cached' : 'verified'}<button class="link" data-action="route" data-value="indexes">View indexers ${icon('right')}</button>`
-          : `${icon('nodes')}Local search · Bitsocial discovery`,
+          ? `${icon('verified')}${available} of ${signed.length} catalogues ${state.status === 'cached' ? 'cached' : 'verified'}<button class="link" data-action="route" data-value="indexes">View indexers ${icon('right')}</button>`
+          : state.catalogue
+            ? `${icon('books')}${plural(state.catalogue.count, 'book')}. Your searches stay on this Mac.`
+            : `${icon('nodes')}Local search · Bitsocial discovery`,
   );
+}
+function ending(library) {
+  if (!library || found.total <= found.rows.length) return '';
+  const shown = found.rows.length.toLocaleString('en-US');
+  return found.rows.length >= ROW_LIMIT
+    ? `<p class="ending">These are the first ${shown} of ${plural(found.total, 'book')}. Search or filter to see others.</p>`
+    : '<p class="ending">Loading more…</p>';
 }
 function markSelection() {
   for (const n of $('results').querySelectorAll('[aria-pressed]'))
@@ -298,6 +432,17 @@ function fact(label, value) {
   return `<dt>${label}</dt><dd>${esc(value)}</dd>`;
 }
 function indexDetail(i) {
+  if (i.key === BUILT_IN) {
+    const { rights, created } = state.catalogue;
+    paint(
+      $('detail'),
+      `<div class="index-detail">${mark()}<h2>${i.name}</h2><p class="statusline">${dot('verified')}${labels.included}</p>
+      <p>A list of scanned books from archive.org. The app comes with it, so you can search before connecting to anyone. It is a list only: the books come from other readers or from archive.org.</p>
+      <button class="primary" data-action="filter" data-value="${i.key}"${disabled(!i.available)}>Browse ${plural(i.available, 'book')}${icon('right')}</button>
+      <dl>${fact('Copyright', rights.basis)}${fact('Country', 'United States rules, books up to ' + rights.publishedUpTo + '. Other countries can differ.')}${fact('Made on', created)}</dl></div>`,
+    );
+    return;
+  }
   const explanation = {
     verified:
       'The signed announcement matches the catalogue retrieved from IPFS. Check the publisher key before trusting an indexer.',
@@ -318,7 +463,89 @@ function indexDetail(i) {
     ${fact('Revision', i.revision + ' · ' + plural(i.count, 'listed edition'))}${fact('Catalogue SHA-256', i.sha256)}</dl></div>`,
   );
 }
+function heading(b) {
+  return `${opened ? `<button class="link back" data-action="shut">${icon('back')}Back to results</button>` : ''}
+    <div class="binding">${cover(b)}</div>
+    <header><h2 class="${b.title.length < 15 ? 'brief' : b.title.length > 34 ? 'long' : ''}">${esc(b.title)}</h2><p>${byline(b)}</p></header>`;
+}
+const failures = {
+  timeout: 'Nobody is sharing this book right now, and archive.org didn’t answer. Try again later.',
+  network: 'Couldn’t reach other readers or archive.org. Check your internet connection.',
+  gone: 'archive.org no longer offers this file, and no reader is sharing it right now.',
+  changed: 'archive.org has changed this file since the catalogue was made. Nothing was saved.',
+  format: 'This book doesn’t come in this format. Try the other one.',
+  size: 'This file is too large for the app.',
+  disk: 'The book couldn’t be written to this Mac. Check that there is enough free space.',
+  integrity: 'The file failed verification. Nothing was saved.',
+  worker: 'The transfer stopped unexpectedly. Try again.',
+};
+function publicDetail(b) {
+  const local = saved(b.id);
+  const files = local?.files ?? {};
+  const job = state.job?.id === b.id ? state.job : null;
+  const missing = Object.keys(formats).filter((kind) => !files[kind]);
+  let transfer = '';
+  if (job && busy()) {
+    const { phase, done = 0, total, readers = 0, uploaded = 0 } = job;
+    const from = readers ? ' from ' + plural(readers, 'reader') + ' and archive.org' : '';
+    const working =
+      phase === 'stopping'
+        ? 'Stopping…'
+        : phase === 'seeding'
+          ? `Sharing with ${plural(readers, 'reader')} · ${bytes(uploaded)} sent`
+          : phase === 'receiving'
+            ? `${bytes(Math.min(done, total))} of ${bytes(total)}${from}`
+            : job.action === 'seed'
+              ? 'Checking your copy…'
+              : 'Finding the book…';
+    transfer = `<div class="working"><span>${dot('verified')}${working}</span><button class="quiet" data-action="stop" ${disabled(phase === 'stopping')}>${icon('stop')} Stop</button></div>
+      ${job.action === 'download' ? `<progress aria-label="Download"${phase === 'receiving' ? ` max="${total}" value="${Math.min(done, total)}"` : ''}></progress>` : ''}`;
+  } else if (missing.length) {
+    const kind = missing.includes(format) ? format : missing[0];
+    const choice = local
+      ? ''
+      : `<fieldset class="formats"><legend>Format</legend>${Object.entries(formats)
+          .map(
+            ([key, label]) =>
+              `<label><input type="radio" name="format" value="${key}"${key === kind ? ' checked' : ''}><span>${label}</span></label>`,
+          )
+          .join('')}</fieldset>`;
+    transfer = `${choice}<button class="${local ? 'secondary' : 'primary'}" data-action="fetch" data-value="${kind}"${disabled(!!busy() || state.status === 'syncing')}>${icon('download')}${local ? 'Also get the ' + (kind === 'pdf' ? 'scanned pages (PDF)' : 'plain text') : 'Download'}</button>
+      ${local ? '' : '<p class="hint">Comes from other readers and archive.org. They can see your IP address, and readers can get pieces from you while it downloads.</p>'}`;
+  }
+  let note = '';
+  if (job?.phase === 'failed') note = `<p class="error" role="alert">${failures[job.reason]}</p>`;
+  else if (job?.phase === 'cancelled') note = '<p class="hint">Transfer cancelled.</p>';
+  else if (job?.phase === 'complete' && job.action === 'seed')
+    note = `<p class="hint">Sharing stopped · ${bytes(job.uploaded)} sent</p>`;
+  const open = `${files.text ? `<button class="${files.pdf ? 'secondary' : 'primary'}" data-action="read">${icon('book')}Read text</button>` : ''}`;
+  const pdf = files.pdf ? `<button class="primary" data-action="open-pdf">${icon('book')}Open PDF</button>` : '';
+  const tools =
+    local && !(job && busy())
+      ? `<div class="tools"><button class="quiet" data-action="reveal">${icon('folder')}Show in Finder</button><button class="quiet" data-action="seed"${disabled(!!busy())}>${icon('upload')}Share book</button></div>`
+      : '';
+  const facts = [
+    ['Language', b.language && languageName(b.language)],
+    ['Volume', b.volume],
+    ['Saved', local && `${bytes(local.bytes)}, ${Object.keys(files).map((kind) => (kind === 'pdf' ? 'PDF' : 'text')).join(' and ')}`],
+  ];
+  paint(
+    $('detail'),
+    `<div class="record">${heading(b)}
+    <aside><dl class="facts">${facts
+      .filter(([, value]) => value)
+      .map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`)
+      .join('')}</dl></aside>
+    <section class="get">${local ? `<div class="receipt">${icon('verified')}<span>Verified on this Mac<small>Matches the torrent in the catalogue</small></span></div>` : ''}
+    ${pdf}${open}${transfer}${note}${tools}
+    <button class="link" data-action="proof">File details ${icon('right')}</button></section></div>`,
+  );
+}
 function bookDetail(b) {
+  if (b.item) {
+    publicDetail(b);
+    return;
+  }
   const local = saved(b.id);
   const preferred = filter || sourceKey;
   const source = (local ?? b).sources.find((s) => s.key === preferred) ?? (local ?? b).sources[0];
@@ -377,9 +604,7 @@ function bookDetail(b) {
   paint(
     $('detail'),
     `<div class="record">
-    ${opened ? `<button class="link back" data-action="shut">${icon('back')}Back to results</button>` : ''}
-    <div class="binding">${cover(b)}</div>
-    <header><h2 class="${b.title.length < 15 ? 'brief' : b.title.length > 34 ? 'long' : ''}">${esc(b.title)}</h2><p>${esc(b.author)}, ${b.year}</p></header>
+    ${heading(b)}
     <aside><section class="holding"><p>${people(listed.sources.length)}<b>${listedBy(listed)}</b></p><ul>${holders.join('')}</ul></section>
     <dl class="facts"><div><dt>Format</dt><dd>Plain text</dd></div><div><dt>Size</dt><dd>${bytes(b.bytes)}</dd></div><div><dt>Edition</dt><dd>Gutenberg #${b.pg}</dd></div></dl></aside>
     <section class="get">${sources}
@@ -397,6 +622,17 @@ function modal(title, body) {
 }
 function proof(b) {
   const local = saved(b.id);
+  if (b.item) {
+    const files = Object.entries(local?.files ?? {});
+    modal(
+      'File details',
+      `<p>${esc(b.title)} · ${b.year}</p>
+      <p class="hint">Every piece is checked against the torrent ID below, so it doesn’t matter who sent it. The archive marks this book as out of copyright in the United States. Other countries can differ.</p>
+      <dl>${fact('Archive.org item', b.item)}${fact('BitTorrent ID', b.btih)}
+      ${files.map(([kind, f]) => fact(formats[kind], f.bytes.toLocaleString('en-US') + ' bytes') + fact('SHA-256', f.sha256) + fact('Received', `${bytes(f.readers)} from readers, ${bytes(f.archive)} from archive.org`)).join('')}</dl>`,
+    );
+    return;
+  }
   const source = (local ?? b).sources.find((s) => s.key === sourceKey);
   modal(
     'File details',
@@ -482,7 +718,7 @@ function failure() {
   );
 }
 async function handle(action, value) {
-  if (['open', 'get', 'read'].includes(action) && value) {
+  if (['open', 'get', 'read', 'open-pdf'].includes(action) && value) {
     if (value !== selection) sourceKey = '';
     selection = value;
     render();
@@ -510,7 +746,14 @@ async function handle(action, value) {
       break;
     case 'get':
       showRecord(true);
-      await api.download(selection, sourceKey);
+      if (b.item) await api.fetch(b.id, b.n, format);
+      else await api.download(selection, sourceKey);
+      break;
+    case 'fetch':
+      await api.fetch(b.id, b.n, value);
+      break;
+    case 'open-pdf':
+      if (!(await api.openItem(b.item))) failure();
       break;
     case 'edition':
       go('browse', '', state.rows.find((x) => x.pg === +value).id);
@@ -518,6 +761,7 @@ async function handle(action, value) {
       break;
     case 'sort':
       $('sort').value = value;
+      toTop();
       render();
       break;
     case 'settings':
@@ -559,12 +803,20 @@ async function handle(action, value) {
       await api.download(selection, sourceKey);
       break;
     case 'reveal':
-      if (!(await api.reveal(selection))) failure();
+      if (!(await (b.item ? api.revealItem(b.item, b.files.pdf ? 'pdf' : 'text') : api.reveal(selection)))) failure();
       break;
     case 'read':
       await read(b);
       break;
     case 'seed':
+      if (b.item) {
+        modal(
+          'Share this book?',
+          `<p>Other readers will be able to get <b>${esc(b.title)}</b> from you while this app is open. They can see your IP address. Sharing stops when you click Stop or quit.</p>
+          <button class="primary" data-action="share" data-value="${b.id}">${icon('upload')}Start sharing</button>`,
+        );
+        break;
+      }
       modal(
         'Seed this book?',
         `<p>Share your verified copy of <b>${esc(b.title)}</b> (${b.year}) with BitTorrent peers on this Mac. Sharing stops when you click Stop or quit.</p>
@@ -633,12 +885,15 @@ $('query').oninput = () => {
   toTop();
   render();
 };
-$('sort').onchange = render;
+$('sort').onchange = () => {
+  toTop();
+  render();
+};
 $('facets').onchange = ({ target }) => {
   const { facet } = target.dataset;
   const value = target.checked ? target.value : '';
   if (facet === 'filter') filter = value;
-  else facets[facet] = facet === 'author' ? value : !!value;
+  else facets[facet] = ['local', 'talk'].includes(facet) ? !!value : value;
   sourceKey = '';
   toTop();
   render();
@@ -646,7 +901,22 @@ $('facets').onchange = ({ target }) => {
 };
 $('detail').onchange = (e) => {
   if (e.target.id === 'source') sourceKey = e.target.value;
+  if (e.target.name === 'format') {
+    format = e.target.value;
+    localStorage.setItem('format', format);
+    render();
+    $('detail').querySelector('[name=format]:checked')?.focus();
+  }
 };
+// Results scroll in their own pane, or with the whole view on the shelves.
+document.addEventListener(
+  'scroll',
+  ({ target }) => {
+    if ([$('results'), $('view')].includes(target) && target.scrollHeight - target.scrollTop - target.clientHeight < 1200)
+      more();
+  },
+  true,
+);
 document.addEventListener('keydown', (e) => {
   if ($('modal').open || $('prefs').open) return;
   if (e.key === 'Escape') {
@@ -681,13 +951,13 @@ document.addEventListener('keydown', (e) => {
 api.onSearch(search);
 api.onSettings(() => !$('modal').open && appearance());
 api.onChange((next) => {
-  state = next;
+  receive(next);
   render();
 });
 api.view().then((initial) => {
   if (!state) {
-    state = initial;
-    if (state.saved.length && !state.connected) route = 'saved';
+    receive(initial);
+    if (state.saved.length && !state.connected && !state.catalogue) route = 'saved';
     if (look.layout === 'conversation') $('sort').value = 'talk';
     render();
   }
@@ -725,14 +995,15 @@ function paintText() {
   }
 }
 async function read(book) {
-  const text = await api.read(book.id);
+  const text = await (book.item ? api.readItem(book.item) : api.read(book.id));
   if (!text) return failure();
-  reading = book;
+  reading = book.item ? { ...book, sha256: saved(book.id).files.text.sha256 } : book;
   $('reader-title').textContent = book.title + ' · ' + book.year;
   $('reader').hidden = false;
   $('shell').inert = true;
   const start = /^\*\*\* START OF .+$/im.exec(text);
   const offset = start ? start.index + start[0].length : 0;
+  for (const action of ['top', 'body']) $('reader').querySelector(`footer [data-action=${action}]`).hidden = !start;
   const header = document.createElement('p');
   header.textContent = text.slice(0, offset);
   const body = document.createElement('section');
