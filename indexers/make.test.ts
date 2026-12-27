@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodePart } from '../catalogue/format.ts';
+import { decodePack, isWhitePage, packFor } from '../catalogue/covers.ts';
+import { decodePart, readManifest } from '../catalogue/format.ts';
 import type { Book } from '../catalogue/format.ts';
 import { gunzipSync } from 'node:zlib';
 import { openTorrent, readTorrent } from '../src/lib/torrent.ts';
-import { archiveBook, bencode, booksIn, guess, listOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
+import { archiveBook, bencode, booksIn, guess, listOf, packsOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
 
 const data = (size: number, fill: number) => Buffer.alloc(size, fill);
 async function* inTurn(blocks: Buffer[]) {
@@ -84,4 +85,29 @@ test('a short list goes into the post, a long one needs a place', async () => {
 });
 test('guesses from a file name', () => {
   assert.deepEqual([guess('a/Emma').title, guess('Emma').author, guess('H. G. Wells – The Time Machine [1895]').year], ['Emma', '', '1895']);
+});
+
+test('covers travel in packs, and only as pictures', async () => {
+  const jpeg = (n: number) => Uint8Array.from([0xff, 0xd8, 0xff, n]);
+  const covers = Array.from({ length: 130 }, (_, i) => (i === 61 ? undefined : i === 62 ? new TextEncoder().encode('<svg onload="x"/>') : jpeg(i)));
+  const { packs, files: made_ } = packsOf(covers);
+  assert.deepEqual(packs.map((p) => [p.first, p.count]), [[1, 60], [61, 60], [121, 10]]); // prettier-ignore
+  const pack = packFor(packs, 62);
+  assert.equal(pack, packs[1]);
+  assert.equal(packFor(packs, 131), undefined);
+  const back = decodePack(new Uint8Array(made_[1].data), packs[1]);
+  assert.deepEqual([back[0], back[1], back[2]], [jpeg(60), undefined, undefined]);
+  assert.throws(() => decodePack(new Uint8Array(made_[1].data).slice(0, -1), packs[1]), /Invalid covers/);
+  assert.throws(() => decodePack(new Uint8Array(made_[1].data), { count: 61 }), /Invalid covers/);
+  // Books without a cover need no pack, and a list with covers can still go into a post without them.
+  assert.deepEqual(packsOf(Array.from({ length: 60 }, () => undefined)).packs, []);
+  const { books } = booksIn(await openTorrent(await packed()), new Map());
+  assert.equal(stemOf(books[0].files![0]), 'My books/Jane Austen - Emma (1816)');
+  const made = listOf(books, about, [jpeg(1)]);
+  assert.equal(readManifest(made.manifest).covers.length, 1);
+  assert.ok(await postOf(made, []));
+});
+test('a nearly white page is not a cover', () => {
+  const page = (light: number) => Uint8ClampedArray.from(Array.from({ length: 400 }, (_, i) => (i < light * 4 ? 250 : 40)));
+  assert.deepEqual([isWhitePage(page(90)), isWhitePage(page(60))], [true, false]);
 });

@@ -7,6 +7,7 @@ import { facetNames } from '../../catalogue/store.ts';
 import type { FacetName } from '../../catalogue/store.ts';
 import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
+import { Covers } from '../../indexers/covers.ts';
 import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
 import type { Reading } from '../../indexers/network.ts';
@@ -14,7 +15,7 @@ import type { Bridge, Facets, Job, View } from '../bridge.ts';
 import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
-import { contents, entries, forget, keep, keepSetting, parts, setting } from './saved.ts';
+import { contents, entries, forget, keep, keepSetting, parts, pictures, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
@@ -66,8 +67,14 @@ export async function openLibrary(): Promise<Bridge> {
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
     save: keepSetting,
     kept: parts,
+    read: async (base, name) => {
+      const response = await fetch(base + name);
+      if (!response.ok) throw Error('network');
+      return new Uint8Array(await response.arrayBuffer());
+    },
     changed: update,
   });
+  const covers = new Covers({ ...pictures, packed: (list, n) => lists.cover(list, n), fetch: (url, init) => fetch(url, init) });
   const { questions } = lists;
   const view = (): View => ({
     trial: 'hidden',
@@ -142,6 +149,7 @@ export async function openLibrary(): Promise<Bridge> {
       const { rows, total } = await questions.ask('search', query);
       return { total, rows: rows.map(toPublicBook) };
     },
+    cover: (item, at, archive) => covers.get(item, at, archive),
     facets: async (query) => {
       const groups = await Promise.all(facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await questions.ask('facet', name, query)]));
       return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await questions.ask('counts', query) };

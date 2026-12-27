@@ -139,6 +139,8 @@ export type Library = {
   search: (query: Question) => Promise<FoundBooks | false>;
   facets: (query: Omit<Question, 'order' | 'offset'>) => Promise<Facets | false>;
   onChange: (fn: (view: View) => void) => void;
+  // A picture of the cover. archive.org is only asked if `archive` allows it.
+  cover: (id: string, at: Place | undefined, archive: boolean) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 };
 // The lists, and whom the app asks for them. Everything here is about reading: nothing is ever published.
 export type Indexing = {

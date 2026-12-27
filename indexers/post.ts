@@ -4,7 +4,7 @@
 // A longer one is named by its digest, with the places to get it from.
 // Whoever serves the list cannot change it without the digest giving that away.
 import { MAX_MANIFEST, MAX_PART_BYTES, SCHEMA, isCid, readManifest, toHex } from '../catalogue/format.ts';
-import type { Manifest } from '../catalogue/format.ts';
+import type { Manifest, Pack } from '../catalogue/format.ts';
 
 export const POST = 'peoples-archive/index/2';
 // Communities refuse posts over 40 KB. The signature and the title need some of that.
@@ -113,7 +113,7 @@ export async function getPart(post: Post, manifest: Manifest, index: number, { t
   if (cid) tries.push(async () => fromBase64(await text(cid)));
   return firstOf(tries, digest);
 }
-export const getPack = (post: Post, pack: { sha256: string; bytes: number }, signal?: AbortSignal): Promise<Bytes> =>
+export const getPack = (post: Post, pack: Pick<Pack, 'sha256' | 'bytes'>, signal?: AbortSignal): Promise<Bytes> =>
   firstOf(
     folders(post).map((base) => () => fetchBytes(`${base}${pack.sha256}.covers`, pack.bytes, signal)),
     pack.sha256,

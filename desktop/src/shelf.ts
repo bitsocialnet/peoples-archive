@@ -1,6 +1,7 @@
 // The main process's side of two threads: the one that searches the reader's
 // lists, and the one that reads Bitsocial.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { readManifest } from '../../catalogue/format.ts';
@@ -43,6 +44,7 @@ export class Shelf {
         writeFileSync(file + '.new', text, { mode: 0o600 });
         renameSync(file + '.new', file);
       },
+      read: async (base, name) => new Uint8Array(await readFile(join(base, name))),
       changed,
     });
   }

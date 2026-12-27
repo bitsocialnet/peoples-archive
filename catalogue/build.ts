@@ -3,7 +3,7 @@
 //   node catalogue/build.ts [indir] [outdir] [created]
 //
 // The same input and date give the same bytes, so anyone can check a build.
-// Covers are optional and come from covers-archive-org.ts, which runs first.
+// Covers are optional. covers-archive-org.ts adds them afterwards.
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';

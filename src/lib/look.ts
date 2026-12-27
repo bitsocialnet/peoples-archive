@@ -11,6 +11,8 @@ export type Look = {
   nav: NavName;
   mode: 'system' | 'light' | 'dark';
   size: 'small' | 'medium' | 'large';
+  // Which pictures of covers to show: any, only those that came with a list, or none.
+  covers: 'all' | 'packed' | 'none';
   theme: string;
   custom: CustomTheme[];
 };
@@ -79,6 +81,7 @@ export const options = {
   nav: ['rail', 'sidebar', 'top'],
   mode: ['system', 'light', 'dark'],
   size: ['small', 'medium', 'large'],
+  covers: ['all', 'packed', 'none'],
 } as const;
 export const MAX_CUSTOM = 24;
 
@@ -179,6 +182,7 @@ export function restoreLook(): Look {
     nav: oneOf(options.nav, stored.nav, 'rail'),
     mode: oneOf(options.mode, stored.mode, 'system'),
     size: oneOf(options.size, stored.size, 'medium'),
+    covers: oneOf(options.covers, stored.covers, 'all'),
     theme: [...themes, ...custom].find((t) => t.id === stored.theme)?.id ?? themes[0].id,
     custom,
   };

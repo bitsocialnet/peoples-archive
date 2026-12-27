@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { SCHEMA, encodePart } from '../catalogue/format.ts';
 import type { Book, Manifest } from '../catalogue/format.ts';
-import { bencode } from '../indexers/make.ts';
+import { bencode, packsOf } from '../indexers/make.ts';
 import type { Value } from '../indexers/make.ts';
 
 const sha1 = (data: Buffer) => createHash('sha1').update(data).digest();
@@ -31,7 +31,8 @@ export function item(id: string, title: string, sizes: { before: number; lines: 
   return { book, files, torrent, text };
 }
 
-export function catalogueOf(books: Book[]): Map<string, Buffer> {
+export function catalogueOf(books: Book[], covers: (Buffer | undefined)[] = []): Map<string, Buffer> {
+  const { packs, files } = packsOf(covers);
   const part = gzipSync(encodePart(books));
   const sha256 = createHash('sha256').update(part).digest('hex');
   const manifest: Manifest = {
@@ -42,11 +43,12 @@ export function catalogueOf(books: Book[]): Map<string, Buffer> {
     rights: { basis: 'Made up for a test', country: 'US', publishedUpTo: 1930 },
     count: books.length,
     parts: [{ sha256, bytes: part.length, count: books.length }],
-    covers: [],
+    covers: packs,
     withdrawn: [],
   };
   return new Map([
     ['manifest.json', Buffer.from(JSON.stringify(manifest))],
     [sha256 + '.part', part],
+    ...files.map((f) => [f.sha256 + '.covers', Buffer.from(f.data)] as const),
   ]);
 }

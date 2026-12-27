@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Page } from 'playwright-core';
 import type { Manifest } from '../../catalogue/format.ts';
 import { app, buttons, desktop, overflowing, resize } from './client.ts';
 import type { Session } from './client.ts';
@@ -20,6 +21,11 @@ const btih = '91e127c5341f6ca17909ac475f40533782edf335';
 const folder = join(profile, 'library/items', btih);
 const number = (text: string) => Number(text.replace(/\D/g, ''));
 
+async function covers(page: Page, which: 'All' | 'Built in') {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#set-covers label', { hasText: which }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+}
 async function browse(session: Session) {
   const { page, capture } = session;
   const started = Date.now();
@@ -30,6 +36,9 @@ async function browse(session: Session) {
   // The app opens on the home page. A search there leads to the list.
   await page.locator('.card').first().waitFor();
   console.log('Home page after', Date.now() - started, 'ms');
+  // Covers that came with the app. Nothing asks archive.org for more until the last part.
+  await covers(page, 'Built in');
+  if (manifest.covers.length) await page.locator('.card .cover img').first().waitFor();
   await page.locator('#home-query').fill('dictionary');
   await page.keyboard.press('Enter');
   await books.first().waitFor();
@@ -120,6 +129,16 @@ async function browse(session: Session) {
 
 async function download({ page, capture }: Session) {
   const button = buttons(page);
+  // These books are too far down the list for the covers that came with the app.
+  await page.locator('#query').fill('huckleberry');
+  await page
+    .locator('#results .book', { hasText: /huckleberry/i })
+    .first()
+    .waitFor();
+  const pictures = await page.locator('#results .cover img').count();
+  await covers(page, 'All');
+  await page.waitForFunction((n) => document.querySelectorAll('#results .cover img').length > n, pictures, { timeout: 30000 });
+  await capture('library-covers');
   await page.locator('#query').fill('rays of the eastern star');
   await page
     .locator('#count')
@@ -193,7 +212,7 @@ try {
       await browse(session);
       if (network) await download(session);
     },
-    { catalogue: true },
+    { catalogue: true, online: network },
   );
   await desktop(
     profile,

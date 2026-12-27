@@ -1,7 +1,9 @@
 // The reader's lists, together with the thread that searches them and the one
 // that reads Bitsocial. Both apps hold one of these. They differ in where things
 // are kept, and in how a thread is started.
+import { decodePack } from '../catalogue/covers.ts';
 import { BUILT_IN, readManifest } from '../catalogue/format.ts';
+import type { Pack } from '../catalogue/format.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
 import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked } from '../src/bridge.ts';
@@ -9,6 +11,7 @@ import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { Following } from './following.ts';
 import type { Reading } from './network.ts';
+import { sha256 } from './post.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
 export type NetworkThread = { ask: Questions<Reading>['ask']; close: () => void };
@@ -21,9 +24,12 @@ type Env = {
   standard?: Connections;
   save: (name: 'lists' | 'connections', text: string) => void | Promise<void>;
   changed: () => void;
-  // Parts of lists from communities, kept between visits by a browser.
+  // Parts and covers of lists, kept between visits by a browser.
   kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void> };
+  // A file that comes with the app.
+  read: (base: string, name: string) => Promise<Bytes>;
 };
+const OPEN_PACKS = 12;
 type Loaded = { ready: number; complete: boolean; rest?: number };
 const reasons = ['address', 'name', 'unknown', 'timeout'] as const;
 // Close the Bitsocial connection when nothing has used it for a while.
@@ -38,6 +44,7 @@ export class Lists implements Indexing {
   private readonly env: Env;
   private readonly loaded = new Map<string, Loaded>();
   private readonly broken = new Set<string>();
+  private readonly packs = new Map<string, Promise<(Bytes | undefined)[]>>();
   private network: { thread: NetworkThread; uses: number; timer?: ReturnType<typeof setTimeout> } | undefined;
   private sent = '';
   private checks: ReturnType<typeof setInterval> | undefined;
@@ -127,6 +134,31 @@ export class Lists implements Indexing {
       this.following.fail(key, error);
     }
   }
+  // The cover of the book in row `n` of a list, if it came with one.
+  async cover(key: string, n: number): Promise<Bytes | undefined> {
+    const found = this.following.pack(key, n);
+    if (!found) return undefined;
+    const { pack, base, get } = found;
+    const open = this.packs.get(pack.sha256) ?? this.openPack(pack, () => (base === undefined ? get() : this.env.read(base, pack.sha256 + '.covers')));
+    // The one that was used last goes to the end, and the first one out is the oldest.
+    this.packs.delete(pack.sha256);
+    this.packs.set(pack.sha256, open);
+    for (const old of this.packs.keys()) if (this.packs.size > OPEN_PACKS) this.packs.delete(old);
+    try {
+      return (await open)[n - pack.first];
+    } catch (error) {
+      this.packs.delete(pack.sha256);
+      throw error;
+    }
+  }
+  private async openPack(pack: Pack, get: () => Promise<Bytes>): Promise<(Bytes | undefined)[]> {
+    const kept = await this.env.kept?.get(pack.sha256);
+    const data = kept ?? (await get());
+    if ((await sha256(data)) !== pack.sha256) throw Error('integrity');
+    if (!kept) await this.env.kept?.put(pack.sha256, data).catch(() => {});
+    return decodePack(data, pack);
+  }
+
   // The search thread stopped. A new one, if there is one, has to be told everything again.
   stopped(again: boolean): void {
     this.questions.stop();

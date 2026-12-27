@@ -14,7 +14,7 @@ const policy = (desktop: boolean) =>
     "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval'"),
     // React sets a few sizes and the theme's colours through the DOM, which this allows.
     "style-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "font-src 'self'",
     desktop ? "connect-src 'none'" : "connect-src 'self' https: wss: ws://127.0.0.1:* ws://localhost:*",
     desktop ? "worker-src 'none'" : "worker-src 'self'",
@@ -53,7 +53,7 @@ const catalogue = (): Plugin => {
     configureServer: ({ middlewares }) => {
       // The catalogue's source code is in a folder of the same name, so leave other requests alone.
       middlewares.use('/catalogue', (request, response, next) => {
-        const name = /^\/(manifest\.json|[a-f0-9]{64}\.part)$/.exec(request.url ?? '')?.[1];
+        const name = /^\/(manifest\.json|[a-f0-9]{64}\.(?:part|covers))$/.exec(request.url ?? '')?.[1];
         if (!name) {
           next();
           return;
@@ -63,7 +63,7 @@ const catalogue = (): Plugin => {
           response.writeHead(404).end();
           return;
         }
-        response.writeHead(200, { 'content-type': name.endsWith('.part') ? 'application/octet-stream' : 'application/json', 'content-length': statSync(file).size });
+        response.writeHead(200, { 'content-type': name.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'content-length': statSync(file).size });
         createReadStream(file).pipe(response);
       });
     },

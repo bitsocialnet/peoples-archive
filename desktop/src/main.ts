@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { View } from '../../src/bridge.ts';
 import { readConnections } from '../../src/lib/network.ts';
+import { Covers } from '../../indexers/covers.ts';
 import { Controller } from './controller.ts';
 import { isKind } from './items.ts';
+import { pictures } from './pictures.ts';
 import { Shelf } from './shelf.ts';
 import { Trial } from './trial.ts';
 
@@ -48,6 +50,13 @@ async function start() {
     },
     () => archive.update(),
   ));
+  // The interface may not reach the network, and neither may its session, so covers have one of their own.
+  const outside = session.fromPartition('covers');
+  const covers = new Covers({
+    ...pictures(join(profile, 'covers')),
+    packed: (list, n) => lists.cover(list, n),
+    fetch: (url, init) => outside.fetch(url, init),
+  });
   await archive.load();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -72,6 +81,11 @@ async function start() {
         return archive.search(arg).catch(() => false);
       case 'facets':
         return archive.facets(arg).catch(() => false);
+      case 'cover': {
+        const { at, archive: mayAsk } = (key ?? {}) as { at?: { list?: unknown; n?: unknown }; archive?: unknown };
+        const place = typeof at?.list === 'string' && Number.isSafeInteger(at.n) ? { list: at.list, n: Number(at.n) } : undefined;
+        return typeof arg === 'string' ? covers.get(arg, place, mayAsk === true) : undefined;
+      }
       case 'fetch':
         return archive.fetch(arg, key).catch(() => false);
       case 'stop':

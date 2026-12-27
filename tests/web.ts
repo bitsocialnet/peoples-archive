@@ -37,7 +37,11 @@ for (const { book, files } of books) {
   mkdirSync(join(temp, 'archive', book.id), { recursive: true });
   for (const [name, data] of files) writeFileSync(join(temp, 'archive', book.id, name), data);
 }
-const catalogue = catalogueOf(books.map(({ book }) => book));
+const picture = readFileSync(join(home, 'public/apple-touch-icon.png'));
+const catalogue = catalogueOf(
+  books.map(({ book }) => book),
+  [undefined, picture],
+);
 
 const tracker = new Tracker({ udp: false, http: false, ws: true, stats: false });
 await new Promise<void>((done) => tracker.listen(0, '127.0.0.1', done));
@@ -52,10 +56,11 @@ type Archive = 'online' | 'offline' | 'altered' | 'rebuilt';
 const problems: string[] = [];
 const contexts: BrowserContext[] = [];
 const browser = await chromium.launch({ channel: 'chrome' });
-async function reader(archive: Archive, prepare?: () => void): Promise<{ page: Page; asked: string[] }> {
+async function reader(archive: Archive, prepare?: () => void): Promise<{ page: Page; asked: string[]; covers: string[] }> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   contexts.push(context);
   const asked: string[] = [];
+  const covers: string[] = [];
   if (prepare) await context.addInitScript(prepare);
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -65,6 +70,10 @@ async function reader(archive: Archive, prepare?: () => void): Promise<{ page: P
       return route.abort();
     }
     const [, way, id, name] = url.pathname.split('/');
+    if (name === '__ia_thumb.jpg') {
+      covers.push(id);
+      return archive === 'offline' ? route.abort() : route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: picture });
+    }
     asked.push(way + ' ' + name.slice(id.length));
     const found = books.find(({ book }) => book.id === id)?.files.get(name);
     // The real one lets a page read plain text at the usual address, and everything at the other.
@@ -82,7 +91,7 @@ async function reader(archive: Archive, prepare?: () => void): Promise<{ page: P
     if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text())) problems.push(message.text());
   });
   await page.goto(address + '#browse');
-  return { page, asked };
+  return { page, asked, covers };
 }
 const pick = async (page: Page, { book }: Item) => page.getByRole('button', { name: book.title }).first().click();
 const get = async (page: Page, wanted: Item) => {
@@ -144,6 +153,30 @@ async function refused(archive: Archive, message: RegExp) {
   await page.locator('#nav [data-value=saved]').click();
   await page.getByText('Your books live here').waitFor();
   console.log(`Refused · archive.org ${archive} · nothing saved`);
+}
+// Covers come from the catalogue, then from this browser, then from the archive.
+async function covered() {
+  const pictures = (page: Page) => page.locator('#results .cover img');
+  const { page, covers } = await reader('online');
+  await pictures(page).nth(2).waitFor();
+  assert.deepEqual(covers.toSorted(), [lone.book.id, long.book.id]);
+  await page.reload();
+  await pictures(page).nth(2).waitFor();
+  assert.equal(covers.length, 2, 'kept in this browser');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#set-covers label', { hasText: 'None' }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  assert.equal(await pictures(page).count(), 0);
+  // Someone who doesn’t want the archive to know sees only what came with the catalogue.
+  const shy = await reader('online', () => localStorage.setItem('look', '{"covers":"packed"}'));
+  await pictures(shy.page).first().waitFor();
+  await shy.page.waitForTimeout(500);
+  assert.deepEqual([await pictures(shy.page).count(), shy.covers], [1, []]);
+  // And without the archive, the others keep their cloth covers.
+  const cut = await reader('offline');
+  await pictures(cut.page).first().waitFor();
+  assert.deepEqual([await pictures(cut.page).count(), await cut.page.locator('#results .cover > span').count()], [1, 2]);
+  console.log('Covers · from the catalogue, the archive and this browser, or none');
 }
 async function story() {
   // One reader gets a book from the archive, reads it, and finds it again later.
@@ -258,7 +291,7 @@ async function altered() {
   console.log('Refused · altered text from a reader · then the right one from another');
 }
 try {
-  await Promise.all([story(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other readers/)]);
+  await Promise.all([story(), covered(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other readers/)]);
   assert.deepEqual(problems, []);
   console.log('PASS · web downloads and sharing · nothing left this Mac');
 } catch (error) {

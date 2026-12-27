@@ -12,15 +12,19 @@ export const app = join(output, 'People’s Archive-darwin-arm64/People’s Arch
 export const executablePath = join(app, 'Contents/MacOS/People’s Archive');
 
 // The private-network tests run without the built-in catalogue, so every book
-// they see came from their own indexers. `catalogue: true` keeps it.
-export async function desktop(profile: string, config: Connection | null, run: (session: Session) => Promise<void>, { catalogue = false } = {}): Promise<void> {
+// they see came from their own indexers. `catalogue: true` keeps it. Only
+// `online: true` lets Electron itself out, which is how covers arrive.
+export async function desktop(
+  profile: string,
+  config: Connection | null,
+  run: (session: Session) => Promise<void>,
+  { catalogue = false, online = false } = {},
+): Promise<void> {
   const client = await _electron.launch({
     executablePath,
     args: [
       '--user-data-dir=' + profile,
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-      '--proxy-server=http://127.0.0.1:1',
-      '--proxy-bypass-list=<-loopback>',
+      ...(online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>']),
     ],
     env: {
       HOME: profile,

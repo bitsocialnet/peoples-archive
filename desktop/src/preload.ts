@@ -6,6 +6,7 @@ const library: Library = {
   view: () => call('view'),
   search: (query) => call('search', query),
   facets: (query) => call('facets', query),
+  cover: (id, at, archive) => call('cover', id, { at, archive }),
   onChange: (fn) => void ipcRenderer.on('archive:change', (_, view: View) => fn(view)),
 };
 const books: Books = {

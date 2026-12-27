@@ -15,6 +15,7 @@
     "electron:build": "node desktop/build.ts",
     "catalogue:fetch": "node catalogue/archive-org.ts",
     "catalogue:build": "node catalogue/build.ts",
+    "catalogue:covers": "node catalogue/covers-archive-org.ts",
     "indexer": "node indexers/cli.ts",
     "icons": "node scripts/icons.ts",
     "test": "node --test 'catalogue/*.test.ts' 'indexers/*.test.ts' 'desktop/tests/*.test.ts' 'tests/*.test.ts' cross-app/reader.test.ts",

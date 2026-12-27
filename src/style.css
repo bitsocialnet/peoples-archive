@@ -721,6 +721,29 @@ h1 {
 .cover i:last-child {
   flex-shrink: 0;
 }
+/* A picture keeps its own shape and stands on the same line as the others. */
+.pictured {
+  overflow: visible;
+}
+.pictured::before {
+  content: none;
+}
+.cover img {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  max-height: 100%;
+  object-fit: cover;
+  border-radius: 3px;
+  outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  outline-offset: -1px;
+  animation: arrive 0.2s;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
 .cloth-0 {
   background: var(--cloth-0);
   color: var(--foil-0);
@@ -820,7 +843,8 @@ h1 {
 .tile:hover .cover {
   transform: translateY(-3px);
 }
-.tile[aria-pressed='true'] .cover {
+.tile[aria-pressed='true'] .cover:not(.pictured),
+.tile[aria-pressed='true'] .cover img {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

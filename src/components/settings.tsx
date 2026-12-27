@@ -92,7 +92,7 @@ const navs: Record<NavName, [name: string, drawing: ReactNode]> = {
   ],
 };
 
-type Setting = 'layout' | 'nav' | 'mode' | 'size' | 'theme';
+type Setting = 'layout' | 'nav' | 'mode' | 'size' | 'covers' | 'theme';
 function Pick<K extends Setting>({ name, value, drawing, children }: { name: K; value: Look[K]; drawing?: ReactNode; children: ReactNode }) {
   const chosen = useApp((s) => s.look[name]);
   const choose = () => {
@@ -113,7 +113,17 @@ function Pick<K extends Setting>({ name, value, drawing, children }: { name: K; 
     </label>
   );
 }
-function Segments<K extends 'mode' | 'size'>({ name, legend, entries, disabled }: { name: K; legend: string; entries: [Look[K], string][]; disabled?: boolean }) {
+function Segments<K extends 'mode' | 'size' | 'covers'>({
+  name,
+  legend,
+  entries,
+  disabled,
+}: {
+  name: K;
+  legend: string;
+  entries: [Look[K], string][];
+  disabled?: boolean;
+}) {
   return (
     <fieldset className='segments' id={'set-' + name} disabled={disabled}>
       <legend>{legend}</legend>
@@ -230,6 +240,22 @@ function Preferences() {
           ['large', 'Large'],
         ]}
       />
+      <Segments
+        name='covers'
+        legend='Pictures of covers'
+        entries={[
+          ['all', 'All'],
+          ['packed', 'Built in'],
+          ['none', 'None'],
+        ]}
+      />
+      <p className='hint'>
+        {look.covers === 'all'
+          ? 'Covers that didn’t come with a list are fetched from archive.org. It sees your IP address and which covers you look at.'
+          : look.covers === 'packed'
+            ? 'Only covers that came with a list, or that you have seen before. Nobody learns which books you look at.'
+            : 'Every book gets a plain cloth cover.'}
+      </p>
       <fieldset className='three'>
         <legend>Navigation</legend>
         {options.nav.map((id) => (

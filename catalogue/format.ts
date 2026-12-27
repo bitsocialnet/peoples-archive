@@ -20,7 +20,7 @@ export const MAX_PART_TEXT = 32 * 1024 * 1024;
 // other calendars or the date of a text rather than of the book.
 const FIRST_YEAR = 1450;
 export const MAX_PART_BYTES = 8 * 1024 * 1024;
-export const MAX_PACK_BYTES = 4 * 1024 * 1024;
+const MAX_PACK_BYTES = 4 * 1024 * 1024;
 export const MAX_MANIFEST = 512 * 1024;
 const COLUMNS = ['id', 'title', 'author', 'volume', 'year', 'language', 'btih', 'files'] as const;
 

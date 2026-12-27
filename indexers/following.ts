@@ -4,11 +4,12 @@
 // A list stays usable when its publisher or its community is offline. It goes
 // away when the post that announced it is taken back, and a newer post by the
 // same author, with the same name, replaces it.
+import { packFor } from '../catalogue/covers.ts';
 import { BUILT_IN, readManifest } from '../catalogue/format.ts';
-import type { Manifest } from '../catalogue/format.ts';
+import type { Manifest, Pack } from '../catalogue/format.ts';
 import type { Listed } from '../catalogue/thread.ts';
 import type { Community, Posted, Reading } from './network.ts';
-import { agree, getManifest, getPart, readPost } from './post.ts';
+import { agree, getManifest, getPack, getPart, readPost } from './post.ts';
 import type { Post } from './post.ts';
 
 const MAX_LISTS = 24;
@@ -50,6 +51,7 @@ export class Following {
   private entries: Entry[] = [];
   private readonly problems = new Map<string, Problem>();
   private readonly checking = new Set<string>();
+  private readonly manifests = new Map<string, Manifest>();
   // What the last look into a community found. Only these can be added.
   private readonly offered = new Map<string, { candidate: Candidate; community: Community }>();
   private readonly env: Env;
@@ -87,8 +89,8 @@ export class Following {
       on,
       problem: gone ? 'gone' : (this.problems.get(key) ?? ''),
       checking: this.checking.has(key),
-      ...(manifest && { manifest: readManifest(manifest) }),
-      ...(key === BUILT_IN && this.env.builtIn && { manifest: readManifest(this.env.builtIn.manifest) }),
+      ...(manifest && { manifest: this.read(manifest) }),
+      ...(key === BUILT_IN && this.env.builtIn && { manifest: this.read(this.env.builtIn.manifest) }),
       ...(source && { source: { ...source, post: readPost(source.content) } }),
     }));
   }
@@ -235,5 +237,20 @@ export class Following {
     const entry = this.entry(key);
     if (!entry?.source || !entry.manifest) throw Error('format');
     return getPart(readPost(entry.source.content), readManifest(entry.manifest), index, { text: (cid) => this.env.network().text(cid) });
+  }
+
+  // The pack of covers that has the book in row `n`, and a way to get it.
+  pack(key: string, n: number): { pack: Pack; base?: string; get: () => Promise<Uint8Array<ArrayBuffer>> } | undefined {
+    const list = this.lists().find((l) => l.key === key);
+    const pack = list && packFor(this.read(list.manifest).covers, n);
+    if (!pack) return undefined;
+    const post = this.entry(key)?.source?.content;
+    return { pack, base: list.base, get: () => (post ? getPack(readPost(post), pack) : Promise.reject(Error('network'))) };
+  }
+  // Manifests are read for every change on the screen, so each is only parsed once.
+  private read(text: string): Manifest {
+    const known = this.manifests.get(text) ?? readManifest(text);
+    this.manifests.set(text, known);
+    return known;
   }
 }

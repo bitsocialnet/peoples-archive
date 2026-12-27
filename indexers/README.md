@@ -29,6 +29,8 @@ For torrents and folders, the tool guesses titles from file names such as `Winso
 
 It knows EPUB, PDF, plain text, MOBI, AZW3, DjVu, CBZ, CBR, FB2 and DAISY.
 
+**Covers** are optional. Put a small JPEG, PNG or WebP picture next to a book in your folder, with the same name: `Emma.jpg` for `Emma.epub`. About 200 pixels wide is enough, and 60 KB is the limit. Covers are too large for a post, so they need a website (see [Longer lists](#longer-lists)). Scans from archive.org get their covers from there, and other books get a plain cloth cover.
+
 ## 2. Share the books
 
 A list only says where books are. Somebody has to share them:

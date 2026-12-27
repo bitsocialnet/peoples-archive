@@ -11,15 +11,16 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
+import { imageType } from '../catalogue/covers.ts';
 import { MAX_PART_TEXT, decodePart, readManifest } from '../catalogue/format.ts';
 import type { Book } from '../catalogue/format.ts';
 import { defaults, isNode, readerTrackers } from '../src/lib/network.ts';
 import { MAX_TORRENT, openTorrent } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
-import { archiveBook, booksIn, listOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
+import { archiveBook, booksIn, listOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
 import type { ArchiveItem, Details, Made } from './make.ts';
 import { isKey, isName, keyOf } from './network.ts';
-import { getManifest, getPart, isPlace, readPost } from './post.ts';
+import { getManifest, getPack, getPart, isPlace, readPost } from './post.ts';
 import { Publisher, newKey } from './publisher.ts';
 import type { Answering, Key } from './publisher.ts';
 
@@ -82,6 +83,19 @@ async function fromArchive(id: string): Promise<Book> {
   return archiveBook(await openTorrent(await get(`https://archive.org/download/${id}/${name}`)), record.metadata);
 }
 
+// A picture next to a book, with the same name. It has to be small, because readers get many at once.
+const MAX_COVER = 60_000;
+function coverIn(folder: string, book: Book, leave: (what: string, why: string) => void): Uint8Array | undefined {
+  // A torrent's paths start with the name of the folder it was made from.
+  const stem = join(dirname(folder), stemOf(book.files![0]));
+  const file = ['.jpg', '.jpeg', '.png', '.webp'].map((ending) => stem + ending).find((f) => existsSync(f));
+  if (!file) return undefined;
+  const data = readFileSync(file);
+  if (data.length <= MAX_COVER && imageType(data)) return data;
+  leave(file, `a cover has to be a JPEG, PNG or WebP picture of at most ${MAX_COVER / 1000} KB. About 200 pixels wide is enough.`);
+  return undefined;
+}
+
 const isBookFile = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
 async function pack(folder: string, target: string): Promise<Torrent> {
   const files = readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -108,6 +122,7 @@ async function make(target: string, given: string[]): Promise<void> {
   const known = new Map(existsSync(sheet) ? readCsv(readFileSync(sheet, 'utf8')).map((row) => [row.file, { ...row } as Details]) : []);
   const wanted = given.flatMap((g) => (/\.txt$/i.test(g) && existsSync(g) ? readFileSync(g, 'utf8').split('\n') : [g])).flatMap((line) => line.trim() || []);
   const books = new Map<string, Book>();
+  const covers = new Map<string, Uint8Array>();
   const details: Details[] = [];
   let left = 0;
   const leave = (what: string, why: string) => {
@@ -130,7 +145,11 @@ async function make(target: string, given: string[]): Promise<void> {
       : await openTorrent(new Uint8Array(readFileSync(file))).catch(() => stop(`${what} is not a torrent that the app can use. It needs a v1 torrent.`));
     if (torrent.closed) throw Error('It is a private torrent, so other readers could never find it.');
     const found = booksIn(torrent, known);
-    for (const book of found.books) books.set(book.id, book);
+    for (const book of found.books) {
+      books.set(book.id, book);
+      const cover = statSync(file).isDirectory() ? coverIn(file, book, leave) : undefined;
+      if (cover) covers.set(book.id, cover);
+    }
     details.push(...found.details);
     for (const path of found.skipped) leave(path, 'its name or its details can’t be used.');
     if (!found.books.length) throw Error('It has no books in it.');
@@ -149,8 +168,13 @@ async function make(target: string, given: string[]): Promise<void> {
   );
   if (!books.size) stop('There is nothing to list.');
   const order = [...books.values()];
-  const made = listOf(order, { name, about: values.about, created: new Date().toISOString().slice(0, 10), withdrawn: values.withdraw });
-  for (const old of readdirSync(target)) if (old.endsWith('.part')) rmSync(join(target, old));
+  const made = listOf(
+    order,
+    { name, about: values.about, created: new Date().toISOString().slice(0, 10), withdrawn: values.withdraw },
+    order.map(({ id }) => covers.get(id)),
+  );
+  for (const old of readdirSync(target)) if (/\.(?:part|covers)$/.test(old)) rmSync(join(target, old));
+  for (const { sha256: digest, data } of made.covers) writeFileSync(join(target, digest + '.covers'), data);
   for (const { sha256: digest, data } of made.parts) writeFileSync(join(target, digest + '.part'), data);
   writeFileSync(join(target, 'manifest.json'), made.manifest);
   if (details.length) {
@@ -158,14 +182,19 @@ async function make(target: string, given: string[]): Promise<void> {
     say(`Check the titles, authors, years and languages in ${sheet}. If you correct any, run this again.`);
   }
   say(`${count(order.length, 'book')} listed in ${target}${left ? `, ${left} left out` : ''}.`);
+  const fits = !!(await postOf(made, []));
+  if (covers.size)
+    say(`${count(covers.size, 'cover')} added. Readers only see ${covers.size === 1 ? 'it' : 'them'} if you put this folder on a website, and post it with --at.`);
   say(
-    (await postOf(made, []))
-      ? 'The list fits in a post, so you don’t need a website.'
+    fits
+      ? covers.size
+        ? 'Without covers, the list fits in a post and doesn’t need a website.'
+        : 'The list fits in a post, so you don’t need a website.'
       : 'The list is too long for a post. Put this folder on a website, and post it with --at.',
   );
 }
 
-function open(folder: string): Made & { books: Book[] } {
+function open(folder: string): Pick<Made, 'manifest' | 'parts'> & { books: Book[] } {
   const file = join(folder, 'manifest.json');
   if (!existsSync(file)) stop(`There is no list in ${folder}.`);
   const manifest = readFileSync(file, 'utf8');
@@ -200,6 +229,7 @@ async function reachable(content: string): Promise<void> {
     const manifest = readManifest(await getManifest(alone, none).catch(() => stop(`${place}manifest.json is not the one in your folder. Upload the folder again.`)));
     for (const i of manifest.parts.keys())
       await getPart(alone, manifest, i, none).catch(() => stop(`Part ${i + 1} at ${place} is missing or different. Upload the folder again.`));
+    for (const each of manifest.covers) await getPack(alone, each).catch(() => stop(`Some covers at ${place} are missing or different. Upload the folder again.`));
     say(`${place} has the whole list.`);
   }
 }

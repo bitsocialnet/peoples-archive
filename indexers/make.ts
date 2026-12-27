@@ -2,11 +2,14 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { author, language, title } from '../catalogue/build.ts';
+import { encodePack } from '../catalogue/covers.ts';
 import { PART_ROWS, SCHEMA, encodePart, endings, formatNames, isListedFile, readManifest, validBook } from '../catalogue/format.ts';
-import type { Book, Format, ListedFile, Manifest, Part } from '../catalogue/format.ts';
+import type { Book, Format, ListedFile, Manifest, Pack, Part } from '../catalogue/format.ts';
 import { fileOf, pathIn } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
 import { MAX_POST, POST, agree, manifestOf, readPost } from './post.ts';
+
+const digest = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 
 export type Value = number | string | Uint8Array | Value[] | { [key: string]: Value };
 export function bencode(value: Value): Buffer {
@@ -143,9 +146,32 @@ export function archiveBook(torrent: Torrent, item: ArchiveItem): Book {
   return book;
 }
 
-export type Made = { manifest: string; parts: { sha256: string; data: Buffer }[] };
-const digest = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
-export function listOf(books: readonly Book[], { name, about, created, withdrawn }: Pick<Manifest, 'name' | 'about' | 'created' | 'withdrawn'>): Made {
+// The name that a book's files share. A picture with the same name is its cover.
+export const stemOf = ({ format, path }: ListedFile): string => path.slice(0, -endings[format].length);
+
+export type Packed = { sha256: string; data: Uint8Array };
+const PER_PACK = 60;
+// Covers in the order of the books, starting with the first one.
+export function packsOf(covers: readonly (Uint8Array | undefined)[]): { packs: Pack[]; files: Packed[] } {
+  const packs: Pack[] = [];
+  const files: Packed[] = [];
+  for (let i = 0; i < covers.length; i += PER_PACK) {
+    const some = covers.slice(i, i + PER_PACK);
+    if (!some.some((c) => c?.length)) continue;
+    const data = encodePack(some);
+    const sha256 = digest(data);
+    packs.push({ sha256, bytes: data.length, first: i + 1, count: some.length });
+    files.push({ sha256, data });
+  }
+  return { packs, files };
+}
+
+export type Made = { manifest: string; parts: { sha256: string; data: Buffer }[]; covers: Packed[] };
+export function listOf(
+  books: readonly Book[],
+  { name, about, created, withdrawn }: Pick<Manifest, 'name' | 'about' | 'created' | 'withdrawn'>,
+  covers: readonly (Uint8Array | undefined)[] = [],
+): Made {
   const parts: (Part & { data: Buffer })[] = [];
   for (let i = 0; i < books.length; i += PART_ROWS) {
     const rows = books.slice(i, i + PART_ROWS);
@@ -153,13 +179,24 @@ export function listOf(books: readonly Book[], { name, about, created, withdrawn
     parts.push({ sha256: digest(data), bytes: data.length, count: rows.length, data });
   }
   const listed = parts.map(({ sha256, bytes, count }) => ({ sha256, bytes, count }));
-  const manifest = JSON.stringify({ schema: SCHEMA, name, about, created, rights: null, count: books.length, parts: listed, covers: [], withdrawn } satisfies Manifest);
+  const { packs, files } = packsOf(covers);
+  const manifest = JSON.stringify({
+    schema: SCHEMA,
+    name,
+    about,
+    created,
+    rights: null,
+    count: books.length,
+    parts: listed,
+    covers: packs,
+    withdrawn,
+  } satisfies Manifest);
   readManifest(manifest);
-  return { manifest, parts };
+  return { manifest, parts, covers: files };
 }
 
-// The text of the post. A list that fits goes into it whole, and then needs no other place.
-export async function postOf({ manifest, parts }: Made, at: readonly string[]): Promise<string | undefined> {
+// The text of the post. A list that fits goes into it whole, without covers, and then needs no other place.
+export async function postOf({ manifest, parts }: Pick<Made, 'manifest' | 'parts'>, at: readonly string[]): Promise<string | undefined> {
   const { name, about, created, count, withdrawn } = readManifest(manifest);
   const start = { schema: POST, name, about, created, count };
   if (at.length) {

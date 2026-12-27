@@ -1,3 +1,4 @@
+import { useCover } from '../lib/covers.ts';
 import { isPublic } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
 
@@ -44,9 +45,11 @@ export const Mark = ({ name = 'person' }: { name?: 'person' | 'logo' }) => (
 );
 export const Dot = ({ status }: { status: string }) => <span className={'dot ' + status} aria-hidden='true' />;
 
-// A plain cloth binding. The file digest picks one of the theme's six cloths, so
+// The book's own cover, if there is a picture of it. Until then, and otherwise, a
+// plain cloth binding. The file digest picks one of the theme's six cloths, so
 // an edition keeps its place in the set. The longest word decides the title size.
 export function Cover({ book }: { book: Book }) {
+  const [box, picture] = useCover(book);
   // Old title pages run on for lines. A binding shows the part before the first colon.
   const [main] = book.title.split(/\s*[:;]\s|,\s(?:or|by|with|being|containing)\b/i);
   const title = main.length > 64 ? main.slice(0, 62).replace(/\s+\S*$/, '') + '…' : main;
@@ -54,12 +57,16 @@ export function Cover({ book }: { book: Book }) {
   const size = Math.min(title.length > 34 ? 9 : title.length > 20 ? 11 : 14, Math.floor(134 / longest));
   const cloth = parseInt((isPublic(book) ? book.btih : book.sha256).slice(3, 8), 16) % 6;
   return (
-    <span className={`cover cloth-${cloth} type-${Math.max(5, size)}`} aria-hidden='true'>
-      <span>
-        <b>{title}</b>
-        <i>{book.author}</i>
-        <i>{book.year}</i>
-      </span>
+    <span ref={box} className={picture ? 'cover pictured' : `cover cloth-${cloth} type-${Math.max(5, size)}`} aria-hidden='true'>
+      {picture ? (
+        <img src={picture} alt='' draggable={false} />
+      ) : (
+        <span>
+          <b>{title}</b>
+          <i>{book.author}</i>
+          <i>{book.year || ''}</i>
+        </span>
+      )}
     </span>
   );
 }
