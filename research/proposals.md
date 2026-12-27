@@ -68,6 +68,17 @@ On December 27, 2026, on a copy of MintPass at `38181a4`, on chains that existed
 - In a test community that asks a question, the buyer posted without being asked, through [`@bitsocial/evm-contract-challenge`](https://github.com/bitsocialnet/evm-contract-challenge) 0.4.0. Someone without a pass was asked.
 - A year later, both stopped accepting the pass.
 
-**Not done:** a purchase page, wallets in the app, a whole directory vote between computers, and any deployment on a public or test network. Deploying needs a new entry in MintPass's `deploy/config.ts`, which is in another repository.
+**Built in this repository (ready once a contract is deployed):**
 
-One thing to know before choosing: a pass ties a public vote to a wallet address, and everything that wallet has done is public too. The app should suggest a separate wallet.
+- Canonical BSIP-18 criteria CID/topic derivation (`directories/shipped.ts`, `directories/voting.ts`), byte-identical to `@bitsocial/pubsub-voting` 0.8.3.
+- Live `@bitsocial/pubsub-voting` gossipsub sync, nomination tallying, and signed EIP-712 `Ballot` broadcasting wired into the Bitsocial node's Helia libp2p stack (`indexers/voting-node.ts`) for both the Mac app and the web app, verified with a two-peer convergence test (`directories/pubsub-voting.test.ts`).
+- In-app **Directories → Curator Pass (CPASS)** panel for configuring contract address, chain ID, and RPC URL, checking ERC-5192 pass balance, connecting an EIP-1193 wallet (`window.ethereum`), and casting/broadcasting signed votes.
+
+**Checklist for Tom before public `CPASS` launch (external to this repo):**
+
+1. Complete legal review and decide whether to create a dedicated Safe with the same signers for `CPASS` proceeds.
+2. Confirm final `CPASS` pricing/plans and add the entry to [`bitsocialnet/mintpass`](https://github.com/bitsocialnet/mintpass) (`deploy/config.ts`).
+3. Deploy the MintPass contract (first on a testnet such as Base Sepolia, then mainnet) and set its deployed address & chain ID in `CURATOR_PASS` (`directories/shipped.ts`) — until then, testers can paste any testnet contract address directly in **Directories → Curator Pass (CPASS)**.
+4. Publish a purchase/mint page for buying a pass (or link to the MintPass UI).
+
+One thing to know before choosing: a pass ties a public vote to a wallet address, and everything that wallet has done is public too. The app suggests using a separate wallet.

@@ -80,6 +80,10 @@ corepack yarn indexer mirror community-name.bso "Early comics" ~/mirror-folder
 corepack yarn indexer continue ~/mirror-folder --to community-name.bso --at https://your-mirror.example/comics/
 ```
 
+## Browse sharded collections and HTTPS mirrors directly
+
+You can also serve a sharded `collection.json` (built with `corepack yarn catalogue:import --shard-by ...`) or a mirrored `manifest.json` folder over any HTTPS host with CORS enabled (`access-control-allow-origin: *`). Readers open **Indexers → Browse collection**, paste the URL, pick which shards to follow (for example by language or year), and add them directly. Every shard manifest and `.part` file is verified by SHA-256 before indexing, and can still be mirrored or continued later.
+
 ## 4. Change it
 
 - **Update:** make the list again with the same name, and post it again. Readers' apps replace the old one.

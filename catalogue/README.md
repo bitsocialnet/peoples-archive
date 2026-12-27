@@ -38,7 +38,7 @@ corepack yarn catalogue:import arxiv feed.xml local/arxiv
 corepack yarn catalogue:import doab doab.csv local/doab
 ```
 
-Use `--shard-by size|language|year` and `--shard-size <n>` to split large datasets into independently verifiable shards that load smoothly on both Mac and web.
+Use `--shard-by size|language|year` and `--shard-size <n>` to split large datasets into independently verifiable shards (`collection.json` + per-shard `manifest.json` and `.part` files) that load smoothly on both Mac and web. Readers can open any hosted `collection.json` or mirrored `manifest.json` directly inside the app via **Indexers → Browse collection** and subscribe only to the shards they want.
 
 **The manifest** is a small JSON file that names the parts.
 
