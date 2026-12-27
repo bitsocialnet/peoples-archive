@@ -19,7 +19,7 @@ export const isPublic = <T extends { item?: string } | undefined>(book: T): book
 export type Library = Omit<View, 'indexes' | 'saved'> & { indexes: Indexer[]; saved: Book[] };
 export type Messages = ReadonlyMap<number, Message[]>;
 
-export type Route = 'home' | 'browse' | 'saved' | 'indexes' | 'keep';
+export type Route = 'home' | 'browse' | 'saved' | 'indexes' | 'keep' | 'people';
 export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'size';
 export type Choices = { author: string; local: boolean; talk: boolean; language: string; period: string; format: Format | '' };
 export const noChoices: Choices = { author: '', local: false, talk: false, language: '', period: '', format: '' };

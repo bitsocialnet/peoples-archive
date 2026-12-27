@@ -1,0 +1,76 @@
+// A profile and its copies, on a private network on this Mac.
+//
+//     corepack yarn test:profiles
+//
+// Four computers, each with the program that comes with the Mac app: the owner,
+// a follower, and two strangers. They only know a router. Nothing leaves this Mac.
+import assert from 'node:assert/strict';
+import { setTimeout as pause } from 'node:timers/promises';
+import { newKey } from '../indexers/publisher.ts';
+import { allOff, Computer, step, texts } from './computer.ts';
+
+try {
+  const { privateKey, author: key } = await newKey();
+  const [owner, follower] = [new Computer('owner'), new Computer('follower')];
+  await Promise.all([owner.on(), follower.on()]);
+  step('Two nodes started');
+  const made = await owner.host.create({ name: 'Ada', about: 'Keeps old novels' }, privateKey);
+  assert.deepEqual([made.key, made.name, made.about, made.notes], [key, 'Ada', 'Keeps old novels', []]);
+  step('A profile, made on the owner’s computer');
+  const [first] = (await owner.host.post('I keep the 1831 Frankenstein.')).notes;
+  assert.equal(first.text, 'I keep the 1831 Frankenstein.');
+  // Notes are in order by the second.
+  await pause(1100);
+  assert.deepEqual(texts(await owner.host.post('And a second note.')), ['And a second note.', 'I keep the 1831 Frankenstein.']);
+  assert.deepEqual(texts(await owner.host.erase(first.cid)), ['And a second note.']);
+  assert.equal((await owner.host.edit({ name: 'Ada L.', about: '' })).name, 'Ada L.');
+  step('Two notes, one deleted, and another name');
+
+  await assert.rejects(follower.host.look('nonsense'), /address/);
+  assert.equal((await follower.host.look(key)).name, 'Ada L.');
+  step('Somebody looked it up through the router');
+  await follower.host.follow(key);
+  const heard = await follower.hears('followed', (p) => p.name === 'Ada L.');
+  assert.ok(heard.event === 'followed' && Object.keys(heard.kept.records).length === 2 && heard.kept.files.length === 1);
+  const { notes } = await owner.host.post('A third note.');
+  const latest = await follower.hears('followed', (p) => texts(p).includes('A third note.'));
+  assert.equal(notes.length, 2);
+  assert.ok(latest.event === 'followed');
+  step('A follower keeps a copy, and gets the next note');
+
+  await owner.off();
+  step('The owner’s computer is off');
+  const stranger = await new Computer('stranger').on();
+  const seen = await stranger.host.look(key);
+  assert.deepEqual(texts(seen), ['A third note.', 'And a second note.']);
+  assert.equal(seen.seen, latest.profile.seen);
+  step('A stranger still finds the profile, from the follower');
+  await stranger.off();
+
+  await follower.off();
+  await follower.on();
+  await follower.host.follow(key, latest.kept);
+  await pause(3000);
+  const another = await new Computer('another').on();
+  assert.deepEqual(texts(await another.host.look(key)), ['A third note.', 'And a second note.']);
+  step('Also after the follower’s computer was off');
+
+  await owner.on();
+  assert.equal((await owner.host.resume(privateKey)).notes.length, 2);
+  await owner.host.post('Back again.');
+  await follower.hears('followed', (p) => texts(p).includes('Back again.'));
+  step('The owner is back, and the follower hears it');
+  await owner.off();
+
+  // The same key on another Mac, without anything else from the old one.
+  const replaced = await new Computer('replacement').on();
+  await replaced.host.create({ name: 'Ada', about: 'On a new Mac' }, privateKey);
+  await replaced.host.post('This is my new Mac.');
+  await follower.hears('followed', (p) => p.about === 'On a new Mac' && texts(p)[0] === 'This is my new Mac.');
+  step('A saved key took the profile to another computer');
+  await replaced.host.remove();
+  await follower.hears('followed', (p) => p.name === 'Deleted profile' && !p.notes.length);
+  step('Deleted, and the follower has the empty version');
+} finally {
+  await allOff();
+}

@@ -236,6 +236,8 @@ const actions = {
   guide: async (guide) => {
     if (!(await mac().openGuide(guide as Guide))) failure();
   },
+  people: () => go('people'),
+  'ask-delete-profile': () => commit({ dialog: { kind: 'delete-profile' } }),
   close: () => commit({ dialog: null }),
   settings: () => commit({ settings: true }),
   'close-settings': () => commit({ settings: false }),

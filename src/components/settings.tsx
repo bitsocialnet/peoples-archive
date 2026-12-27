@@ -8,6 +8,7 @@ import { app, commit, restyle, useApp } from '../store.ts';
 import { Act } from './act.tsx';
 import { Dialog } from './dialogs.tsx';
 import { Icon } from './graphics.tsx';
+import { Background } from './people.tsx';
 import { layoutNames } from './results.tsx';
 
 type Part = 'part' | 'panel' | 'key';
@@ -213,6 +214,7 @@ function Preferences() {
   const look = useApp((s) => s.look);
   const system = useApp((s) => s.dark);
   const mac = useApp((s) => s.mac);
+  const people = useApp((s) => s.library?.people);
   const own = customTheme(look);
   return (
     <>
@@ -293,6 +295,12 @@ function Preferences() {
         <p id='mode-note' className='hint'>
           Your own theme looks the same in light and dark.
         </p>
+      )}
+      {people && (
+        <section className='more'>
+          <h3>In the background</h3>
+          <Background people={people} />
+        </section>
       )}
       <section className='more'>
         <h3>Connections</h3>

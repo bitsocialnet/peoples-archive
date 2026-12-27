@@ -5,6 +5,14 @@ export const plural = (n: number, thing: string): string => number(n) + ' ' + th
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 export const brief = (n: number): string => compact.format(n);
 export const day = (seconds: number): string => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// A node signs a new version of a profile every few minutes. Nothing here needs to be more exact than an hour.
+export function lastSeen(seconds: number, now = Date.now() / 1000): string {
+  const hours = Math.floor((now - seconds) / 3600);
+  if (hours < 1) return 'Online within the last hour';
+  if (hours < 48) return `Last online ${plural(hours, 'hour')} ago`;
+  if (hours < 24 * 60) return `Last online ${plural(Math.floor(hours / 24), 'day')} ago`;
+  return 'Last online ' + day(seconds);
+}
 // Search ignores case, accents and punctuation.
 export const clean = (text: string): string =>
   text

@@ -10,8 +10,8 @@ import electron from 'electron/package.json' with { type: 'json' };
 import { build } from 'vite';
 import type { Plugin } from 'vite';
 import project from '../package.json' with { type: 'json' };
-import { draw, drawing } from '../scripts/icons.ts';
-import { bundleRuntime } from './runtime.ts';
+import { draw, drawing, silhouette } from '../scripts/icons.ts';
+import { bundleKubo, bundleRuntime } from './runtime.ts';
 import type { TrialManifest } from './src/trial.ts';
 
 const root = import.meta.dirname;
@@ -69,7 +69,7 @@ function icon(temp: string): string[] {
   return [plain];
 }
 
-// Everything the main process needs goes into four files, so nothing is installed next to them.
+// Everything the main process needs goes into five files, so nothing is installed next to them.
 // pkc-js brings code for opening ports on a home router and for WebRTC. The app
 // uses neither, and both would need files of their own at run time.
 const unused: Plugin = {
@@ -87,7 +87,7 @@ async function bundle(entry: string, output: string, dir: string) {
     configFile: false,
     root: home,
     // pkc-js has an eval in a part that only runs a community. The bundler warns about it.
-    logLevel: entry === 'network-worker.ts' ? 'error' : 'warn',
+    logLevel: ['network-worker.ts', 'host-worker.ts'].includes(entry) ? 'error' : 'warn',
     publicDir: false,
     plugins: [unused],
     ssr: { noExternal: true },
@@ -113,7 +113,12 @@ async function make() {
     await bundle('main.ts', 'main.cjs', dir);
     await bundle('store-worker.ts', 'store.cjs', dir);
     await bundle('network-worker.ts', 'network.mjs', dir);
+    await bundle('host-worker.ts', 'host.mjs', dir);
     await bundle('preload.ts', 'preload.cjs', dir);
+    draw(silhouette, [
+      { size: 18, to: join(dir, 'trayTemplate.png') },
+      { size: 36, to: join(dir, 'trayTemplate@2x.png') },
+    ]);
     const manifest: TrialManifest = {
       root: digest(home),
       bin: relative(home, dirname(process.execPath)),
@@ -141,6 +146,7 @@ async function make() {
     });
     const resources = join(output, name + '.app', 'Contents/Resources');
     const python = bundleRuntime(join(resources, 'native'));
+    const kubo = bundleKubo(join(resources, 'native'));
     // The built-in catalogue, if catalogue/build.ts has made one. It is checked
     // again part by part when the app first reads it.
     const catalogue = join(home, 'local/catalogue/build');
@@ -155,7 +161,8 @@ async function make() {
     if (existsSync(license)) cpSync(license, join(notices, 'Python.txt'));
     writeFileSync(
       join(notices, 'BUILD.txt'),
-      ['Local development build. No updater. Do not redistribute.', 'Electron ' + electron.version, 'Python ' + python, 'libtorrent 2.1.1'].join('\n') + '\n',
+      ['Local development build. No updater. Do not redistribute.', 'Electron ' + electron.version, 'Python ' + python, 'libtorrent 2.1.1', 'Kubo ' + kubo].join('\n') +
+        '\n',
     );
     execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', '--timestamp=none', app], { stdio: ['ignore', 'ignore', 'inherit'] });
     execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });

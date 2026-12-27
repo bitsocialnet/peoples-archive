@@ -1,0 +1,182 @@
+// Profiles in the packaged Mac app and in the web app, with other computers on
+// a private network on this Mac.
+//
+//     corepack yarn electron:build && node desktop/tests/people.ts
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { chromium } from 'playwright-core';
+import type { Page } from 'playwright-core';
+import { build } from 'vite';
+import { newKey } from '../../indexers/publisher.ts';
+import type { PeopleInfo } from '../../src/bridge.ts';
+import { catalogueOf, item } from '../../tests/fixture.ts';
+import { allOff, Computer, network, step, temp, texts } from '../../tests/computer.ts';
+import { serve } from '../../tests/site.ts';
+import { desktop, output, resize } from './client.ts';
+import type { Session } from './client.ts';
+
+const home = resolve(import.meta.dirname, '../..');
+const profile = join(temp, 'mac');
+mkdirSync(profile);
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+const mac = (run: (session: Session) => Promise<void>) => desktop(profile, null, run, { only: network });
+const saved = () => JSON.parse(readFileSync(join(profile, 'people/people.json'), 'utf8')) as PeopleInfo;
+// Opening at login is a setting of the whole Mac, so the test only watches what the app asks for.
+const watchLogin = ({ client }: Session) =>
+  client.evaluate(({ app }) => {
+    const asked: unknown[] = [];
+    Object.assign(globalThis, { asked });
+    app.setLoginItemSettings = (settings) => void asked.push(settings.openAtLogin);
+  });
+const askedLogin = ({ client }: Session) => client.evaluate(() => (globalThis as unknown as { asked: unknown[] }).asked);
+
+try {
+  const { privateKey, author: friend } = await newKey();
+  const other = await new Computer('friend').on();
+  await other.host.create({ name: 'Grace', about: 'Reads on trains' }, privateKey);
+  await other.host.post('Little Nemo is complete now.');
+  let mine = '';
+  const file = join(profile, 'my key.txt');
+
+  await mac(async (session) => {
+    const { page, client, capture } = session;
+    await watchLogin(session);
+    assert.ok(!existsSync(join(profile, 'people')), 'nothing starts by itself');
+    await page.locator('#people').click();
+    await page.getByText('What others will see').waitFor();
+    assert.match(await page.locator('#create').innerText(), /IP address[\s\S]*VPN/);
+    await capture('people-before');
+    await page.locator('#create input[name=name]').fill('Ada');
+    await page.locator('#create textarea').fill('Keeps old novels.\nMostly the 1830s.');
+    await press(page, 'Make a public profile');
+    await page.locator('#own h2', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
+    step('Made a profile in the Mac app');
+    await page.locator('#own textarea').fill('I keep the 1831 Frankenstein.');
+    await press(page, 'Post publicly');
+    await page.locator('#own .notes', { hasText: '1831 Frankenstein' }).waitFor();
+    mine = saved().own?.key ?? '';
+
+    await client.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
+    }, file);
+    await press(page, 'Save your key');
+    for (let i = 0; i < 50 && !existsSync(file); i++) await pause(100);
+    assert.match(readFileSync(file, 'utf8'), new RegExp(`Address: ${mine}\nKey: [A-Za-z0-9+/]{43}=`));
+
+    const address = page.locator('#look input');
+    await address.fill('hello');
+    await press(page, 'Open');
+    await page.getByText('That isn’t an address.').waitFor();
+    await address.fill(friend);
+    await press(page, 'Open');
+    await page.locator('#look h2', { hasText: 'Grace' }).waitFor({ timeout: 60_000 });
+    await press(page, 'Follow');
+    await page.locator('#following h2', { hasText: 'Grace' }).waitFor();
+    await page.locator('#look .added', { hasText: 'Following' }).waitFor();
+    for (let i = 0; i < 300 && !Object.keys((saved().following as unknown as { kept: { records: object } }[])[0].kept.records).length; i++) await pause(100);
+    step('Posted, saved the key, looked somebody up and followed them');
+
+    const inUse = page.locator('#node .usage');
+    await inUse.getByText('Memory').waitFor();
+    const login = page.getByRole('switch', { name: 'Open at login' });
+    assert.ok(await login.isDisabled());
+    await page.locator('#node').getByRole('switch', { name: 'Keep running when the window is closed' }).click();
+    await login.click();
+    await page.waitForFunction(() => document.querySelectorAll('#node [role=switch]:checked').length === 2);
+    assert.deepEqual(await askedLogin(session), [false, true]);
+    await capture('people');
+    await resize(session, 970, 650);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await capture('people-small');
+
+    // Without a window, the profile stays. Opening the app again brings the window back.
+    await page.close();
+    await pause(1500);
+    const reader = await new Computer('reader').on();
+    assert.deepEqual(texts(await reader.host.look(mine)), ['I keep the 1831 Frankenstein.']);
+    await reader.off();
+    const [again] = await Promise.all([client.waitForEvent('window'), client.evaluate(({ app }) => void app.emit('activate'))]);
+    await again.locator('#people').click();
+    await again.locator('#own h2', { hasText: 'Ada' }).waitFor();
+    step('Closed the window: the profile still answered, and the app opened again');
+    await again.locator('#node').getByRole('switch', { name: 'Keep running when the window is closed' }).click();
+    await again.waitForFunction(() => document.querySelectorAll('#node [role=switch]:checked').length === 0);
+    assert.deepEqual((await askedLogin(session)).at(-1), false);
+  });
+  step('Quit');
+
+  // The friend is away. This Mac has their profile, and passes it on.
+  await other.off();
+  await mac(async ({ page }) => {
+    await page.locator('#people').click();
+    await page.locator('#following h2', { hasText: 'Grace' }).waitFor();
+    await page.locator('#node', { hasText: 'Running.' }).waitFor({ timeout: 60_000 });
+    await pause(3000);
+    const stranger = await new Computer('stranger').on();
+    assert.deepEqual(texts(await stranger.host.look(friend)), ['Little Nemo is complete now.']);
+    assert.equal((await stranger.host.look(mine)).name, 'Ada');
+    step('Opened again: it passes on a friend’s profile while the friend is away');
+
+    // The web app, in Chrome, through a node on the same network.
+    const child = spawn('node', ['cross-app/actor.ts', 'node', stranger.kubo.api, join(temp, 'rpc')], { cwd: home, stdio: ['pipe', 'pipe', 'inherit'] });
+    const [line] = (await once(child.stdout, 'data')) as [Buffer];
+    const { rpc } = JSON.parse(line.toString()) as { rpc: string };
+    const site = join(home, 'local/web-test');
+    await build({ root: home, logLevel: 'error', build: { outDir: site, emptyOutDir: true } });
+    const { web, address } = await serve(site, catalogueOf([item('webtest00one', 'A built-in book', { before: 10, lines: 10, after: 10 }).book]));
+    const browser = await chromium.launch({ channel: 'chrome' });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+      const tab = await context.newPage();
+      const asked: string[] = [];
+      tab.on('request', (request) => asked.push(request.url()));
+      await tab.goto(`${address}#people/${mine}`);
+      await tab.locator('#look input').waitFor();
+      assert.equal(await tab.locator('#look input').inputValue(), mine);
+      assert.equal(await tab.locator('#create').count(), 0);
+      await tab.evaluate(() => document.querySelector<HTMLElement>('#settings')?.click());
+      await press(tab, 'Change connections');
+      await tab.locator('#modal input[name=node]').fill(rpc);
+      await press(tab, 'Save');
+      await press(tab, 'Open');
+      await tab.locator('#look h2', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
+      assert.match(await tab.locator('#look .person-card').innerText(), /Mostly the 1830s\.[\s\S]*Online within the last hour[\s\S]*1831 Frankenstein/);
+      const screens = join(output, 'screens');
+      await tab.screenshot({ path: join(screens, 'people-web.png') });
+      await tab.setViewportSize({ width: 390, height: 844 });
+      await pause(500);
+      assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      await tab.screenshot({ path: join(screens, 'people-phone.png') });
+      assert.deepEqual(
+        asked.filter((url) => !/^(?:https?|ws):\/\/127\.0\.0\.1:|^(?:blob|data):/.test(url)),
+        [],
+      );
+    } finally {
+      await browser.close();
+      web.close();
+      const gone = once(child, 'exit');
+      child.stdin.write('stop\n');
+      setTimeout(() => child.kill(), 10_000).unref();
+      await gone;
+    }
+    step('Opened the same profile in the web app');
+
+    await press(page, 'Unfollow');
+    await page.locator('#following').waitFor({ state: 'detached' });
+    await page.locator('#own').getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.locator('#own .notes').waitFor({ state: 'detached' });
+    await press(page, 'Delete profile');
+    await page.locator('#modal').getByRole('button', { name: 'Delete profile' }).click();
+    await page.locator('#create').waitFor({ timeout: 60_000 });
+    assert.ok(!existsSync(join(profile, 'people/profile.key')));
+    await page.locator('#node', { hasText: 'Off.' }).waitFor();
+    step('Deleted, and the node is off');
+    await stranger.off();
+  });
+} finally {
+  await allOff();
+}

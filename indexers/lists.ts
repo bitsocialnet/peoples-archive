@@ -6,7 +6,7 @@ import { BUILT_IN, readManifest } from '../catalogue/format.ts';
 import type { Pack } from '../catalogue/format.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked } from '../src/bridge.ts';
+import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Seen } from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { Following } from './following.ts';
@@ -32,6 +32,7 @@ type Env = {
 const OPEN_PACKS = 12;
 type Loaded = { ready: number; complete: boolean; rest?: number };
 const reasons = ['address', 'name', 'unknown', 'timeout'] as const;
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : '');
 // Close the Bitsocial connection when nothing has used it for a while.
 const IDLE = 60_000;
 // An app that stays open looks for new versions this often.
@@ -227,8 +228,16 @@ export class Lists implements Indexing {
     try {
       return await this.following.look(String(address).slice(0, 300));
     } catch (error) {
-      const reason = error instanceof Error ? error.message : '';
-      return { reason: reasons.find((r) => r === reason) ?? 'worker' };
+      return { reason: reasons.find((r) => r === messageOf(error)) ?? 'worker' };
+    }
+  }
+  // Somebody's profile. The Mac app asks its own node instead, which also reaches people at home.
+  async person(address: string): Promise<Seen> {
+    try {
+      return await this.use((thread) => thread.ask('profile', String(address).slice(0, 300)));
+    } catch (error) {
+      const reason = messageOf(error);
+      return { reason: reason === 'other' ? reason : (reasons.find((r) => r === reason) ?? 'worker') };
     }
   }
   add = (key: string): Promise<boolean> => Promise.resolve(this.following.add(key));

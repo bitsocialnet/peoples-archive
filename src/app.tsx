@@ -12,6 +12,7 @@ import type { IconName } from './components/graphics.tsx';
 import { Home } from './components/home.tsx';
 import { Indexers } from './components/indexers.tsx';
 import { Keep } from './components/keep.tsx';
+import { PeoplePage } from './components/people.tsx';
 import { Reader } from './components/reader.tsx';
 import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
@@ -114,7 +115,7 @@ function Tools({ library }: { library: Library | null }) {
   const placeholder = indexers ? 'Search indexers' : library && !library.catalogue ? 'Search title, author, year or book ID' : 'Search title, author or year';
   return (
     <div id='tools'>
-      <label className='search' hidden={route === 'home' || route === 'keep'}>
+      <label className='search' hidden={route === 'home' || route === 'keep' || route === 'people'}>
         <span data-icon='search'>
           <Icon name='search' />
         </span>
@@ -346,14 +347,15 @@ function useMoreRows() {
 function viewOf({ library, route, book, opened, layout }: Shown) {
   if (steps[library.trial]) return 'blank';
   if (route === 'home') return 'home';
-  if (route === 'indexes' || route === 'keep') return route;
+  if (route === 'indexes' || route === 'keep' || route === 'people') return route;
   return book ? (opened ? 'record' : layout) : 'blank';
 }
 
 // These fill the whole view. The others show books.
-const pages = new Set(['home', 'indexes', 'keep']);
+const pages = new Set(['home', 'indexes', 'keep', 'people']);
 function Page({ view, shown }: { view: string; shown: Shown }) {
   if (view === 'indexes') return <Indexers shown={shown} />;
+  if (view === 'people') return <PeoplePage people={shown.library.people} />;
   return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
 }
 
@@ -363,6 +365,7 @@ export function App() {
   const shown = useApp((s) => s.shown);
   const top = useApp((s) => s.look.nav === 'top');
   const reading = useApp((s) => !!s.reading);
+  const onPeople = useApp((s) => s.route === 'people');
   // The web app shows its front page while the catalogue opens.
   const waiting = useApp((s) => !s.mac && s.route === 'home');
   const view = shown ? viewOf(shown) : waiting ? 'home' : 'blank';
@@ -388,6 +391,10 @@ export function App() {
           <div id='activity' aria-live='polite'>
             {library && <Activity library={library} />}
           </div>
+          <Act id='people' on='people' aria-current={onPeople ? 'page' : 'false'}>
+            <Mark />
+            <span>People</span>
+          </Act>
           <Act id='settings' on='settings' title={mac ? 'Settings  ⌘,' : undefined}>
             <span data-icon='tune'>
               <Icon name='tune' />

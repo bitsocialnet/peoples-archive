@@ -86,6 +86,7 @@ export async function openLibrary(): Promise<Bridge> {
     damaged: 0,
     job: job && { ...job },
     problem: '',
+    people: null,
   });
   worker.addEventListener('error', () => lists.stopped(false));
   let remembered = false;
@@ -149,6 +150,7 @@ export async function openLibrary(): Promise<Bridge> {
   return {
     view: () => Promise.resolve(view()),
     look: (address) => lists.look(address),
+    person: (address) => lists.person(address),
     add: lists.add,
     drop: lists.drop,
     turn: lists.turn,

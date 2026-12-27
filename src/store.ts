@@ -31,6 +31,7 @@ export type Dialog =
   | { kind: 'add'; address: string }
   | { kind: 'drop'; list: List }
   | { kind: 'connections' }
+  | { kind: 'delete-profile' }
   // Without a reason, a copy failed its check.
   | { kind: 'failure'; reason?: 'app' | 'window'; format?: Format }
   | { kind: 'proof'; book: Book; source: string }

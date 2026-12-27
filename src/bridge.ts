@@ -4,6 +4,7 @@ import type { Format, ListedFile, Rights } from '../catalogue/format.ts';
 import type { Question } from '../catalogue/shelves.ts';
 import type { Facet, FacetName } from '../catalogue/store.ts';
 import type { Offer } from '../indexers/following.ts';
+import type { Profile } from '../profiles/profile.ts';
 import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
 
@@ -127,7 +128,23 @@ export type View = {
   damaged: number;
   job: Job | null;
   problem: '' | 'connection' | 'cache' | 'trial';
+  // Profiles that this Mac hosts or keeps. The web app can do neither.
+  people: PeopleInfo | null;
 };
+export type About = { name: string; about: string };
+// All off until the reader turns them on.
+export type Option = 'background' | 'login' | 'port';
+export const optionNames: readonly Option[] = ['background', 'login', 'port'];
+export type PeopleInfo = {
+  // The node only runs for a reader who has a profile or follows one.
+  node: 'off' | 'starting' | 'on' | 'failed';
+  // `server` is whether the profile runs on the reader's own server.
+  own: (Profile & { server: boolean }) | null;
+  following: Profile[];
+  options: Record<Option, boolean>;
+};
+// What the node uses. The traffic is since it started.
+export type Usage = { memory: number; disk: number; sent: number; received: number; peers: number; reach: 'public' | 'private' | 'unknown' };
 // The counts behind each filter. `list` counts every list's own books.
 export type Facets = Record<FacetName | 'list', Facet>;
 export type FoundBooks = { rows: PublicBook[]; total: number };
@@ -141,6 +158,23 @@ export type Library = {
   onChange: (fn: (view: View) => void) => void;
   // A picture of the cover. archive.org is only asked if `archive` allows it.
   cover: (id: string, at: Place | undefined, archive: boolean) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+  // Somebody's profile, from wherever a copy is.
+  person: (address: string) => Promise<Seen>;
+};
+export type Seen = Profile | { reason: 'address' | 'name' | 'unknown' | 'timeout' | 'other' | 'worker' };
+// The reader's own profile, and the ones they follow. Each one says whether it worked.
+export type People = {
+  // With `saved`, the reader picks a file with a key they saved before.
+  create: (about: About, where: { server: boolean; saved: boolean }) => Promise<boolean>;
+  edit: (about: About) => Promise<boolean>;
+  post: (text: string) => Promise<boolean>;
+  erase: (cid: string) => Promise<boolean>;
+  remove: () => Promise<boolean>;
+  saveKey: () => Promise<boolean>;
+  follow: (key: string) => Promise<boolean>;
+  unfollow: (key: string) => Promise<boolean>;
+  option: (name: Option, on: boolean) => Promise<boolean>;
+  usage: () => Promise<Usage | false>;
 };
 // The lists, and whom the app asks for them. Everything here is about reading: nothing is ever published.
 export type Indexing = {
@@ -190,6 +224,7 @@ export type Desktop = {
   // The website, for somebody who wants to put it online again. The reader picks the folder.
   saveSite: () => Promise<boolean>;
   openGuide: (guide: Guide) => Promise<boolean>;
+  people: People;
   onSearch: (fn: () => void) => void;
   onSettings: (fn: () => void) => void;
 };

@@ -8,6 +8,8 @@ import { BsoResolver } from '@bitsocial/bso-resolver';
 import PKC from '@pkcprotocol/pkc-js';
 import { ethereum } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
+import { isProfile, toProfile } from '../profiles/profile.ts';
+import type { Profile } from '../profiles/profile.ts';
 import { MAX_POST, POST } from './post.ts';
 
 export type Posted = { cid: string; author: string; timestamp: number; content: string };
@@ -100,8 +102,7 @@ export class Network {
     return this.client;
   }
 
-  // Every post here that announces a list. Newest first when the community keeps that order.
-  async community(address: string): Promise<Community> {
+  private async load(address: string) {
     const typed = address.trim();
     const named = typed.toLowerCase();
     if (!isKey(typed) && !isName(named)) throw Error('address');
@@ -110,6 +111,25 @@ export class Network {
     try {
       await firstUpdate(community, !!this.settings.node);
       if (community.publicKey !== key) throw Error('integrity');
+      return { key, community };
+    } catch (error) {
+      stop(community);
+      throw error;
+    }
+  }
+  async profile(address: string): Promise<Profile> {
+    const { community } = await this.load(address);
+    try {
+      if (!isProfile(community)) throw Error('other');
+      return toProfile(community);
+    } finally {
+      stop(community);
+    }
+  }
+  // Every post here that announces a list. Newest first when the community keeps that order.
+  async community(address: string): Promise<Community> {
+    const { key, community } = await this.load(address);
+    try {
       const { pages, pageCids, getPage } = community.posts;
       const fetchPage = (cid: string) => within(getPage.call(community.posts, { cid }));
       const newest = (pageCids as Record<string, string | undefined>).new;
@@ -151,5 +171,5 @@ export class Network {
     if (client) await within(client.destroy(), 4000).catch(quiet);
   }
 }
-export const reading = ['community', 'standing', 'text'] as const;
+export const reading = ['community', 'profile', 'standing', 'text'] as const;
 export type Reading = Pick<Network, (typeof reading)[number]>;

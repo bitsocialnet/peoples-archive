@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Books, Bridge, Indexing, Library, View } from '../../src/bridge.ts';
+import type { Books, Bridge, Indexing, Library, People, View } from '../../src/bridge.ts';
 
 const call = (...args: unknown[]) => ipcRenderer.invoke('archive:action', ...args);
 const library: Library = {
@@ -7,6 +7,7 @@ const library: Library = {
   search: (query) => call('search', query),
   facets: (query) => call('facets', query),
   cover: (id, at, archive) => call('cover', id, { at, archive }),
+  person: (address) => call('person', address),
   onChange: (fn) => void ipcRenderer.on('archive:change', (_, view: View) => fn(view)),
 };
 const books: Books = {
@@ -26,6 +27,18 @@ const indexing: Indexing = {
   connections: () => call('connections'),
   setConnections: (connections) => call('set-connections', connections),
 };
+const people: People = {
+  create: (about, where) => call('people', 'create', [about, where]),
+  edit: (about) => call('people', 'edit', [about]),
+  post: (text) => call('people', 'post', [text]),
+  erase: (cid) => call('people', 'erase', [cid]),
+  remove: () => call('people', 'remove', []),
+  saveKey: () => call('people', 'save-key', []),
+  follow: (key) => call('people', 'follow', [key]),
+  unfollow: (key) => call('people', 'unfollow', [key]),
+  option: (name, on) => call('people', 'option', [name, on]),
+  usage: () => call('people', 'usage', []),
+};
 const bridge: Bridge = {
   ...library,
   ...books,
@@ -41,6 +54,7 @@ const bridge: Bridge = {
     reveal: (id) => call('reveal', id),
     saveSite: () => call('save-site'),
     openGuide: (guide) => call('guide', guide),
+    people,
     onSearch: (fn) => void ipcRenderer.on('archive:search', () => fn()),
     onSettings: (fn) => void ipcRenderer.on('archive:settings', () => fn()),
   },

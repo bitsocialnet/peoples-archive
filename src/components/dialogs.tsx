@@ -11,6 +11,7 @@ import { Act } from './act.tsx';
 import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
 import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
+import { DeleteProfile } from './people.tsx';
 
 export function Dialog({ open, children, ...props }: { open: boolean; children: ReactNode } & ComponentProps<'dialog'>) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -90,8 +91,9 @@ function Share({ book }: { book: Book }) {
     <>
       {isPublic(book) ? (
         <p>
-          Other readers will be able to get <b>{book.title}</b> from you while this {mac ? 'app' : 'page'} is open. They can see your IP address. Sharing stops when you
-          click Stop or {mac ? 'quit' : 'close the page'}.
+          Other readers will be able to get <b>{book.title}</b> from you while this {mac ? 'app' : 'page'} is open. They can see your IP address, which shows roughly
+          where you are, and so can the trackers that introduce you. A VPN shows them its own address instead. Sharing stops when you click Stop or{' '}
+          {mac ? 'quit' : 'close the page'}.
         </p>
       ) : (
         <p>
@@ -183,6 +185,7 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'add') return { title: 'Add an indexer', body: <AddIndexer address={content.address} library={library} /> };
   if (content.kind === 'drop') return { title: 'Remove this indexer?', body: <DropList list={content.list} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
+  if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };
   if (content.kind === 'remove') return { title: 'Remove this book?', body: <Remove book={content.book} /> };
   if (content.kind === 'connection')
     return library.trial === 'ready'

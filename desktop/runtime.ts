@@ -67,3 +67,25 @@ export function bundleRuntime(native: string): string {
   if (realpathSync(prefix) !== realpathSync(join(native, 'python'))) throw Error('Python is not relocatable');
   return version;
 }
+
+// The IPFS program that hosts and keeps profiles. It is one file that needs
+// nothing but macOS. This copies the one that is installed here: brew install kubo
+const KUBO = '0.43.2';
+export function bundleKubo(native: string): string {
+  let found = '';
+  try {
+    found = realpathSync(execFileSync('/usr/bin/which', ['ipfs'], { encoding: 'utf8' }).trim());
+  } catch {
+    throw Error(`Kubo ${KUBO} was not found. Install it with: brew install kubo`);
+  }
+  const version = execFileSync(found, ['version', '--number'], { encoding: 'utf8' }).trim();
+  if (version !== KUBO) throw Error(`This needs Kubo ${KUBO}, and found ${version}.`);
+  const libraries = execFileSync('/usr/bin/otool', ['-L', found], { encoding: 'utf8' })
+    .split('\n')
+    .slice(1)
+    .map((line) => line.trim().split(' ')[0])
+    .filter(Boolean);
+  if (libraries.some((path) => !/^\/(?:usr\/lib|System\/Library)\//.test(path))) throw Error('This Kubo needs files that would be missing on another Mac.');
+  cpSync(found, join(native, 'ipfs'));
+  return version;
+}

@@ -14,6 +14,7 @@ import type { CatalogueBook, Index } from './catalogue.ts';
 import { Items } from './items.ts';
 import { Library } from './library.ts';
 import type { Report } from './library.ts';
+import type { People } from './people.ts';
 import type { Shelf } from './shelf.ts';
 import type { Trial } from './trial.ts';
 
@@ -47,6 +48,7 @@ export class Controller {
   trial?: Trial;
   shelf?: Shelf;
   fileLists?: FileLists;
+  people?: People;
   limited = false;
   rejected = 0;
   closing = false;
@@ -65,6 +67,7 @@ export class Controller {
     this.indexes = await this.library.load();
     this.items.load();
     this.shelf?.start();
+    this.people?.start();
     if (this.indexes.length) this.status = 'cached';
   }
 
@@ -94,6 +97,7 @@ export class Controller {
       damaged: this.library.damaged + this.items.damaged,
       job: this.job,
       problem: this.problem,
+      people: this.people?.view() ?? null,
     };
   }
   update(): void {
@@ -276,6 +280,6 @@ export class Controller {
     for (const task of tasks) task.abort.abort();
     await Promise.allSettled(tasks.map((task) => task.done));
     await this.trial?.close();
-    await this.shelf?.close();
+    await Promise.all([this.shelf?.close(), this.people?.close()]);
   }
 }

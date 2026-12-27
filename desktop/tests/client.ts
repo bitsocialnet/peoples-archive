@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 
+import type { Private } from '../src/kubo.ts';
+
 export type Session = { client: ElectronApplication; page: Page; capture: (name: string) => Promise<unknown> };
 export type Connection = { directory: string; rpc: string };
 
@@ -18,7 +20,7 @@ export async function desktop(
   profile: string,
   config: Connection | null,
   run: (session: Session) => Promise<void>,
-  { catalogue = false, online = false } = {},
+  { catalogue = false, online = false, only }: { catalogue?: boolean; online?: boolean; only?: Private } = {},
 ): Promise<void> {
   const client = await _electron.launch({
     executablePath,
@@ -33,6 +35,7 @@ export async function desktop(
       LANG: 'en_US.UTF-8',
       ...(config ? { PA_CONNECTION: JSON.stringify(config) } : {}),
       ...(catalogue ? {} : { PA_CATALOGUE: '' }),
+      ...(only && { PA_PRIVATE: JSON.stringify(only) }),
     },
     timeout: 20000,
   });

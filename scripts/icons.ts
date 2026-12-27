@@ -21,6 +21,8 @@ export function drawing({ side, radius, mark }: { side: number; radius: number; 
 </svg>
 `;
 }
+// The reader alone, for the menu bar. macOS gives it the right colour.
+export const silhouette = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><path d="${reader}"/></svg>`;
 // macOS turns the drawings into pictures, so this needs a Mac.
 export function draw(svg: string, sizes: { size: number; to: string }[]): void {
   const temp = mkdtempSync(join(tmpdir(), 'pa-icons-'));
