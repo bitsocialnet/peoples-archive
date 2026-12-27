@@ -24,7 +24,7 @@
 
 People’s Archive is a desktop app for finding, checking and keeping books. Independent indexers publish the catalogues. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. Readers talk about the books in ordinary [Bitsocial](https://bitsocial.net) communities.
 
-**Early preview.** The Mac app can search 1.39 million public-domain books and download them. The part that makes it ownerless, independent indexers and the social layer, still runs only on a private network the app starts for itself. A web app searches the same catalogue, but it is not online yet and cannot download books. There is no installer.
+**Early preview.** The Mac app can search 1.39 million public-domain books and download them. The part that makes it ownerless, independent indexers and the social layer, still runs only on a private network the app starts for itself. A web app searches the same catalogue and downloads plain text, but it is not online yet. There is no installer.
 
 ## 1.39 Million Books to Start With
 
@@ -102,7 +102,11 @@ corepack yarn start
 
 This opens `https://peoples-archive.localhost`. The 100,000 most used books load first, about 7 MB, and you can load the rest from the bottom of the page. The search runs inside the browser, so nobody else sees it.
 
-It has the same layouts, themes and settings as the Mac app. It cannot download books, because browsers cannot join BitTorrent, and it has no trial or messages.
+It has the same layouts, themes and settings as the Mac app, but no trial or messages.
+
+**Download plain text** gets a book from other readers over [WebTorrent](https://webtorrent.io), or from archive.org when none of them has it. The text is checked against the torrent in the catalogue, then kept in the browser. You can read it offline while the page is open, save it as a file, or share it for as long as the page stays open. Scanned pages need the Mac app.
+
+Browsers and the Mac app can give each other books. They find each other through two public WebTorrent trackers that other people run. Those trackers, archive.org and the readers you connect to can see your IP address and which book it is about.
 
 ## How It Works
 
@@ -138,7 +142,8 @@ You can replay two of them in a browser without installing anything. Download [c
 - **More readers sharing.** In our tests every public book came from archive.org, because no reader was sharing it. **Share book** changes that one book at a time.
 - **Writing from the app.** It reads messages but cannot post yet. Use another Bitsocial app to write one.
 - **Restarting an indexer in one click.** Anyone may take over, but today that means running a node and the [publishing script](desktop/lab/publish.ts).
-- **Books in the browser.** The web app only searches. How it should deliver books is not decided.
+- **Our own meeting point for browsers.** Readers in browsers find each other through two trackers we do not run. If both go down, browsers can only get books from archive.org.
+- **Scanned pages in the browser.** archive.org lets a web page read a book’s plain text quickly, but not its PDF.
 - **Other platforms.** Windows and Linux are not built.
 - **Independent people.** No one outside the project has run an indexer, and [no study with readers](research/field-study.md) has taken place.
 
@@ -162,7 +167,7 @@ A host can go offline, a community can remove a post and an indexer can stop. Th
 
 ### Can other people see what I read?
 
-Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org when it downloads a book from the built-in catalogue. In the trial, every peer is on your own Mac.
+Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org when it downloads a book from the built-in catalogue. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. In the trial, every peer is on your own Mac.
 
 ## Development
 
@@ -185,6 +190,8 @@ The interface uses React, Vite and strict TypeScript, like the other Bitsocial a
 | `corepack yarn electron` | Builds the Mac app and opens it |
 | `corepack yarn build` | Writes the web app to `build/` |
 | `corepack yarn test` | Runs the tests that need no network |
+| `corepack yarn test:web` | Downloads and shares books between real browsers and the Mac app’s worker, all on this Mac. Needs `electron:build` first |
+| `corepack yarn icons` | Draws the web app’s icons again from `public/mark.svg` |
 | `corepack yarn type-check`, `lint`, `format`, `knip` | Checks and formats the code |
 
 The [desktop guide](desktop/README.md#rebuild-and-verify) lists the full tests, which start private nodes and drive the built app.

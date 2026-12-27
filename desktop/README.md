@@ -14,7 +14,7 @@ The [catalogue](../catalogue/README.md) ships inside the app. On first launch a 
 
 1. It asks archive.org and the public DHT for the torrent’s file list. A list whose ID differs from the catalogue’s is refused.
 2. It picks one file: the scanned pages (PDF) or the plain text. Only the pieces of that file are fetched.
-3. Readers get a three-second head start. After that, missing pieces come from archive.org over HTTPS, four requests at a time. Redirects outside archive.org are refused.
+3. Readers get a three-second head start. They are found through the DHT, the archive’s trackers and the [WebSocket trackers](../src/lib/network.ts) that browsers use. After that, missing pieces come from archive.org over HTTPS, four requests at a time. Redirects outside archive.org are refused.
 4. Each piece is checked against the torrent, then again as it sits on disk. A PDF must also look like one.
 
 Books are saved in `library/items/<torrent ID>/` with a receipt that says how many bytes came from readers and how many from the archive. **Read text** opens the text in the app and **Open PDF** uses the Mac’s default app. Both check the file’s SHA-256 first.
@@ -95,7 +95,7 @@ local/lab-env/bin/python -Bu desktop/tests/discovery.py "$NATIVE"
 "$NATIVE/python/bin/python3.11" -IBS desktop/tests/public.py "$NATIVE"
 ```
 
-[library.ts](tests/library.ts) drives the built-in library. With `--network` it also downloads one 1901 book of about 300 KB and compares both formats with known digests. It never shares. [public.py](tests/public.py) runs the download worker against a stand-in archive on this Mac: readers only, archive only, a rebuilt item, altered files, missing files, redirects elsewhere and cancellation. The other tests run without the catalogue.
+[library.ts](tests/library.ts) drives the built-in library. With `--network` it also downloads one 1901 book of about 300 KB and compares both formats with known digests. It never shares. [public.py](tests/public.py) runs the download worker against a stand-in archive on this Mac: readers only, archive only, a rebuilt item, altered files, missing files, redirects elsewhere and cancellation. [tests/web.ts](../tests/web.ts) runs the same worker against real browsers, in both directions. The other tests run without the catalogue.
 
 The tests create private nodes, open real app windows and use separately stored texts. Screenshots go to `local/desktop/screens/`. The [appearance checks](tests/appearance.ts) run inside the one-click trial. They go through every layout and navigation style at two window sizes, then a custom theme and a restart. The [late-seed regression](tests/late.py) launches a replacement only after the first DHT response names a dead seed. The worker checks include swapped catalogues, altered posts, malformed torrents, wrong hashes, cancellation, a corrupted local file and cleanup. The signed posts, keys and CIDs change with each run.
 

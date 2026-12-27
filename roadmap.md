@@ -12,7 +12,7 @@ Last reviewed December 27, 2026.
 | --- | --- | --- | --- |
 | Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | **Built.** [1,394,827 books](catalogue/README.md), included in the app | |
 | Signed large catalogues | Get that list, and its updates, from any indexer instead of from an app update | Format built, publishing not started | A public community and indexer |
-| Public downloads | Get a book from other readers, or from its source library when nobody else has it | **Built** for PDF and plain text. Not yet tested with outside readers | |
+| Public downloads | Get a book from other readers, or from its source library when nobody else has it | **Built** for PDF and plain text on the Mac, and for plain text in browsers. Not yet tested with outside readers | A tracker for browsers that we can rely on (decision 6) |
 | Bitsocial node in the app | Connect without setting up a node | Not started | |
 | Sign-up ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) | Email and password, with a key the service cannot read | Not started. Forum, Seedit and GitCommons share code for it. | Public Forge RPC |
 | Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | One page per person, online when their computer is off | Not started | Public Forge RPC |
@@ -20,7 +20,7 @@ Last reviewed December 27, 2026.
 | Pass voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Pass holders vote on each slot | Not started | A pass on Ethereum mainnet, and decisions 2 and 4 below |
 | Posting | Write and reply from the app | Not started | Sign-up |
 | Taking over an indexer | Continue a catalogue that went offline, in one click | Not started | Sign-up |
-| Web app | The same interface in a browser | **Search built.** It uses the Mac app's interface. Not published | Decision 6 below, and sign-up |
+| Web app | The same interface in a browser | **Search, downloads and sharing built.** It uses the Mac app's interface. Not published | Decision 6 below, and sign-up |
 | Reports and rules | Report one listing, and a short policy for our defaults | Not started | Legal advice on the policy |
 | Installers | A signed Mac app, then Windows and Linux | Not started | An Apple Developer ID |
 
@@ -68,7 +68,11 @@ Last reviewed December 27, 2026.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
 5. **Which account service does the app use by default?** Forge, with a way to choose another, is the pattern in the other apps.
-6. **How does the web app deliver books?** Browsers cannot reach ordinary BitTorrent peers, but [WebTorrent](https://webtorrent.io) lets them exchange the same torrents over WebRTC. Checks on December 27, 2026: the Mac app’s libtorrent already accepts WebSocket trackers, so it could serve browsers. archive.org lets other sites read a book’s plain text, so that can be the fallback, but not its PDF except through a slower route without partial reads. No exchange between a browser and the Mac app has been tried. Readers would find each other through a WebSocket tracker, so somebody has to run one, and it sees who asks for which book. Until this is decided, the web app sends people to the Mac app.
+6. **Who runs the tracker for browsers?** Browsers get plain text from each other, from the Mac app and from archive.org over [WebTorrent](https://webtorrent.io). They find each other through [two public trackers](src/lib/network.ts) run by other people, who can see each reader's IP address and the torrent IDs they ask for. Before launch we should run one of our own, and keep the public ones as a backup. A mirror can name its own with `VITE_TRACKERS`.
+
+**Known limit.** With archive.org offline, the Mac app can take a text from browsers only if one of them first got it from a Mac app. BitTorrent moves whole pieces, and the first and last piece also hold bytes of other files. Browsers pass each other the text alone through [a small extension](src/web/exchange.ts), which libtorrent does not know.
+
+**PDF in the browser.** archive.org lets a page read a PDF only through a slow route (about 50 KB/s in our checks) and without partial reads. The Mac app has neither limit.
 
 ## Order of work
 
@@ -76,7 +80,7 @@ Last reviewed December 27, 2026.
 2. A Bitsocial node inside the Mac app, signed large catalogues, and the first public community and indexer. **Next.**
 3. Sign-up, profiles, posting and taking over an indexer.
 4. Directories, voting and reports.
-5. Books in the web app, and links to a single book. The interface, home page and search were done on December 27, 2026.
+5. Links to a single book. The web app's interface, search, downloads and sharing were done on December 27, 2026.
 6. Installers, policy, and a test with people outside the project.
 
 Announce it when a stranger can install the app or open the site, sign up, find a book, read it and reply to someone.
