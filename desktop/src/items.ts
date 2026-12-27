@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { isBtih, validBook } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import type { Kind, SavedFile, SavedFiles } from '../../src/bridge.ts';
+import { readerTrackers } from '../../src/lib/network.ts';
 import { ensure, job, regular } from './library.ts';
 import type { Report } from './library.ts';
 
@@ -97,7 +98,7 @@ export class Items {
         this.runtime,
         'public.py',
         folder,
-        { action: 'fetch', book: { id: book.id, btih: book.btih }, kinds: [kind] },
+        { action: 'fetch', book: { id: book.id, btih: book.btih }, kinds: [kind], trackers: readerTrackers },
         { idle: 120000, report, signal },
       );
       signal.throwIfAborted();
@@ -138,6 +139,7 @@ export class Items {
           action: 'share',
           book: { id: saved.book.id, btih: saved.book.btih },
           kinds: kindsOf(saved.files),
+          trackers: readerTrackers,
         },
         { limit: 86400000, report, signal },
       );

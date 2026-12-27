@@ -198,9 +198,9 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
             print("Refused ·", name)
 
     # Jobs from outside the contract never start.
-    for change in [{"action": "delete"}, {"kinds": ["exe"]}, {"kinds": []}, {"kinds": ["pdf", "text"]},
+    for change in [{"action": "delete"}, {"kinds": ["exe"]}, {"kinds": []}, {"kinds": ["pdf", "text"]}, {"trackers": ["http://example.org"]}, {"trackers": "wss://a.org"},
                    {"book": {"id": "../x", "btih": btih}}, {"book": {"id": ITEM, "btih": "zz"}}, {"path": "/etc"}]:
-        job = {"action": "fetch", "book": book, "kinds": ["pdf"], **change}
+        job = {"action": "fetch", "book": book, "kinds": ["pdf"], "trackers": [], **change}
         ran = subprocess.run([sys.executable, "-IBS", str(NATIVE / "public.py")], input=json.dumps(job) + "\n",
                              capture_output=True, text=True, cwd=home, timeout=20)
         assert ran.returncode == 1 and json.loads(ran.stdout)["event"] == "error", ran.stdout + ran.stderr

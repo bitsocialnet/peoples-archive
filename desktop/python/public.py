@@ -3,7 +3,8 @@
 The signed catalogue names a torrent by its v1 ID and an Internet Archive item.
 Two things can supply it, and both are checked against that ID:
 
-  readers    DHT and the archive's trackers, for the file list and the pieces
+  readers    DHT and the archive's trackers, for the file list and the pieces,
+             and WebSocket trackers for readers who use a browser
   archive    https://archive.org, when readers do not have them
 
 A torrent made by the archive holds every file of an item. Only the pieces of
@@ -154,6 +155,8 @@ def choose(info, book, kind):
 def session(public, share=False):
     category = lt.alert.category_t
     return lt.session({
+        # Browsers connect over WebRTC, which needs this Mac's public address.
+        **({} if public else {"webtorrent_stun_server": ""}),
         "listen_interfaces": "0.0.0.0:0,[::]:0" if public else "127.0.0.1:0",
         "enable_dht": public, "dht_bootstrap_nodes": ROUTERS if public else "",
         "enable_lsd": False, "enable_upnp": public and share, "enable_natpmp": public and share,
@@ -271,10 +274,12 @@ class Pieces(threading.Thread):
     def fill(self, pool):
         length = self.info.piece_length()
         failures = 0
+        # libtorrent needs a moment to store a piece. Until then it still calls it missing.
+        delivered = set()
         while not self.stopping.is_set():
             batch = []
             for piece in self.wanted:
-                if self.missing(piece):
+                if piece not in delivered and self.missing(piece):
                     if batch and (piece != batch[-1] + 1 or (len(batch) + 1) * length > BATCH):
                         break
                     batch.append(piece)
@@ -304,6 +309,7 @@ class Pieces(threading.Thread):
                     self.problem = "changed"
                     return
                 self.deliver(piece, chunk)
+                delivered.add(piece)
 
 
 def looks_right(path, kind):
@@ -459,12 +465,15 @@ def share(book, kinds, folder, stop, emit=emit, public=True, trackers=TRACKERS):
 
 def check_job(job):
     book = job["book"]
-    if (set(job) != {"action", "book", "kinds"} or set(book) != {"id", "btih"}
+    trackers = job.get("trackers")
+    if (set(job) != {"action", "book", "kinds", "trackers"} or set(book) != {"id", "btih"}
             or job["action"] not in ("fetch", "share")
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", book["id"]) or ".." in book["id"]
             or not re.fullmatch(r"[a-f0-9]{40}", book["btih"])
             or not job["kinds"] or any(kind not in KINDS for kind in job["kinds"])
-            or (job["action"] == "fetch" and len(job["kinds"]) != 1)):
+            or (job["action"] == "fetch" and len(job["kinds"]) != 1)
+            or not isinstance(trackers, list) or len(trackers) > 8
+            or not all(isinstance(url, str) and re.fullmatch(r"wss://[a-z0-9.-]+(:\d+)?(/[\w/-]*)?", url) for url in trackers)):
         raise Failed("integrity")
     return book
 
@@ -478,9 +487,9 @@ if __name__ == "__main__":
         target = check_job(job)
         here = Path.cwd().resolve()
         if job["action"] == "fetch":
-            fetch(target, job["kinds"][0], here, stopper)
+            fetch(target, job["kinds"][0], here, stopper, trackers=TRACKERS + job["trackers"])
         else:
-            share(target, job["kinds"], here, stopper)
+            share(target, job["kinds"], here, stopper, trackers=TRACKERS + job["trackers"])
     except Failed as error:
         emit("error", reason=str(error))
         sys.exit(1)
