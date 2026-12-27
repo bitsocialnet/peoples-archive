@@ -210,7 +210,9 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
     localStorage.setItem('format', chosen);
     commit({ format: chosen });
   };
-  const from = book.listed ? 'Comes from other readers' : `Comes from other readers ${mac ? 'and' : 'or'} archive.org`;
+  const isDirect = !book.btih && !!book.listed?.every((f) => !!f.url);
+  const directUrl = isDirect ? book.listed?.find((f) => f.format === format)?.url : undefined;
+  const from = isDirect ? 'Open-access file from its publisher' : book.listed ? 'Comes from other readers' : `Comes from other readers ${mac ? 'and' : 'or'} archive.org`;
   return (
     <>
       <fieldset className='formats' key={book.id}>
@@ -219,7 +221,7 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
           <label key={key}>
             <input type='radio' name='format' value={key} checked={key === format} onChange={() => choose(key)} />
             <span>{formatNames[key][1]}</span>
-            <small>{sizes?.[key] ? bytes(sizes[key].bytes) : ''}</small>
+            <small>{sizes?.[key]?.bytes ? bytes(sizes[key].bytes) : ''}</small>
           </label>
         ))}
       </fieldset>
@@ -227,14 +229,22 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
         <Icon name='download' />
         {'Download ' + (format === 'text' ? 'plain text' : formatNames[format][0])}
       </Act>
+      {directUrl && (
+        <Act className='secondary' on='open-source-url' value={directUrl}>
+          <Icon name='globe' />
+          Open at publisher
+        </Act>
+      )}
       {isTooLarge ? (
         <p className='hint'>This file is too large for a browser. The Mac app can get it.</p>
       ) : (
         !copy && (
           <p className='hint'>
             {from + (mac ? '. ' : ', and stays in this browser. ')}
-            They can see your IP address, and readers can get pieces from you while it downloads.
-            {!mac && book.listed && ' A browser can only reach readers whose app supports it, such as our Mac app.'}
+            {isDirect
+              ? 'Fetched directly over HTTPS; if the host blocks browser downloads, use Open at publisher.'
+              : 'They can see your IP address, and readers can get pieces from you while it downloads.'}
+            {!mac && book.listed && !isDirect && ' A browser can only reach readers whose app supports it, such as our Mac app.'}
           </p>
         )
       )}
@@ -259,9 +269,11 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
   const job = library.job?.id === book.id ? library.job : null;
   const busy = isBusy(library);
   const has = savedFormats(copy).map((format) => (format === 'text' ? 'text' : formatNames[format][0]));
+  const isDirect = !book.btih && !!book.listed?.every((f) => !!f.url);
   const facts = [
     ['Language', book.language && languageName(book.language)],
     ['Volume', book.volume],
+    ['DOI', book.doi],
     ['Saved', copy && `${bytes(copy.bytes ?? 0)}, ${has.join(', ')}`],
   ].filter(([, value]) => value);
   return (
@@ -278,23 +290,32 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
         </dl>
       </aside>
       <section className='get'>
-        {copy && <Receipt>Matches the torrent in the list</Receipt>}
+        {copy && <Receipt>{isDirect ? 'Saved open-access copy' : 'Matches the torrent in the list'}</Receipt>}
         {copy && <Open copy={copy} mac={mac} />}
         {job && busy ? <PublicTransfer job={job} /> : <GetPublic book={book} copy={copy} sizes={sizes} disabled={busy || library.status === 'syncing'} />}
-        <Outcome job={job} failure={{ ...(mac ? failures : webFailures), ...(book.listed && listedFailures) }[job?.reason ?? 'worker']} />
+        <Outcome job={job} failure={{ ...(mac ? failures : webFailures), ...(book.listed && !isDirect && listedFailures) }[job?.reason ?? 'worker']} />
         {copy && !(job && busy) && (
           <div className='tools'>
             {mac && <Reveal />}
-            <Act className='quiet' on='seed' disabled={busy}>
-              <Icon name='upload' />
-              Share book
-            </Act>
+            {copy.canSeed !== false && (
+              <Act className='quiet' on='seed' disabled={busy}>
+                <Icon name='upload' />
+                Share book
+              </Act>
+            )}
             {!mac && <Keep copy={copy} disabled={busy} />}
           </div>
         )}
-        <Act className='link' on='proof'>
-          File details <Icon name='right' />
-        </Act>
+        <div className='detail-links'>
+          <Act className='link' on='proof'>
+            File details <Icon name='right' />
+          </Act>
+          {bridge.reportListing && (
+            <Act className='link' on='report-listing'>
+              <Icon name='flag' /> Report listing
+            </Act>
+          )}
+        </div>
       </section>
       <Conversation book={book} shown={shown} />
     </div>

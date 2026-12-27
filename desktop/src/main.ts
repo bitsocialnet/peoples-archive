@@ -1,15 +1,25 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, Menu, Tray } from 'electron';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pictureAt } from '../../catalogue/covers.ts';
-import { isFormat } from '../../catalogue/format.ts';
+import { isFormat, isOpenUrl, validBook } from '../../catalogue/format.ts';
+import type { Book } from '../../catalogue/format.ts';
+import { importDoab } from '../../catalogue/importers/doab.ts';
+import { importGutenbergCsv } from '../../catalogue/importers/gutenberg.ts';
+import { importArxivAtom, importOpenAlex } from '../../catalogue/importers/openalex.ts';
+import { importOpds } from '../../catalogue/importers/opds.ts';
+import { checkCuratorPassBalance } from '../../directories/voting.ts';
+import type { SignedVoteBundle } from '../../directories/voting.ts';
+import { booksIn, torrentOf } from '../../indexers/make.ts';
+import type { ContinueRequest, PublishListRequest, ReportListingRequest } from '../../indexers/lists.ts';
 import { optionNames } from '../../src/bridge.ts';
 import type { Draft, Said, View } from '../../src/bridge.ts';
 import { FileLists } from '../../src/lib/formats.ts';
-import { readConnections } from '../../src/lib/network.ts';
+import { readConnections, readerTrackers } from '../../src/lib/network.ts';
 import { indexerGuide } from '../../src/lib/project.ts';
+import { MAX_TORRENT, openTorrent } from '../../src/lib/torrent.ts';
 import { readKeyFile } from '../../talk/key.ts';
 import { Controller } from './controller.ts';
 import type { Private } from './kubo.ts';
@@ -177,7 +187,11 @@ async function start() {
   const listed = folder && existsSync(join(folder, 'manifest.json')) ? folder : undefined;
   const website = join(process.resourcesPath, 'site');
   const code = (name: string) => join(app.getAppPath(), name);
-  const { lists } = (archive.shelf = new Shelf(
+  // File sizes and directory snapshots use an isolated session partition, because the interface's may only show pictures.
+  const outside = session.fromPartition('sizes');
+  const outsideFetch: typeof fetch = (url, init) => outside.fetch(String(url), init);
+  archive.fileLists = new FileLists((url, init) => outside.fetch(url, init));
+  const { lists, directories } = (archive.shelf = new Shelf(
     {
       ...(listed && { catalogue: listed }),
       search: join(profile, 'search'),
@@ -187,17 +201,18 @@ async function start() {
     },
     () => archive.people?.writer(),
     () => archive.update(),
+    {
+      fetch: outsideFetch,
+      pinIpfs: (text) => (archive.people ? archive.people.pinIpfs(text) : Promise.reject(Error('ipfs'))),
+    },
   ));
   // The interface can only open a page that a community has just asked for.
   let pages: string[] = [];
-  const told = async (said: Promise<Said>): Promise<Said> => {
+  const told = async <T extends Said>(said: Promise<T>): Promise<T> => {
     const step = await said;
     pages = 'asked' in step ? step.asked.filter(({ type, text }) => type.startsWith('url/') && text.startsWith('https://')).map(({ text }) => text) : [];
     return step;
   };
-  // File sizes have a session of their own, because the interface's may only show pictures.
-  const outside = session.fromPartition('sizes');
-  archive.fileLists = new FileLists((url, init) => outside.fetch(url, init));
   const people = (archive.people = new People({
     program: join(process.resourcesPath, 'native/ipfs'),
     thread: code('host.mjs'),
@@ -253,6 +268,224 @@ async function start() {
         return lists.move(String(arg), Number(key));
       case 'check':
         return lists.check();
+      case 'mirror-list': {
+        if (!window || typeof arg !== 'string') return { ok: false, reason: 'format' };
+        try {
+          const bundle = await lists.mirror(arg);
+          const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+            message: `Choose where to save the mirror folder for “${bundle.name}”.`,
+            buttonLabel: 'Save mirror here',
+            properties: ['openDirectory', 'createDirectory'],
+          });
+          if (canceled || !filePaths[0]) return { ok: false, reason: 'cancelled' };
+          const folderName =
+            bundle.name
+              .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
+              .trim()
+              .slice(0, 60) || 'catalogue-mirror';
+          const out = join(filePaths[0], folderName);
+          mkdirSync(out, { recursive: true });
+          for (const file of bundle.files) await writeFile(join(out, file.path), file.data);
+          shell.showItemInFolder(join(out, 'manifest.json'));
+          return { ok: true, count: bundle.count, missingParts: bundle.missingParts };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
+        }
+      }
+      case 'continue-list': {
+        const req = (arg ?? {}) as Partial<ContinueRequest>;
+        if (typeof req.key !== 'string' || typeof req.community !== 'string') return { reason: 'format' };
+        return told(
+          lists.continueList({
+            key: req.key.slice(0, 300),
+            community: req.community.slice(0, 120),
+            name: typeof req.name === 'string' ? req.name.slice(0, 60) : undefined,
+            about: typeof req.about === 'string' ? req.about.slice(0, 300) : undefined,
+            at: Array.isArray(req.at) ? req.at.filter((x): x is string => typeof x === 'string').slice(0, 8) : undefined,
+            pinIpfs: req.pinIpfs !== false,
+          }),
+        );
+      }
+      case 'publish-list': {
+        const req = (arg ?? {}) as Partial<PublishListRequest>;
+        if (typeof req.name !== 'string' || typeof req.community !== 'string' || !Array.isArray(req.books)) return { reason: 'format' };
+        const cleanBooks = req.books.filter((b): b is Book => validBook(b));
+        return told(
+          lists.publishList({
+            name: req.name.slice(0, 60),
+            about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
+            books: cleanBooks,
+            community: req.community.slice(0, 120),
+            at: Array.isArray(req.at) ? req.at.filter((x): x is string => typeof x === 'string').slice(0, 8) : undefined,
+            pinIpfs: req.pinIpfs !== false,
+          }),
+        );
+      }
+      case 'report-listing': {
+        const req = (arg ?? {}) as Partial<ReportListingRequest>;
+        if (typeof req.listKey !== 'string' || typeof req.bookId !== 'string' || typeof req.title !== 'string' || typeof req.reason !== 'string')
+          return { reason: 'format' };
+        return told(
+          lists.reportListing({
+            listKey: req.listKey.slice(0, 300),
+            bookId: req.bookId.slice(0, 200),
+            title: req.title.slice(0, 300),
+            reason: req.reason.slice(0, 120),
+            details: typeof req.details === 'string' ? req.details.slice(0, 2000) : '',
+          }),
+        );
+      }
+      case 'pick-publish-source': {
+        if (!window) return false;
+        const kind = arg === 'folder' || arg === 'torrent' || arg === 'import' ? arg : 'torrent';
+        const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+          message:
+            kind === 'folder'
+              ? 'Choose a folder of books to pack into a torrent and list.'
+              : kind === 'torrent'
+                ? 'Choose one or more BitTorrent (.torrent) files.'
+                : 'Choose an open-access catalogue file (OPDS JSON/XML, Project Gutenberg CSV, DOAB CSV, OpenAlex JSON/NDJSON, or arXiv Atom XML).',
+          properties: kind === 'folder' ? ['openDirectory'] : ['openFile', 'multiSelections'],
+          ...(kind === 'torrent' && { filters: [{ name: 'Torrents', extensions: ['torrent'] }] }),
+          ...(kind === 'import' && { filters: [{ name: 'Open-access feeds', extensions: ['json', 'ndjson', 'jsonl', 'xml', 'atom', 'csv'] }] }),
+        });
+        if (canceled || !filePaths.length) return false;
+        try {
+          const collected: Book[] = [];
+          let skipped = 0;
+          let suggestedName: string | undefined;
+          if (kind === 'folder') {
+            const folder = filePaths[0];
+            suggestedName = basename(folder).slice(0, 60);
+            const isBook = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
+            const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+              .filter((f) => f.isFile() && isBook.test(f.name) && !f.name.startsWith('.'))
+              .map((f) => relative(folder, join(f.parentPath, f.name)).split(sep).join('/'))
+              .sort()
+              .map((path) => ({ path, bytes: statSync(join(folder, path)).size }));
+            if (!files.length) return { books: [], skipped: 0, name: suggestedName };
+            async function* blocks() {
+              for (const { path } of files) yield* createReadStream(join(folder, path)) as AsyncIterable<Uint8Array>;
+            }
+            const raw = await torrentOf(basename(folder), files, blocks(), readerTrackers);
+            if (raw.length > MAX_TORRENT) return false;
+            // Save the generated .torrent alongside the folder so the publisher can seed it.
+            await writeFile(join(dirname(folder), basename(folder) + '.torrent'), raw);
+            const parsed = await openTorrent(new Uint8Array(raw));
+            const found = booksIn(parsed, new Map());
+            collected.push(...found.books);
+            skipped += found.skipped.length;
+          } else if (kind === 'torrent') {
+            for (const file of filePaths) {
+              const parsed = await openTorrent(new Uint8Array(await readFile(file)));
+              if (parsed.closed) {
+                skipped++;
+                continue;
+              }
+              const found = booksIn(parsed, new Map());
+              collected.push(...found.books);
+              skipped += found.skipped.length;
+              suggestedName ??= parsed.name.slice(0, 60);
+            }
+          } else {
+            for (const file of filePaths) {
+              const text = await readFile(file, 'utf8');
+              const trimmed = text.trimStart();
+              let res: { books: Book[]; skipped: number };
+              if (trimmed.startsWith('<')) {
+                res = /arxiv\.org\/abs\//i.test(trimmed) ? importArxivAtom(trimmed) : importOpds(trimmed);
+              } else if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+                res = trimmed.includes('"publications"') ? importOpds(trimmed) : trimmed.includes('"open_access"') ? importOpenAlex(trimmed) : importDoab(trimmed);
+              } else {
+                const head = trimmed.slice(0, 300).toLowerCase();
+                res = head.includes('text#') ? importGutenbergCsv(trimmed) : importDoab(trimmed);
+              }
+              collected.push(...res.books);
+              skipped += res.skipped;
+              suggestedName ??= basename(file)
+                .replace(/\.[^.]+$/, '')
+                .slice(0, 60);
+            }
+          }
+          return { books: collected, skipped, ...(suggestedName && { name: suggestedName }) };
+        } catch {
+          return false;
+        }
+      }
+      case 'open-url': {
+        if (!isOpenUrl(arg)) return false;
+        await shell.openExternal(arg);
+        return true;
+      }
+      case 'directories': {
+        const [first, second, third] = Array.isArray(key) ? (key as unknown[]) : [];
+        switch (arg) {
+          case 'refresh':
+            await directories.refresh(first === true);
+            return true;
+          case 'add-source': {
+            const input = (first ?? {}) as { name?: unknown; namespace?: unknown; baseUrl?: unknown };
+            const res = directories.addSource({
+              name: String(input.name ?? ''),
+              namespace: String(input.namespace ?? ''),
+              baseUrl: String(input.baseUrl ?? ''),
+            });
+            if (res.ok) void directories.refresh(true);
+            return res.ok ? { ok: true } : res;
+          }
+          case 'toggle-source':
+            return directories.toggleSource(String(first), second === true);
+          case 'remove-source':
+            return directories.removeSource(String(first));
+          case 'follow-slot': {
+            const sourceId = String(first);
+            const code = String(second);
+            const mode = third === 'winner' ? 'winner' : 'top3';
+            const slot = directories.view().slots.find((s) => s.sourceId === sourceId && s.code === code);
+            if (!slot) return { added: 0, followed: [], reason: 'unknown' };
+            const targets = mode === 'winner' ? (slot.winner ? [slot.winner] : []) : slot.topThree;
+            if (!targets.length) return { added: 0, followed: [], reason: 'empty' };
+            let added = 0;
+            const followed: string[] = [];
+            for (const candidate of targets) {
+              try {
+                const res = await lists.followCommunity(candidate.address);
+                added += res.added;
+                followed.push(candidate.address);
+              } catch {}
+            }
+            if (followed.length) directories.recordSubscription(sourceId, code, followed);
+            return { added, followed, ...(!followed.length && { reason: 'timeout' }) };
+          }
+          case 'resolve-winner': {
+            const choice = third === 'switch' || third === 'keep-both' || third === 'keep-current' || third === 'undo' ? third : undefined;
+            return !!choice && directories.resolveWinnerNotice(String(first), String(second), choice);
+          }
+          case 'set-auto-switch':
+            return directories.setAutoSwitch(String(first), String(second), third === true);
+          case 'import-snapshot': {
+            const res = directories.importSnapshot(String(first), String(second));
+            return res.ok ? { ok: true } : res;
+          }
+          case 'set-pass': {
+            const cfg = (first ?? {}) as { contract?: unknown; chainId?: unknown; rpcUrl?: unknown };
+            return directories.setPassConfig({
+              contract: String(cfg.contract ?? ''),
+              chainId: typeof cfg.chainId === 'number' ? cfg.chainId : undefined,
+              rpcUrl: typeof cfg.rpcUrl === 'string' ? cfg.rpcUrl : undefined,
+            });
+          }
+          case 'check-pass': {
+            const pass = directories.view().pass;
+            if (!pass.contract) return { eligible: false, balance: 0, supportsErc5192: false, error: 'Curator Pass contract is not deployed yet.' };
+            return checkCuratorPassBalance(pass.rpcUrl, pass.contract, String(first ?? ''), outsideFetch);
+          }
+          case 'record-vote':
+            return directories.recordVote(String(first), String(second), third as SignedVoteBundle);
+          default:
+            return false;
+        }
+      }
       case 'connections':
         return lists.connections();
       case 'set-connections':

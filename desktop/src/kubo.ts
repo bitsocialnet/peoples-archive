@@ -171,6 +171,16 @@ export class Kubo {
       reach: reach === 'public' || reach === 'private' ? reach : 'unknown',
     };
   }
+  async addText(text: string): Promise<string> {
+    if (!this.api) throw Error('ipfs');
+    const form = new FormData();
+    form.append('file', new Blob([text], { type: 'text/plain;charset=utf-8' }), 'data.txt');
+    const response = await fetch(`${this.api}/add?pin=true&cid-version=1`, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw Error('ipfs');
+    const body = (await response.json()) as { Hash?: string };
+    if (!body.Hash) throw Error('ipfs');
+    return body.Hash;
+  }
   async stop(): Promise<void> {
     const { child } = this;
     this.child = undefined;

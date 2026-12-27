@@ -1,21 +1,24 @@
 // The web app's side of the bridge. It searches the reader's lists inside the
 // browser, so nobody else learns what is searched for. It also gets, keeps and
 // shares books, and talks to the communities where people post lists and messages.
-import { BUILT_IN, bookOnly, endings, toHex } from '../../catalogue/format.ts';
+import { BUILT_IN, bookOnly, endings, isDirectBook, toHex } from '../../catalogue/format.ts';
 import type { Format } from '../../catalogue/format.ts';
 import { facetNames } from '../../catalogue/store.ts';
 import type { FacetName } from '../../catalogue/store.ts';
 import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
+import { DirectoryRegistry } from '../../directories/registry.ts';
+import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
 import type { Asking } from '../../indexers/network.ts';
 import type { Bridge, Facets, Job, Place, View } from '../bridge.ts';
-import { FileLists, sizesIn } from '../lib/formats.ts';
+import { FileLists, WEB_LIMIT, sizesIn } from '../lib/formats.ts';
 import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
 import { readTorrent } from '../lib/torrent.ts';
+import { zip } from '../lib/zip.ts';
 import { cached } from './cached.ts';
 import { openMe } from './me.ts';
 import { contents, entries, forget, keep, keepSetting, parts, setting } from './saved.ts';
@@ -51,8 +54,8 @@ function openNetwork(settings: Connections): NetworkThread {
 }
 export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named } = import.meta.env;
-  const names = ['lists', 'connections', 'talk', 'me'] as const;
-  const [included, all, [saveds, connections, talk, saidMe]] = await Promise.all([builtIn(), entries(), Promise.all(names.map(setting))]);
+  const names = ['lists', 'connections', 'talk', 'me', 'directories'] as const;
+  const [included, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([builtIn(), entries(), Promise.all(names.map(setting))]);
   const saved = new Map<string, Entry>(all.map((entry) => [entry.book.id, entry]));
   let job: Job | null = null;
   let transfer: AbortController | null = null;
@@ -60,6 +63,10 @@ export async function openLibrary(): Promise<Bridge> {
   const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
   const update = () => listener(view());
   const me = openMe({ saved: saidMe, changed: () => update(), saveAs });
+  const directories = new DirectoryRegistry({
+    save: (text) => keepSetting('directories', text),
+    changed: update,
+  });
   const lists = new Lists({
     builtIn: included,
     search: (message) => worker.postMessage(message),
@@ -69,6 +76,7 @@ export async function openLibrary(): Promise<Bridge> {
     me: me.writer,
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
+    readPart: async (base, part) => new Uint8Array(await cached(base + part.sha256 + '.part', part)),
     changed: update,
   });
   const { questions } = lists;
@@ -84,11 +92,12 @@ export async function openLibrary(): Promise<Bridge> {
     rows: [],
     ...lists.view(),
     me: me.view(),
-    saved: [...saved.values()].map(({ book, files, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files, canSeed: true })),
+    saved: [...saved.values()].map(({ book, files, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files, canSeed: !isDirectBook(book) })),
     damaged: 0,
     job: job && { ...job },
     problem: '',
     people: null,
+    directories: directories.view(),
   });
   worker.addEventListener('error', () => lists.stopped(false));
   let remembered = false;
@@ -99,6 +108,7 @@ export async function openLibrary(): Promise<Bridge> {
     void remember(included);
   });
   lists.start({ lists: saveds, connections, talk });
+  directories.load(savedDirs);
   // The books come first.
   setTimeout(keepApp, 2000);
 
@@ -160,6 +170,66 @@ export async function openLibrary(): Promise<Bridge> {
     check: lists.check,
     connections: lists.connections,
     setConnections: lists.setConnections,
+    mirrorList: async (key) => {
+      try {
+        const bundle = await lists.mirror(key);
+        const safe =
+          bundle.name
+            .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
+            .trim()
+            .slice(0, 60) || 'catalogue-mirror';
+        saveAs(zip(bundle.files), `${safe}-mirror.zip`);
+        return { ok: true, count: bundle.count, missingParts: bundle.missingParts };
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
+      }
+    },
+    continueList: (request) => lists.continueList({ ...request, pinIpfs: false }),
+    publishList: (request) => lists.publishList({ ...request, pinIpfs: false }),
+    reportListing: (request) => lists.reportListing(request),
+    directories: {
+      refresh: async (force) => {
+        await directories.refresh(force);
+        return true;
+      },
+      addSource: async (input) => {
+        const res = directories.addSource(input);
+        if (res.ok) void directories.refresh(true);
+        return res.ok ? { ok: true } : res;
+      },
+      toggleSource: (id, enabled) => Promise.resolve(directories.toggleSource(id, enabled)),
+      removeSource: (id) => Promise.resolve(directories.removeSource(id)),
+      followSlot: async (sourceId, code, mode) => {
+        const slot = directories.view().slots.find((s) => s.sourceId === sourceId && s.code === code);
+        if (!slot) return { added: 0, followed: [], reason: 'unknown' };
+        const targets = mode === 'winner' ? (slot.winner ? [slot.winner] : []) : slot.topThree;
+        if (!targets.length) return { added: 0, followed: [], reason: 'empty' };
+        let added = 0;
+        const followed: string[] = [];
+        for (const candidate of targets) {
+          try {
+            const res = await lists.followCommunity(candidate.address);
+            added += res.added;
+            followed.push(candidate.address);
+          } catch {}
+        }
+        if (followed.length) directories.recordSubscription(sourceId, code, followed);
+        return { added, followed, ...(!followed.length && { reason: 'timeout' }) };
+      },
+      resolveWinner: (sourceId, code, choice) => Promise.resolve(directories.resolveWinnerNotice(sourceId, code, choice)),
+      setAutoSwitch: (sourceId, code, enabled) => Promise.resolve(directories.setAutoSwitch(sourceId, code, enabled)),
+      importSnapshot: (sourceId, rawJson) => {
+        const res = directories.importSnapshot(sourceId, rawJson);
+        return Promise.resolve(res.ok ? { ok: true } : res);
+      },
+      setPassConfig: (config) => Promise.resolve(directories.setPassConfig(config)),
+      checkPass: async (wallet) => {
+        const pass = directories.view().pass;
+        if (!pass.contract) return { eligible: false, balance: 0, supportsErc5192: false, error: 'Curator Pass contract is not deployed yet.' };
+        return checkCuratorPassBalance(pass.rpcUrl, pass.contract, wallet);
+      },
+      recordVote: (sourceId, code, bundle) => Promise.resolve(directories.recordVote(sourceId, code, bundle)),
+    },
     join: (community) => Promise.resolve(lists.talk.join(community)),
     leave: (community) => Promise.resolve(lists.talk.leave(community)),
     listen: lists.listen,
@@ -192,7 +262,45 @@ export async function openLibrary(): Promise<Bridge> {
       if (!entry || entry.files[format]) return false;
       const { book } = entry;
       return run({ id, action: 'download', format, public: true }, async (report, signal) => {
-        const { file, contents: data } = await download(book, format, fileLists, lists.connected.trackers, report, signal);
+        let file: { path: string; bytes: number; sha256: string; archive: number; readers: number };
+        let data: Contents;
+        if (isDirectBook(book)) {
+          const listed = book.files?.find((f) => f.format === format);
+          if (!listed?.url) throw Error('format');
+          report({ event: 'connecting' });
+          const reply = await fetch(listed.url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => {
+            throw Error('network');
+          });
+          if (!reply.ok || !reply.body) throw Error(reply.status === 404 || reply.status === 403 ? 'gone' : 'network');
+          const expected = Number(reply.headers.get('content-length')) || listed.bytes || 0;
+          if (expected > WEB_LIMIT) throw Error('size');
+          if (expected) report({ event: 'found', bytes: expected });
+          const chunks: Uint8Array[] = [];
+          let total = 0;
+          const reader = reply.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.length;
+            if (total > WEB_LIMIT) throw Error('size');
+            chunks.push(value);
+            report({ event: 'progress', done: total, total: Math.max(expected, total), readers: 0 });
+          }
+          const combined = new Uint8Array(total);
+          let offset = 0;
+          for (const chunk of chunks) {
+            combined.set(chunk, offset);
+            offset += chunk.length;
+          }
+          const digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', combined)));
+          if (listed.sha256 && digest !== listed.sha256) throw Error('integrity');
+          file = { path: listed.path, bytes: total, sha256: digest, archive: total, readers: 0 };
+          data = { data: combined, torrent: new Uint8Array(0), ends: new Map() };
+        } else {
+          const downloaded = await download(book, format, fileLists, lists.connected.trackers, report, signal);
+          file = downloaded.file;
+          data = downloaded.contents;
+        }
         signal.throwIfAborted();
         const next = { ...entry, files: { ...entry.files, [format]: file } };
         await keep(next, format, data).catch(() => {

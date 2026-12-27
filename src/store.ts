@@ -19,7 +19,7 @@ import {
   savedCopy,
   wantsCatalogue,
 } from './lib/library.ts';
-import type { Book, Choices, Found, Indexer, Library, List, Route, Scope, Sort } from './lib/library.ts';
+import type { Book, Choices, Found, Indexer, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
 import { routeAt } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
@@ -32,6 +32,13 @@ export type Dialog =
   // For its book lists, or to read and write messages there.
   | { kind: 'add'; address: string; talk?: boolean }
   | { kind: 'drop'; list: List }
+  | { kind: 'continue'; list: List }
+  | { kind: 'publish' }
+  | { kind: 'report-listing'; book: PublicRow }
+  | { kind: 'directory-source' }
+  | { kind: 'import-snapshot'; sourceId: string }
+  | { kind: 'curator-pass' }
+  | { kind: 'vote-slot'; sourceId: string; code: string }
   | { kind: 'connections' }
   | { kind: 'delete-profile' }
   // With a draft, the reader was about to send it.

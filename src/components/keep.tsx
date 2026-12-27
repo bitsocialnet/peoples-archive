@@ -213,16 +213,25 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
         title='Publish a list of books'
         buttons={
           <>
-            <Act className='primary' on='add-indexer'>
-              Add an indexer
+            {bridge.publishList ? (
+              <Act className='primary' on='publish-indexer'>
+                Publish a list
+              </Act>
+            ) : (
+              <Act className='primary' on='add-indexer'>
+                Add an indexer
+              </Act>
+            )}
+            <Act className='secondary' on='directories'>
+              Browse directories
             </Act>
             {mac ? (
               <Act className='link' on='guide' value='indexer'>
-                Run your own
+                CLI guide
               </Act>
             ) : (
               <Outside className='link' to={indexerGuide}>
-                Run your own
+                CLI guide
               </Outside>
             )}
           </>

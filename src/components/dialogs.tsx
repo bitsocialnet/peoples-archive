@@ -9,10 +9,12 @@ import { bridge, commit, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
 import { giveUp } from '../writing.ts';
 import { Act } from './act.tsx';
+import { AddDirectorySourceDialog, CuratorPassDialog, ImportSnapshotDialog, VoteSlotDialog } from './directories.tsx';
 import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
 import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
 import { DeleteProfile } from './people.tsx';
+import { ContinueListDialog, PublishListDialog, ReportListingDialog } from './publishing.tsx';
 import { Forget, MakeName, Questions, TakeBack } from './talk.tsx';
 
 // `page` tells one content from the next, which starts at the top.
@@ -39,12 +41,24 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
       <>
         <p>{[book.title, book.year].filter(Boolean).join(' · ')}</p>
         <p className='hint'>
-          Every file is checked against the torrent ID below, so it doesn’t matter who sent it.
+          {book.btih
+            ? 'Every file is checked against the torrent ID below, so it doesn’t matter who sent it.'
+            : 'Open-access file fetched directly over HTTPS from its listed publisher.'}
           {!book.listed && ' The archive marks this book as out of copyright in the United States. Other countries can differ.'}
         </p>
         <dl>
           {!book.listed && <Fact label='Archive.org item'>{book.item}</Fact>}
-          <Fact label='BitTorrent ID'>{book.btih}</Fact>
+          {book.btih && <Fact label='BitTorrent ID'>{book.btih}</Fact>}
+          {book.doi && <Fact label='DOI'>{book.doi}</Fact>}
+          {!book.btih &&
+            book.listed?.map(
+              (item) =>
+                item.url && (
+                  <Fact key={item.format + '-url'} label={formatNames[item.format][0] + ' URL'}>
+                    {item.url}
+                  </Fact>
+                ),
+            )}
           {book.formats.map((format) => {
             const file = isPublic(copy) && copy.files?.[format];
             return (
@@ -56,7 +70,7 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
                   {file.sha256}
                 </Fact>,
                 <Fact key={format + '-origin'} label='Received'>
-                  {bytes(file.readers) + ' from readers' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`)}
+                  {book.btih ? bytes(file.readers) + ' from readers' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`) : 'Direct HTTPS open access'}
                 </Fact>,
               ]
             );
@@ -198,6 +212,14 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'asked') return { title: 'One more step', body: <Questions key={JSON.stringify(content.asked)} asked={content.asked} /> };
   if (content.kind === 'take-back') return { title: 'Delete your message?', body: <TakeBack cid={content.cid} /> };
   if (content.kind === 'drop') return { title: 'Remove this indexer?', body: <DropList list={content.list} /> };
+  if (content.kind === 'continue') return { title: 'Continue this indexer', body: <ContinueListDialog list={content.list} library={library} /> };
+  if (content.kind === 'publish') return { title: 'Publish a list', body: <PublishListDialog library={library} /> };
+  if (content.kind === 'report-listing') return { title: 'Report this listing', body: <ReportListingDialog book={content.book} library={library} /> };
+  if (content.kind === 'directory-source') return { title: 'Add directory source', body: <AddDirectorySourceDialog /> };
+  if (content.kind === 'import-snapshot') return { title: 'Import BSIP-19 snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };
+  if (content.kind === 'curator-pass') return { title: 'Curator Pass (CPASS)', body: <CuratorPassDialog library={library} /> };
+  if (content.kind === 'vote-slot')
+    return { title: `Vote for /${content.code}/`, body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
   if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };
   if (content.kind === 'remove') return { title: 'Remove this book?', body: <Remove book={content.book} /> };

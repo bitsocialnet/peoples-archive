@@ -1,9 +1,12 @@
 // What the interface shows and what it can ask for. The Mac app answers from its
 // main process, the web app from a worker in the browser.
-import type { Format, ListedFile, Rights } from '../catalogue/format.ts';
+import type { Book as CatalogueBook, Format, ListedFile, Rights } from '../catalogue/format.ts';
 import type { Question } from '../catalogue/shelves.ts';
 import type { Facet, FacetName } from '../catalogue/store.ts';
+import type { DirectoriesView } from '../directories/registry.ts';
+import type { SignedVoteBundle } from '../directories/voting.ts';
 import type { Offer } from '../indexers/following.ts';
+import type { ContinueRequest, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
@@ -33,8 +36,9 @@ export type PublicBook = Listed & {
   language: string;
   btih: string;
   formats: Format[];
-  // Only for torrents that archive.org did not make.
+  // Only for torrents that archive.org did not make, or open-access direct works.
   listed?: ListedFile[];
+  doi?: string;
   n?: number;
   list?: string;
   lists?: string[];
@@ -152,6 +156,8 @@ export type View = {
   problem: '' | 'connection' | 'cache' | 'trial';
   // Profiles that this Mac hosts or keeps. The web app can do neither.
   people: PeopleInfo | null;
+  // BSIP-19 directories, pluggable directory sources, and CPASS voting state.
+  directories: DirectoriesView;
 };
 export type About = { name: string; about: string };
 // All off until the reader turns them on.
@@ -209,7 +215,10 @@ export type Talking = {
   answer: (answers: string[]) => Promise<Said>;
   giveUp: () => Promise<boolean>;
 };
-// The lists, and whom the app asks for them. Everything here is about reading: nothing is ever published.
+type PublishOutcome = Said & { ipfsCid?: string; needsHosting?: boolean };
+export type MirrorOutcome = { ok: boolean; count?: number; missingParts?: number; reason?: string };
+
+// The lists, and whom the app asks for them.
 export type Indexing = {
   look: (address: string) => Promise<Looked>;
   add: (key: string) => Promise<boolean>;
@@ -219,6 +228,24 @@ export type Indexing = {
   check: () => Promise<boolean>;
   connections: () => Promise<Connections>;
   setConnections: (connections: Connections) => Promise<boolean>;
+  mirrorList?: (key: string) => Promise<MirrorOutcome>;
+  continueList?: (request: ContinueRequest) => Promise<PublishOutcome>;
+  publishList?: (request: PublishListRequest) => Promise<PublishOutcome>;
+  reportListing?: (request: ReportListingRequest) => Promise<Said>;
+};
+
+export type DirectoriesBridge = {
+  refresh: (force?: boolean) => Promise<boolean>;
+  addSource: (input: { name: string; namespace: string; baseUrl: string }) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  toggleSource: (id: string, enabled: boolean) => Promise<boolean>;
+  removeSource: (id: string) => Promise<boolean>;
+  followSlot: (sourceId: string, code: string, mode: 'top3' | 'winner') => Promise<{ added: number; followed: string[]; reason?: string }>;
+  resolveWinner: (sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current' | 'undo') => Promise<boolean>;
+  setAutoSwitch: (sourceId: string, code: string, enabled: boolean) => Promise<boolean>;
+  importSnapshot: (sourceId: string, rawJson: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  setPassConfig: (config: { contract: string; chainId?: number; rpcUrl?: string }) => Promise<boolean>;
+  checkPass: (wallet: string) => Promise<{ eligible: boolean; balance: number; supportsErc5192: boolean; error?: string }>;
+  recordVote: (sourceId: string, code: string, bundle: SignedVoteBundle) => Promise<boolean>;
 };
 // Where a book is described: the list, and its place there.
 export type Place = { list: string; n: number };
@@ -269,8 +296,12 @@ export type Desktop = {
   openGuide: (guide: Guide) => Promise<boolean>;
   // A page that a community wants the reader to open before it takes a message.
   openPage: (address: string) => Promise<boolean>;
+  // Pick local .torrent file(s), an OA feed (CSV/JSON/XML), or a folder of books to publish as an indexer list.
+  pickPublishSource: (kind: 'folder' | 'torrent' | 'import') => Promise<{ books: CatalogueBook[]; skipped: number; name?: string } | false>;
+  // Open an open-access HTTPS URL in the reader's browser.
+  openUrl: (url: string) => Promise<boolean>;
   people: People;
   onSearch: (fn: () => void) => void;
   onSettings: (fn: () => void) => void;
 };
-export type Bridge = Library & Books & Indexing & Talking & { desktop?: Desktop; browser?: Browser };
+export type Bridge = Library & Books & Indexing & Talking & { directories: DirectoriesBridge; desktop?: Desktop; browser?: Browser };

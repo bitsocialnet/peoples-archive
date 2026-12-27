@@ -205,6 +205,20 @@ const actions = {
   connect: () => commit({ dialog: { kind: 'connection' } }),
   // The reader's lists.
   'add-indexer': (address) => commit({ dialog: { kind: 'add', address } }),
+  'publish-indexer': () => commit({ dialog: { kind: 'publish' } }),
+  'continue-list': (key) => {
+    const { library } = app();
+    const list = library ? indexerFor(library, key) : undefined;
+    if (isList(list)) commit({ dialog: { kind: 'continue', list } });
+  },
+  'report-listing': (_, book) => {
+    if (isPublic(book)) commit({ dialog: { kind: 'report-listing', book } });
+  },
+  'open-source-url': async (url) => {
+    if (!url.startsWith('https://')) return;
+    if (bridge.desktop) await bridge.desktop.openUrl(url);
+    else window.open(url, '_blank', 'noopener,noreferrer');
+  },
   'add-list': async (key) => {
     await bridge.add(key);
   },
@@ -239,7 +253,14 @@ const actions = {
   guide: async (guide) => {
     if (!(await mac().openGuide(guide as Guide))) failure();
   },
-  people: () => go('people'),
+  people: () => {
+    commit({ dialog: null });
+    go('people');
+  },
+  directories: () => {
+    commit({ dialog: null });
+    go('directories');
+  },
   // Reading and writing about books.
   'add-community': () => commit({ dialog: { kind: 'add', address: '', talk: true } }),
   join: async (key) => {

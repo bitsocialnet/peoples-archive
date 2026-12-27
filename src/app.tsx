@@ -6,6 +6,7 @@ import { toTop } from './actions.ts';
 import { Act } from './components/act.tsx';
 import { Details } from './components/details.tsx';
 import { Modal } from './components/dialogs.tsx';
+import { DirectoriesPage } from './components/directories.tsx';
 import { Facets } from './components/facets.tsx';
 import { Dot, Icon, Mark } from './components/graphics.tsx';
 import type { IconName } from './components/graphics.tsx';
@@ -36,11 +37,13 @@ function Navigation({ library }: { library: Library }) {
   const route = useApp((s) => s.route);
   const filter = useApp((s) => s.filter);
   const offline = library.indexes.filter((i) => !i.available && !['checking', 'loading', 'off'].includes(i.status)).length;
+  const winnerChanges = library.directories.slots.filter((s) => !!s.winnerNotice).length;
   const entries: { to: Route; icon: IconName; label: string; count?: string | number }[] = [
     { to: 'home', icon: 'home', label: 'Home' },
     { to: 'browse', icon: 'books', label: 'Browse', count: brief(library.rows.length + (library.catalogue?.ready ?? 0)) },
     { to: 'saved', icon: mac ? 'mac' : 'book', label: mac ? 'On this Mac' : 'Saved', count: library.saved.length },
     { to: 'indexes', icon: 'nodes', label: 'Indexers', count: library.indexes.length },
+    { to: 'directories', icon: 'compass', label: 'Directories', count: library.directories.slots.length },
   ];
   return entries.map(({ to, icon, label, count }) => (
     <Act key={to} on='route' value={to} aria-current={route === to && !filter ? 'page' : 'false'}>
@@ -48,6 +51,7 @@ function Navigation({ library }: { library: Library }) {
       <span>{label}</span>
       {count !== undefined && <small>{count}</small>}
       {to === 'indexes' && offline > 0 && <em title={plural(offline, 'indexer') + ' unavailable'} />}
+      {to === 'directories' && winnerChanges > 0 && <em title={plural(winnerChanges, 'directory winner') + ' changed'} />}
     </Act>
   ));
 }
@@ -115,7 +119,7 @@ function Tools({ library }: { library: Library | null }) {
   const placeholder = indexers ? 'Search indexers' : library && !library.catalogue ? 'Search title, author, year or book ID' : 'Search title, author or year';
   return (
     <div id='tools'>
-      <label className='search' hidden={route === 'home' || route === 'keep' || route === 'people'}>
+      <label className='search' hidden={route === 'home' || route === 'keep' || route === 'people' || route === 'directories'}>
         <span data-icon='search'>
           <Icon name='search' />
         </span>
@@ -347,14 +351,15 @@ function useMoreRows() {
 function viewOf({ library, route, book, opened, layout }: Shown) {
   if (steps[library.trial]) return 'blank';
   if (route === 'home') return 'home';
-  if (route === 'indexes' || route === 'keep' || route === 'people') return route;
+  if (route === 'indexes' || route === 'directories' || route === 'keep' || route === 'people') return route;
   return book ? (opened ? 'record' : layout) : 'blank';
 }
 
 // These fill the whole view. The others show books.
-const pages = new Set(['home', 'indexes', 'keep', 'people']);
+const pages = new Set(['home', 'indexes', 'directories', 'keep', 'people']);
 function Page({ view, shown }: { view: string; shown: Shown }) {
   if (view === 'indexes') return <Indexers shown={shown} />;
+  if (view === 'directories') return <DirectoriesPage library={shown.library} />;
   if (view === 'people') return <PeoplePage library={shown.library} />;
   return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
 }
