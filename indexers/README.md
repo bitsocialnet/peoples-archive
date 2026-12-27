@@ -45,7 +45,7 @@ A list only says where books are. Somebody has to share them:
 corepack yarn indexer post ~/my-list --to community-name.bso
 ```
 
-The tool asks before it posts, and passes on anything the community asks, such as a captcha. Post where book lists are welcome, or in a [community of your own](https://github.com/bitsocialnet/bitsocial-cli).
+Before it posts, the tool says whether the community is made for book lists, shows its rules and asks you. It also passes on anything the community asks, such as a captcha. Post where book lists are welcome, or in a [community of your own](https://github.com/bitsocialnet/bitsocial-cli).
 
 The first time, it makes a key in `~/.peoples-archive/indexer.key`. **Keep a copy.** You need it to update your lists, and anyone who has it can post as you.
 
@@ -64,6 +64,16 @@ The tool checks that website first. Add `--at` more than once to name several co
 - **Update:** make the list again with the same name, and post it again. Readers' apps replace the old one.
 - **Withdraw one book:** leave it out, and add `--withdraw` with its torrent ID. Lists with withdrawn books need a website.
 - **Take the list back:** `corepack yarn indexer take-back <post> --to <community>`. Readers' apps stop showing its books when they next check. Copies of a public post can stay around.
+
+## Run a community for book lists
+
+Readers and publishers see whether a community is made for book lists, not made for them, or whether nobody can tell. The apps decide from its own settings and recent posts, and never block one. If yours is for book lists, say so in its settings:
+
+```bash
+bitsocial community edit your-community.bso --suggested.uiType books
+```
+
+`books` is this project's own proposal, not yet a standard, so other apps ignore it. Browsers can only load a community that has a [public address or a seeder](../profiles/README.md#in-a-browser).
 
 ## How people add you
 
