@@ -9,10 +9,11 @@ import type { Plugin } from 'vite';
 // so its interface may not connect to anything. It only shows the archive's covers.
 // The web app talks to whoever has a book or a list: archive.org, the servers that
 // an indexer or the reader named, and other people's computers.
+// A bug report also opens SpamBlocker and Cloudflare's check.
 const policy = (desktop: boolean) =>
   [
     "default-src 'none'",
-    "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval'"),
+    "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval' https://challenges.cloudflare.com"),
     // React sets a few sizes and the theme's colours through the DOM, which this allows.
     "style-src 'self'",
     // Covers of the books that the Internet Archive scanned.
@@ -20,7 +21,7 @@ const policy = (desktop: boolean) =>
     "font-src 'self'",
     desktop ? "connect-src 'none'" : "connect-src 'self' https: wss: ws://127.0.0.1:* ws://localhost:*",
     desktop ? "worker-src 'none'" : "worker-src 'self'",
-    ...(desktop ? [] : ["manifest-src 'self'"]),
+    ...(desktop ? [] : ["manifest-src 'self'", 'frame-src https://spamblocker.bitsocial.net https://challenges.cloudflare.com']),
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
