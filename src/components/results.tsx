@@ -4,14 +4,14 @@ import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { choose } from '../actions.ts';
 import type { Message } from '../bridge.ts';
-import { brief, bytes, number, plural, short } from '../lib/format.ts';
+import { brief, bytes, number, plural } from '../lib/format.ts';
 import { BUILT_IN, byline, isPublic, kindOf, labels, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
-import type { Book, Indexer } from '../lib/library.ts';
+import type { Book } from '../lib/library.ts';
 import type { LayoutName } from '../lib/look.ts';
 import { ROW_LIMIT, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
-import { Cover, Dot, Icon, Mark } from './graphics.tsx';
+import { Cover, Icon, Mark } from './graphics.tsx';
 
 export const layoutNames: Record<LayoutName, [name: string, about: string]> = {
   covers: ['Covers and details', 'Every cover, with the chosen book beside them'],
@@ -45,7 +45,7 @@ const Kept = () => (
   </span>
 );
 export const writer = (m: Message): string => m.alias || 'Reader';
-const summary = (m: Message) => (m.text || m.title).replaceAll('https://www.gutenberg.org/ebooks/', 'Gutenberg #');
+export const summary = (m: Message) => (m.text || m.title).replaceAll('https://www.gutenberg.org/ebooks/', 'Gutenberg #');
 
 const Tile = memo(({ book, selected, copy }: RowProps) => (
   <Act
@@ -245,21 +245,6 @@ function Ending({ shown: { searched, found } }: { shown: Shown }) {
   );
 }
 
-const Publisher = ({ indexer: i, selected }: { indexer: Indexer; selected: boolean }) => (
-  <Act className={i.available ? 'entry' : 'entry away'} on='select' value={i.key} aria-pressed={selected}>
-    <Mark />
-    <span>
-      <strong>{i.name}</strong>
-      <small>
-        <Dot status={i.status} />
-        {labels[i.status]}
-      </small>
-      <code>{i.key === BUILT_IN ? i.key : short(i.key)}</code>
-    </span>
-    <span className='tag'>{plural(i.available, i.key === BUILT_IN ? 'book' : 'edition')}</span>
-  </Act>
-);
-
 // The private trial, while it starts.
 export const steps: Partial<Record<string, string>> = {
   directory: 'Starting the Bitsocial community',
@@ -386,9 +371,8 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
 
 export function Results({ shown }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
-  const { library, route, indexers, books, selection } = shown;
+  const { library, books } = shown;
   if (steps[library.trial]) return <Starting trial={library.trial} />;
-  if (route === 'indexes' && indexers.length) return indexers.map((i) => <Publisher key={i.key} indexer={i} selected={i.key === selection} />);
   if (!books.length) return <Empty shown={shown} mac={mac} />;
   return (
     <>

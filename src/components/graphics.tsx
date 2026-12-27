@@ -2,6 +2,7 @@ import { isPublic } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
 
 const paths = {
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   books: 'M4 4v16m4-16v16m4-16v16m3-15 4-1 3 15-4 1z',
   mac: 'M4 17V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11M2 18h20l-1 2H3z',
   nodes: 'M12 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm-6-13v4m-6 3v-3h12v3',

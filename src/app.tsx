@@ -7,12 +7,14 @@ import { Modal } from './components/dialogs.tsx';
 import { Facets } from './components/facets.tsx';
 import { Dot, Icon, Mark } from './components/graphics.tsx';
 import type { IconName } from './components/graphics.tsx';
+import { Home } from './components/home.tsx';
+import { Indexers } from './components/indexers.tsx';
 import { Reader } from './components/reader.tsx';
 import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
-import { brief, bytes, number, plural } from './lib/format.ts';
-import { BUILT_IN, indexerFor, isBusy, labels } from './lib/library.ts';
-import type { Library, Route, Sort } from './lib/library.ts';
+import { brief, bytes, languageName, number, plural } from './lib/format.ts';
+import { BUILT_IN, indexerFor, isBusy, labels, periodNames } from './lib/library.ts';
+import type { Choices, Library, Route, Sort } from './lib/library.ts';
 import { commit, more, useApp } from './store.ts';
 import type { Shown } from './store.ts';
 
@@ -29,7 +31,8 @@ function Navigation({ library }: { library: Library }) {
   const route = useApp((s) => s.route);
   const filter = useApp((s) => s.filter);
   const offline = library.indexes.filter((i) => !i.available && i.status !== 'checking' && i.status !== 'included').length;
-  const entries: { to: Route; icon: IconName; label: string; count: string | number }[] = [
+  const entries: { to: Route; icon: IconName; label: string; count?: string | number }[] = [
+    { to: 'home', icon: 'home', label: 'Home' },
     { to: 'browse', icon: 'books', label: 'Browse', count: brief(library.rows.length + (library.catalogue?.ready ?? 0)) },
     ...(mac ? [{ to: 'saved', icon: 'mac', label: 'On this Mac', count: library.saved.length } as const] : []),
     { to: 'indexes', icon: 'nodes', label: 'Indexers', count: library.indexes.length },
@@ -38,7 +41,7 @@ function Navigation({ library }: { library: Library }) {
     <Act key={to} on='route' value={to} aria-current={route === to && !filter ? 'page' : 'false'}>
       <Icon name={icon} />
       <span>{label}</span>
-      <small>{count}</small>
+      {count !== undefined && <small>{count}</small>}
       {to === 'indexes' && offline > 0 && <em title={plural(offline, 'catalogue') + ' unavailable'} />}
     </Act>
   ));
@@ -106,7 +109,7 @@ function Tools({ library }: { library: Library | null }) {
   const placeholder = indexers ? 'Search indexers' : library && !library.catalogue ? 'Search title, author, year or book ID' : 'Search title, author or year';
   return (
     <div id='tools'>
-      <label className='search'>
+      <label className='search' hidden={route === 'home'}>
         <span data-icon='search'>
           <Icon name='search' />
         </span>
@@ -151,6 +154,30 @@ function Notice({ library }: { library: Library }) {
   );
 }
 
+// What narrows the list, for the layouts that have no room for the filters.
+const choiceNames: { [K in keyof Choices]: (value: Choices[K]) => string } = {
+  local: () => 'Saved',
+  talk: () => 'With messages',
+  language: languageName,
+  period: (i) => periodNames[Number(i)],
+  author: (name) => name,
+};
+const chosen = <K extends keyof Choices>(choices: Choices, name: K) => choices[name] && choiceNames[name](choices[name]);
+function Chosen({ choices }: { choices: Choices }) {
+  const names = (Object.keys(choiceNames) as (keyof Choices)[]).filter((name) => choices[name]);
+  if (!names.length) return null;
+  return (
+    <p className='chosen'>
+      {names.map((name) => (
+        <Act key={name} on='unset' value={name} title='Remove this filter'>
+          {chosen(choices, name)}
+          <Icon name='close' />
+        </Act>
+      ))}
+    </p>
+  );
+}
+
 function headingOf({ library, route, filter }: Shown) {
   if (route === 'indexes') return 'Indexers';
   if (route === 'saved') return 'On this Mac';
@@ -176,6 +203,7 @@ function Head({ shown }: { shown: Shown }) {
       <span id='count' aria-live='polite'>
         {plural(matches, route === 'indexes' ? 'indexer' : library.catalogue ? 'book' : 'edition')}
       </span>
+      <Chosen choices={shown.choices} />
       <label className='sort' hidden={route === 'indexes'}>
         <select
           id='sort'
@@ -275,8 +303,12 @@ function useMoreRows() {
     return () => document.removeEventListener('scroll', onScroll, true);
   }, []);
 }
-const viewOf = ({ library, route, book, indexer, opened, layout }: Shown) =>
-  steps[library.trial] || !(book ?? indexer) ? 'blank' : route === 'indexes' ? 'indexes' : opened ? 'record' : layout;
+function viewOf({ library, route, book, indexers, opened, layout }: Shown) {
+  if (steps[library.trial]) return 'blank';
+  if (route === 'home') return 'home';
+  if (route === 'indexes') return indexers.length ? 'indexes' : 'blank';
+  return book ? (opened ? 'record' : layout) : 'blank';
+}
 
 export function App() {
   const mac = useApp((s) => s.mac);
@@ -284,13 +316,16 @@ export function App() {
   const shown = useApp((s) => s.shown);
   const top = useApp((s) => s.look.nav === 'top');
   const reading = useApp((s) => !!s.reading);
+  // The web app shows its front page while the catalogue opens.
+  const waiting = useApp((s) => !s.mac && s.route === 'home');
+  const view = shown ? viewOf(shown) : waiting ? 'home' : 'blank';
   useMoreRows();
   const tools = <Tools library={library} />;
   return (
     <>
       <div id='shell' inert={reading}>
         <aside id='bar'>
-          <Act id='brand' on='browse' aria-label='People’s Archive, browse all editions'>
+          <Act id='brand' on='home' aria-label='People’s Archive, home'>
             <span data-mark=''>
               <Mark name='logo' />
             </span>
@@ -320,16 +355,16 @@ export function App() {
             {!top && tools}
           </header>
           {library && <Notice library={library} />}
-          <div id='view' data-view={shown ? viewOf(shown) : 'blank'} data-filters={shown?.filters ?? false}>
+          <div id='view' data-view={view} data-filters={shown?.filters ?? false}>
             <aside id='facets' aria-label='Filters'>
               {shown?.filters && <Facets shown={shown} />}
             </aside>
             <main>
-              {shown && <Head shown={shown} />}
-              <div id='results'>{shown && <Results shown={shown} />}</div>
+              {shown && view !== 'home' && view !== 'indexes' && <Head shown={shown} />}
+              <div id='results'>{view === 'home' ? <Home shown={shown} /> : shown && (view === 'indexes' ? <Indexers shown={shown} /> : <Results shown={shown} />)}</div>
             </main>
             <section id='detail' aria-label='Details'>
-              {shown && !steps[shown.library.trial] && <Details shown={shown} />}
+              {shown && view !== 'home' && view !== 'indexes' && !steps[shown.library.trial] && <Details shown={shown} />}
             </section>
           </div>
           <footer id='footer'>{shown && <Status shown={shown} />}</footer>

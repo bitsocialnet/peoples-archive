@@ -66,9 +66,17 @@ async function exercise(session: Session) {
   await expectText(page.locator('#footer'), '2 of 3 catalogues verified');
   await capture('browse');
   await page.locator('#nav [data-value=indexes]').click();
-  await expectText(card, 'First Editions');
-  await expectText(card, 'could not be retrieved');
+  const gone = page.locator('.indexer', { hasText: 'First Editions' });
+  await expectText(gone, 'could not be retrieved');
+  assert.equal(await gone.getByRole('button', { name: 'Browse' }).count(), 0);
+  assert.equal(await page.locator('.indexer:not(.away)').count(), 2);
   await capture('indexers');
+  await gone.locator('summary').click();
+  await expectText(gone, 'Publisher key');
+  // The home page counts how many indexers list each edition.
+  await button('People’s Archive, home').click();
+  await expectText(page.locator('.home'), 'How safe is the library?');
+  await capture('home');
   await page.locator('#nav [data-value=browse]').click();
   await search.fill('Mary Shelley');
   assert.equal(await results.count(), 2);

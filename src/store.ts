@@ -17,6 +17,7 @@ import {
   wantsCatalogue,
 } from './lib/library.ts';
 import type { Book, Choices, Found, Indexer, Library, Route, Scope, Sort } from './lib/library.ts';
+import { routeAt } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
 
@@ -37,7 +38,6 @@ export type Shown = Scope & {
   books: Book[];
   indexers: Indexer[];
   book?: Book;
-  indexer?: Indexer;
   selection: string;
   // The publisher whose offer of the chosen edition is used.
   source: string;
@@ -71,7 +71,7 @@ export type App = {
 export const useApp = create<App>(() => ({
   mac: !!window.archive,
   library: null,
-  route: 'browse',
+  route: window.archive ? 'browse' : routeAt(location.hash),
   filter: '',
   choices: noChoices,
   query: '',
@@ -101,7 +101,7 @@ const scopeOf = ({ route, filter, choices, query, sort }: App, library: Library)
   filter: indexerFor(library, filter) ? filter : '',
   choices,
   query,
-  sort,
+  sort: route === 'home' ? 'grouped' : sort,
 });
 const isPending = (scope: Scope, found: Found) => wantsCatalogue(scope) && found.key !== questionKey(scope, found);
 
@@ -114,9 +114,8 @@ function show(state: App, scope: Scope): App {
   const everything = !query.trim() && !choices.language && choices.period === '' && !choices.author;
   const catalogue = !searched ? 0 : everything ? (library.catalogue?.ready ?? 0) : found.total;
   const books = searched ? [...matched, ...found.rows] : matched;
-  const indexer = indexers.find((i) => i.key === state.selection) ?? indexers[0];
   const book = books.find((b) => b.id === state.selection) ?? books[0];
-  const selection = (route === 'indexes' ? indexer?.key : book?.id) ?? '';
+  const selection = (route === 'indexes' ? indexers.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
   let { source } = state;
   if (book && !book.item) {
     // The copy on this Mac keeps the source it came from.
@@ -133,11 +132,10 @@ function show(state: App, scope: Scope): App {
     books,
     indexers,
     book,
-    indexer,
     selection,
     source,
     matches: matched.length + indexers.length + catalogue,
-    filters: route !== 'indexes' && look.layout === 'list' && !opened && (searched || library.rows.length + library.saved.length > 0),
+    filters: (route === 'browse' || route === 'saved') && look.layout === 'list' && !opened && (searched || library.rows.length + library.saved.length > 0),
   };
   return { ...state, filter, selection, source, shown };
 }
@@ -155,7 +153,7 @@ export function commit(patch: Partial<App>): void {
   const next = pending && found.key ? { ...state, filter: scope.filter } : show(state, scope);
   useApp.setState(next);
   if (pending) void ask(scope);
-  else if (next.shown?.filters && next.shown.searched) void count(scope);
+  else if (next.shown?.searched && (next.shown.filters || next.shown.route === 'home')) void count(scope);
 }
 
 let asking = '';
@@ -172,7 +170,7 @@ async function ask(scope: Scope) {
   const found = answer(asked, catalogue, result ? result.rows : [], result ? result.total : 0, app().found);
   commit({ found: { ...found, failed: !result } });
 }
-// The filters' counts can take longer than the books, so they follow separately.
+// The counts by period, language and author can take longer than the books, so they follow separately.
 async function count(scope: Scope) {
   const { key } = app().found;
   if (counted === key) return;
@@ -180,6 +178,11 @@ async function count(scope: Scope) {
   const groups = await bridge.facets(question(scope)).catch(() => false as const);
   const { found } = app();
   if (found.key === key && groups) commit({ found: { ...found, groups } });
+}
+// Counts belong to one page. Another page starts without them, not with old numbers.
+export function withoutCounts(): Found {
+  counted = '';
+  return { ...app().found, groups: undefined };
 }
 // Called near the end of a list.
 export async function more(): Promise<void> {
@@ -202,6 +205,9 @@ export function restyle(change: Partial<Look>): void {
   commit({ look });
 }
 
+// The Mac app opens on the home page once there is something to search.
+const firstPage = ({ saved, connected, catalogue, rows }: Library): Route =>
+  saved.length && !connected && !catalogue ? 'saved' : catalogue || rows.length ? 'home' : 'browse';
 export async function start(to: Bridge): Promise<void> {
   bridge = to;
   systemDark.addEventListener('change', () => {
@@ -210,11 +216,12 @@ export async function start(to: Bridge): Promise<void> {
   });
   bridge.onChange((view) => commit({ library: receive(view) }));
   const view = await bridge.view();
-  if (app().library) return;
+  const state = app();
+  if (state.library) return;
   const library = receive(view);
   commit({
     library,
-    route: library.saved.length && !library.connected && !library.catalogue ? 'saved' : 'browse',
-    sort: app().look.layout === 'conversation' ? 'talk' : 'grouped',
+    ...(state.mac && { route: firstPage(library) }),
+    sort: state.look.layout === 'conversation' ? 'talk' : 'grouped',
   });
 }

@@ -15,7 +15,7 @@ export const isPublic = <T extends { item?: string } | undefined>(book: T): book
 export type Library = Omit<View, 'indexes' | 'saved'> & { indexes: Indexer[]; saved: Book[] };
 export type Messages = ReadonlyMap<number, Message[]>;
 
-export type Route = 'browse' | 'saved' | 'indexes';
+export type Route = 'home' | 'browse' | 'saved' | 'indexes';
 export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'size';
 export type Choices = { author: string; local: boolean; talk: boolean; language: string; period: string };
 export const noChoices: Choices = { author: '', local: false, talk: false, language: '', period: '' };
@@ -73,7 +73,7 @@ export const periodNames = ['Before 1800', '1800 to 1849', '1850 to 1899', 'From
 const periodOf = (year: number) => (year < 1800 ? 0 : year < 1850 ? 1 : year < 1900 ? 2 : 3);
 
 export const wantsCatalogue = ({ library, route, filter, choices }: Scope): boolean =>
-  !!library.catalogue && !library.catalogue.failed && route === 'browse' && (!filter || filter === BUILT_IN) && !choices.talk && !choices.local;
+  !!library.catalogue && !library.catalogue.failed && (route === 'home' || route === 'browse') && (!filter || filter === BUILT_IN) && !choices.talk && !choices.local;
 
 const orders: Partial<Record<Sort, Order>> = { title: 'title', author: 'author', new: 'new', old: 'old' };
 export const question = ({ query, choices, sort }: Scope): Filters & { order: Order } => ({

@@ -1,9 +1,8 @@
 // The chosen book or indexer: what it is, who lists it, how to get it and what people say.
-import type { ReactNode } from 'react';
 import type { Edition, Job, Kind, Message } from '../bridge.ts';
 import { bytes, day, languageName, number, plural } from '../lib/format.ts';
-import { byline, isBusy, isPublic, labels, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
-import type { Book, Indexer, PublicRow } from '../lib/library.ts';
+import { byline, isBusy, isPublic, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
+import type { Book, PublicRow } from '../lib/library.ts';
 import { commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
@@ -12,76 +11,6 @@ import { People, writer } from './results.tsx';
 
 export const formats: Record<Kind, string> = { pdf: 'Scanned pages (PDF)', text: 'Plain text' };
 const kinds: Kind[] = ['pdf', 'text'];
-
-export const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <>
-    <dt>{label}</dt>
-    <dd>{children}</dd>
-  </>
-);
-
-const explanation = {
-  verified: 'The signed announcement matches the catalogue retrieved from IPFS. Check the publisher key before trusting an indexer.',
-  unavailable: 'The signed announcement remains on Bitsocial. The snapshot could not be retrieved from IPFS.',
-  cached: 'The last saved catalogue passed local verification. Its peers may have gone offline.',
-  checking: 'The announcement is signed. Checking the catalogue on IPFS.',
-  invalid: 'The snapshot did not pass the catalogue checks. No books were imported.',
-  conflict: 'This key announced competing catalogues at the same revision. Neither was imported.',
-};
-function IndexDetail({ indexer: i, shown }: { indexer: Indexer; shown: Shown }) {
-  if (i.status === 'included') {
-    const { catalogue } = shown.library;
-    return (
-      <div className='index-detail'>
-        <Mark />
-        <h2>{i.name}</h2>
-        <p className='statusline'>
-          <Dot status='verified' />
-          {labels.included}
-        </p>
-        <p>
-          A list of scanned books from archive.org. The app comes with it, so you can search before connecting to anyone. It is a list only: the books come from other
-          readers or from archive.org.
-        </p>
-        <Act className='primary' on='filter' value={i.key} disabled={!i.available}>
-          {'Browse ' + plural(i.available, 'book')}
-          <Icon name='right' />
-        </Act>
-        {catalogue && (
-          <dl>
-            <Fact label='Copyright'>{catalogue.rights.basis}</Fact>
-            <Fact label='Country'>{`United States rules, books up to ${catalogue.rights.publishedUpTo}. Other countries can differ.`}</Fact>
-            <Fact label='Made on'>{catalogue.created}</Fact>
-          </dl>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className={i.available ? 'index-detail' : 'index-detail away'}>
-      <Mark />
-      <h2>{i.name}</h2>
-      <p className='statusline'>
-        <Dot status={i.status} />
-        {labels[i.status]}
-      </p>
-      <p>{explanation[i.status]}</p>
-      {i.available > 0 && (
-        <Act className='primary' on='filter' value={i.key}>
-          {'Browse ' + plural(i.available, 'edition')}
-          <Icon name='right' />
-        </Act>
-      )}
-      <dl>
-        <Fact label='Publisher key'>{i.key}</Fact>
-        <Fact label='Bitsocial post'>{i.post}</Fact>
-        <Fact label='IPFS catalogue'>{i.cid}</Fact>
-        <Fact label='Revision'>{`${i.revision} · ${plural(i.count, 'listed edition')}`}</Fact>
-        <Fact label='Catalogue SHA-256'>{i.sha256}</Fact>
-      </dl>
-    </div>
-  );
-}
 
 function Heading({ book, opened }: { book: Book; opened: boolean }) {
   const { length } = book.title;
@@ -497,8 +426,7 @@ function Conversation({ book, shown }: { book: Edition; shown: Shown }) {
 }
 
 export function Details({ shown }: { shown: Shown }) {
-  const { indexer, book } = shown;
-  if (indexer) return <IndexDetail indexer={indexer} shown={shown} />;
+  const { book } = shown;
   if (!book) return null;
   return isPublic(book) ? <PublicDetail book={book} shown={shown} /> : <EditionDetail book={book} shown={shown} />;
 }

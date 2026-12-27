@@ -1,0 +1,163 @@
+// The first page: what this is, a search, and a few ways into the books.
+import { go, search } from '../actions.ts';
+import { number, plural } from '../lib/format.ts';
+import { byline, isPublic, periodNames } from '../lib/library.ts';
+import type { Book, Library } from '../lib/library.ts';
+import { useApp } from '../store.ts';
+import type { Shown } from '../store.ts';
+import { Act } from './act.tsx';
+import { Cover, Icon, Mark } from './graphics.tsx';
+import { People } from './results.tsx';
+
+const CARDS = 8;
+
+function Cards({ title, books }: { title: string; books: Book[] }) {
+  if (!books.length) return null;
+  return (
+    <section>
+      <h2>{title}</h2>
+      <div className='cards'>
+        {books.map((book) => (
+          <Act key={book.id} className='card' on='visit' value={book.id}>
+            <Cover book={book} />
+            <span>
+              <strong>{book.title}</strong>
+              <span>{byline(book)}</span>
+              {!isPublic(book) && <People count={book.sources.length} />}
+            </span>
+          </Act>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// One bar, split by how many books each part holds.
+type Part = { label: string; books?: number; period?: string };
+function Bar({ title, parts }: { title: string; parts: Part[] }) {
+  return (
+    <section>
+      <h2>{title}</h2>
+      <div className='split'>
+        {parts.map(({ label, books, period }, i) => {
+          const inside = (
+            <>
+              <b>{books === undefined ? '–' : number(books)}</b>
+              <span>{label}</span>
+            </>
+          );
+          const props = { className: 'share share-' + (parts.length - i), style: { flexGrow: books ?? 1 } };
+          return period === undefined ? (
+            <div key={label} {...props}>
+              {inside}
+            </div>
+          ) : (
+            <Act key={label} on='period' value={period} {...props}>
+              {inside}
+            </Act>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// How many indexers list each edition. An edition with one is lost with that indexer.
+function Safety({ library: { rows } }: { library: Library }) {
+  if (!rows.length) return null;
+  const listed = (least: number, most: number) => rows.filter(({ sources }) => sources.length >= least && sources.length <= most);
+  const parts = [
+    { label: 'One indexer', books: listed(1, 1).length },
+    { label: '2 to 4 indexers', books: listed(2, 4).length },
+    { label: '5 or more indexers', books: listed(5, Infinity).length },
+  ];
+  return (
+    <>
+      <Bar title='How safe is the library?' parts={parts.filter(({ books }) => books)} />
+      <Cards title='Needs another indexer' books={listed(1, 1).slice(0, 4)} />
+    </>
+  );
+}
+
+function Size({ library }: { library: Library }) {
+  const { catalogue, rows, indexes } = library;
+  if (catalogue?.count && !catalogue.failed)
+    return <p className='hint'>{`${plural(catalogue.count, 'book')} published up to ${catalogue.rights.publishedUpTo}, out of copyright in the United States.`}</p>;
+  if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} from ${plural(indexes.length, 'indexer')}.`}</p>;
+  return <p className='hint'>The catalogue couldn’t be loaded. Reload the page to try again.</p>;
+}
+function Start() {
+  return (
+    <p className='start'>
+      <Act className='primary' on='trial'>
+        Start private trial <Icon name='right' />
+      </Act>
+      <Act className='link' on='connect'>
+        Use my own Bitsocial node
+      </Act>
+    </p>
+  );
+}
+
+// The web app shows the top of the page before its catalogue has opened.
+export function Home({ shown }: { shown: Shown | null }) {
+  const mac = useApp((s) => s.mac);
+  const library = shown?.library;
+  const { catalogue, rows = [], saved = [] } = library ?? {};
+  const isEmpty = mac && !catalogue && !rows.length;
+  const periods = new Map(shown?.found.groups?.period);
+  return (
+    <div className='home'>
+      <section className='hero'>
+        <Mark name='logo' />
+        <div>
+          <h1>A library kept by its readers.</h1>
+          <p>No company owns it. Readers pass books to each other, and when an indexer goes offline, anyone who has its catalogue can publish it again.</p>
+          {isEmpty ? (
+            <Start />
+          ) : (
+            <form
+              role='search'
+              onSubmit={(event) => {
+                event.preventDefault();
+                const query = String(new FormData(event.currentTarget).get('query') ?? '');
+                go('browse', { query });
+                if (query) search();
+              }}
+            >
+              <label className='search'>
+                <Icon name='search' />
+                <input
+                  type='search'
+                  id='home-query'
+                  name='query'
+                  aria-label='Search books'
+                  autoComplete='off'
+                  spellCheck={false}
+                  maxLength={160}
+                  placeholder='Title, author or year'
+                />
+              </label>
+              <button type='submit' className='primary'>
+                Search
+              </button>
+            </form>
+          )}
+          {library && !isEmpty && <Size library={library} />}
+        </div>
+      </section>
+      {library && (
+        <div className='ways'>
+          <Cards title='On this Mac' books={saved.slice(0, 4)} />
+          <Safety library={library} />
+          {shown.searched && (
+            <>
+              <Bar title='Browse by period' parts={periodNames.map((label, i) => ({ label, period: String(i), books: periods.get(i) }))} />
+              <Cards title='Most used' books={shown.found.rows.slice(0, CARDS)} />
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

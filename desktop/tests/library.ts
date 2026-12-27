@@ -27,8 +27,12 @@ async function browse(session: Session) {
   const count = page.locator('#count');
   const books = page.locator('#results .book');
   const settled = (text: string | RegExp) => count.filter({ hasText: text instanceof RegExp ? text : new RegExp('^' + text + '$') }).waitFor();
+  // The app opens on the home page. A search there leads to the list.
+  await page.locator('.card').first().waitFor();
+  console.log('Home page after', Date.now() - started, 'ms');
+  await page.locator('#home-query').fill('dictionary');
+  await page.keyboard.press('Enter');
   await books.first().waitFor();
-  console.log('First books after', Date.now() - started, 'ms');
   // Usable before the whole catalogue has loaded.
   await search.fill('dictionary');
   await settled(/^[\d,]+ books$/);
@@ -94,8 +98,21 @@ async function browse(session: Session) {
 
   await page.locator('#nav [data-value=indexes]').click();
   await page.getByText('Included with the app', { exact: true }).first().waitFor();
+  await page.locator('.indexer summary').click();
   await page.getByText(/dated 1930 or earlier/).waitFor();
   await capture('library-source');
+  // The home page leads to one period, and to one book.
+  await page.getByRole('button', { name: 'People’s Archive, home' }).click();
+  const [first, name] = [page.locator('.share').first(), page.locator('.card strong').first()];
+  const older = number(await first.locator('b').innerText());
+  await capture('library-home');
+  await first.click();
+  await settled(older.toLocaleString('en-US') + ' books');
+  await page.getByRole('button', { name: 'People’s Archive, home' }).click();
+  const title = await name.innerText();
+  await name.click();
+  assert.equal(await page.locator('#detail h2').innerText(), title);
+  await page.getByRole('button', { name: 'Back to results' }).click();
   await page.locator('#nav [data-value=browse]').click();
 }
 

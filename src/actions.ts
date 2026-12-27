@@ -1,9 +1,10 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
 import type { Desktop } from './bridge.ts';
+import { addressOf, routeAt } from './lib/address.ts';
 import { indexerFor, isPublic, noChoices, savedCopy } from './lib/library.ts';
-import type { Book, Route, Sort } from './lib/library.ts';
-import { app, bridge, commit } from './store.ts';
+import type { Book, Choices, Route, Sort } from './lib/library.ts';
+import { app, bridge, commit, withoutCounts } from './store.ts';
 import type { App } from './store.ts';
 
 const $ = (id: string) => document.getElementById(id);
@@ -20,15 +21,26 @@ const isPhone = () => !app().mac && window.matchMedia('(max-width: 760px)').matc
 export function toTop(): void {
   for (const id of ['results', 'detail', 'view']) $(id)?.scrollTo(0, 0);
 }
-export function go(route: Route, filter = '', selection = ''): void {
+export function go(route: Route, change: Partial<App> = {}): void {
+  if (!app().mac && routeAt(location.hash) !== route) history.pushState(null, '', addressOf(route));
   toTop();
-  commitNow({ route, filter, selection, source: '', choices: noChoices, opened: false, query: '' });
+  commitNow({
+    route,
+    filter: '',
+    selection: '',
+    source: '',
+    choices: noChoices,
+    opened: false,
+    query: '',
+    ...(route !== app().route && { found: withoutCounts() }),
+    ...change,
+  });
 }
 export function search(): void {
-  const { dialog, settings, reading } = app();
+  const { dialog, settings, reading, route } = app();
   if (dialog || settings) return;
   if (reading) commitNow({ finding: true });
-  const field = $(reading ? 'find' : 'query');
+  const field = $(reading ? 'find' : route === 'home' ? 'home-query' : 'query');
   if (!(field instanceof HTMLInputElement)) return;
   field.focus();
   field.select();
@@ -74,15 +86,31 @@ const fetchBook = (book: Book, kind = app().format) => (isPublic(book) ? mac().f
 const actions = {
   route: (value) => go(value as Route),
   browse: () => go('browse'),
+  home: () => go('home'),
+  // From the home page straight to one book, with the list it came from behind it.
+  visit: (id) => {
+    const { library } = app();
+    go(library && savedCopy(library, id) ? 'saved' : 'browse', { selection: id, sort: 'grouped' });
+    showRecord(true);
+  },
+  period: (period) => go('browse', { choices: { ...noChoices, period } }),
+  unset: (name) => {
+    const { choices } = app();
+    toTop();
+    commit({ choices: { ...choices, [name]: noChoices[name as keyof Choices] } });
+  },
   filter: (key) => {
     const { library } = app();
-    if (library && indexerFor(library, key)?.available) go('browse', key);
-    else go('indexes', '', key);
+    if (library && indexerFor(library, key)?.available) go('browse', { filter: key });
+    else {
+      go('indexes', { selection: key });
+      $('results')?.querySelector('details[open]')?.scrollIntoView({ block: 'center' });
+    }
   },
   select: (id) => {
     choose(id);
     // A phone has no room for the details next to the results, so they open as a page.
-    if (isPhone() && app().route !== 'indexes') showRecord(true);
+    if (isPhone()) showRecord(true);
   },
   open: () => showRecord(true),
   shut: () => showRecord(false),
@@ -123,7 +151,7 @@ const actions = {
   active: () => {
     const job = app().library?.job;
     if (!job) return;
-    go(job.action === 'seed' ? 'saved' : 'browse', '', job.id);
+    go(job.action === 'seed' ? 'saved' : 'browse', { selection: job.id });
     if (app().look.layout === 'list') showRecord(true);
     else choose(app().selection);
   },
@@ -131,7 +159,7 @@ const actions = {
   edition: (pg) => {
     const book = app().library?.rows.find((b) => b.pg === Number(pg));
     if (!book) return;
-    go('browse', '', book.id);
+    go('browse', { selection: book.id });
     choose(app().selection);
   },
   sort: (value) => sortBy(value as Sort),
@@ -182,7 +210,7 @@ function onKey(event: KeyboardEvent): void {
     return;
   }
   if (reading || !shown || target.tagName === 'SELECT') return;
-  const ids = shown.route === 'indexes' ? shown.indexers.map((i) => i.key) : shown.books.map((b) => b.id);
+  const ids = shown.route === 'browse' || shown.route === 'saved' ? shown.books.map((b) => b.id) : [];
   const typing = target.id === 'query';
   const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, ...(typing ? {} : { ArrowRight: 1, ArrowLeft: -1 }) };
   const step = steps[event.key];
@@ -199,6 +227,7 @@ function onKey(event: KeyboardEvent): void {
 
 export function listen(): void {
   document.addEventListener('keydown', onKey);
+  if (!app().mac) window.addEventListener('popstate', () => go(routeAt(location.hash)));
   bridge.desktop?.onSearch(search);
   bridge.desktop?.onSettings(() => {
     if (!app().dialog) commit({ settings: true });

@@ -7,7 +7,8 @@ import type { Book, Library } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
 import { Act } from './act.tsx';
-import { Fact, formats } from './details.tsx';
+import { formats } from './details.tsx';
+import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
 
 export function Dialog({ open, children, ...props }: { open: boolean; children: ReactNode } & ComponentProps<'dialog'>) {
