@@ -49,15 +49,36 @@ Before it posts, the tool says whether the community is made for book lists, sho
 
 The first time, it makes a key in `~/.peoples-archive/indexer.key`. **Keep a copy.** You need it to update your lists, and anyone who has it can post as you.
 
-### Longer lists
+### Longer lists (HTTPS or IPFS)
 
-A post holds about 300 books from archive.org, or about 170 of your own in two formats. For more, put the list's folder on any website that lets other sites read its files, as GitHub Pages does. Then say where it is:
+A post holds about 300 books from archive.org, or about 170 of your own in two formats. For more, you have two choices:
+
+1. **HTTPS host:** put the list's folder on any website that lets other sites read its files (with `access-control-allow-origin: *`, as GitHub Pages does), then pass `--at`:
 
 ```bash
 corepack yarn indexer post ~/my-list --to community-name.bso --at https://example.org/my-list/
 ```
 
 The tool checks that website first. Add `--at` more than once to name several copies, so the list survives if one disappears. Nobody who hosts a copy can change the list, because the post names its exact contents.
+
+2. **Self-hosted IPFS via Kubo:** pin the parts and manifest to a local Kubo API and post `ipfs:<cid>` with zero web server required:
+
+```bash
+corepack yarn indexer post ~/my-list --to community-name.bso --ipfs http://127.0.0.1:5001/api/v0
+```
+
+In the Mac app, **Publish a list** and **Continue list** can also pin large catalogues to the built-in Kubo node automatically.
+
+## Mirror or continue an existing indexer
+
+Inside the app (**Indexers**), every followed list has **Mirror** (exports the verified `manifest.json`, `.part`, and `.covers` files as a static folder on Mac or a `.zip` in the browser) and **Continue list** (republishes your cached copy under your own signing key, preserving part SHA-256 digests so existing readers reuse their cached parts).
+
+From the command line:
+
+```bash
+corepack yarn indexer mirror community-name.bso "Early comics" ~/mirror-folder
+corepack yarn indexer continue ~/mirror-folder --to community-name.bso --at https://your-mirror.example/comics/
+```
 
 ## 4. Change it
 

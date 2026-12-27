@@ -23,10 +23,11 @@ Last reviewed December 27, 2026.
 | Pages hosted at home, in browsers | Seeders with a public address pass them on | Software exists. [How it works](profiles/README.md#in-a-browser) | Several people who run a seeder, none of them on Forge servers |
 | Writing about books | Messages and replies on a book's page, in any community that the reader adds | **Built** in both apps. Tested on a private network, in the engines of Chrome, Safari and Firefox | The first public community |
 | A name in the web app | A key that the person makes on their first message, and keeps in a file. The Mac app can turn it into a profile | **Built** | |
-| Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Slots such as `/fiction/` that communities compete for | Not started | Decision 1, and approval to change `bitsocialnet/lists` |
-| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Holders vote on each slot, and skip captchas where a community allows it | [Rehearsed on one Mac](research/proposals.md#what-we-rehearsed). Nothing deployed | Decisions 2 and 4 |
-| Taking over an indexer | Continue a list that went offline, in one click | Not started. The tool can already publish any list again | |
-| Reports and rules | Report one listing, and a short policy for our defaults | Not started | Legal advice on the policy |
+| Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Slots (`/books/`, `/textbooks/`, `/papers/`, `/comics/`, `/reference/`), top-3 list merging, change-of-winner notices, and pluggable custom directory sources | **Built** in both apps, with shipped offline defaults and `corepack yarn directories:export` | Approval to publish `peoples-archive-directories/` in `bitsocialnet/lists`, and first candidate communities |
+| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 ballot signing, and live tallies/nominations | **Built** in both apps (configurable contract address for testnet/mainnet) | Tom deploys the MintPass `CPASS` contract (Decision 2) and finalizes BSIP-19 tally rules (Decision 4) |
+| Taking over an indexer & in-app publishing | Publish lists from folders, `.torrent` files, or open-access feeds; export verified mirrors; continue any offline indexer under your own key (with Kubo IPFS pinning on Mac) | **Built** in both apps and `corepack yarn indexer` | |
+| Open-access catalogues & sharding | `catalogue/4` direct open-access HTTPS locators with SHA-256 & DOI search, sharded collections, and importers for Gutenberg, OPDS 1.2/2.0, OpenAlex, arXiv, and DOAB | **Built** in both apps and `corepack yarn catalogue:import` | |
+| Reports and rules | Report one listing to its indexer’s community, and a short policy for our defaults | **Report flow built** in both apps; policy waits on review | Legal advice on the policy |
 | Installers | A signed Mac app, then Windows and Linux | Not started | An Apple Developer ID |
 
 ## Rules we have settled
@@ -76,7 +77,7 @@ Last reviewed December 27, 2026.
 
 ## Decisions still open
 
-1. **Which slots?** `/fiction/` and `/papers/` are the examples so far. The first catalogue covers every subject, so it needs a general slot such as `/books/`, or has to be split.
+1. **Which slots?** Shipped starter slots are `/books/`, `/textbooks/`, `/papers/`, `/comics/`, and `/reference/` (exportable via `corepack yarn directories:export`). Confirm before opening the PR to `bitsocialnet/lists`.
 2. **What does the pass cost?** It is called People's Archive Curator Pass. [Proposed](research/proposals.md#3-the-peoples-archive-pass): symbol `CPASS`, and $30 a year or $60 for three. None of this can change after deployment.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
