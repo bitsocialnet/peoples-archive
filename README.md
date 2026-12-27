@@ -24,7 +24,7 @@
 
 People’s Archive is a desktop app for finding, checking and keeping books. Independent indexers publish the catalogues. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. Readers talk about the books in ordinary [Bitsocial](https://bitsocial.net) communities.
 
-**Early preview.** The Mac app and the web app search 1.39 million public-domain books and download them. Both can add book lists from any Bitsocial community, and the Mac app can host your profile. Those parts are tested on private networks only: there is no public community of ours yet, the web app is not online, and there is no installer.
+**Early preview.** The Mac app and the web app search 1.39 million public-domain books and download them. Both can add book lists from any Bitsocial community, and read and write messages about books there. The Mac app can also host your profile. Those parts are tested on private networks only: there is no public community of ours yet, the web app is not online, and there is no installer.
 
 ## 1.39 Million Books to Start With
 
@@ -54,9 +54,13 @@ Your last verified copy of each catalogue stays searchable offline. **Seed book*
 
 ![The Conversation layout in the dark Pine theme. One reader asks which text this is and says it is the 1818 one. Another replies that the 1831 text is the revision, with a link to that edition.](docs/readme/conversation.webp)
 
-A post that links to an exact edition appears beside that book, even if the thread began under another one. The posts are normal Bitsocial posts, so nobody needs this app to write one. In a [separate experiment](cross-app/README.md), corrections written in Seedit and 5chan reached the right edition this way.
+A post that links to an exact edition appears beside that book, even if the thread began under another one. The posts are normal Bitsocial posts, so nobody needs this app to write one. **For a book from the built-in catalogue, link to its archive.org page.** For a book that is only in a torrent, put the torrent’s magnet link in the text. In a [separate experiment](cross-app/README.md), corrections written in Seedit and 5chan reached the right edition this way.
 
 Every message is signed. The app checks the signature and shows part of the author’s key next to the name they chose.
+
+**To write one yourself,** add a community under **People** or on any book’s page. In a browser, your first message needs a name and a key, which you make there. There is no email and no account. The app saves the key to a file first, because nobody can give you a new one. The Mac app writes under your profile’s name, and can take the key you made in a browser.
+
+The app reads a whole community at once, so it never tells anyone which book you are looking at.
 
 ## A Profile Nobody Can Take Away
 
@@ -121,7 +125,7 @@ corepack yarn start
 
 This opens `https://peoples-archive.localhost`. The 100,000 most used books load first, about 7 MB, and you can load the rest from the bottom of the page. The search runs inside the browser, so nobody else sees it.
 
-It has the same layouts, themes and settings as the Mac app, but it cannot host a profile and has no trial.
+It has the same layouts, themes and settings as the Mac app, and you can write about books in it. It cannot host a profile and has no trial.
 
 **Download** gets a book from other readers over [WebTorrent](https://webtorrent.io), or from archive.org when none of them has it. The file is checked against the torrent in the catalogue, then kept in the browser. You can read text and PDF there, also offline, and save any format as a file. You share it for as long as the page stays open, if you choose to.
 
@@ -165,10 +169,9 @@ You can replay two of them in a browser without installing anything. Download [c
 
 ## What Is Missing
 
-- **A public community.** Someone has to run the first one, and at least two people should publish lists in it. Everything about indexers and profiles is tested on private networks only.
+- **A public community.** Someone has to run the first one, and at least two people should publish lists in it. Everything about indexers, messages and profiles is tested on private networks only.
 - **Seeders.** Browsers can't connect to most home computers. A few people with servers have to run a [seeder](profiles/README.md#in-a-browser).
 - **More readers sharing.** In our tests every public book came from archive.org, because no reader was sharing it. **Share book** changes that one book at a time.
-- **Replying from the app.** You can write notes on your own profile, but not yet post in a community.
 - **Restarting an indexer in one click.** Anyone may take over with the [indexer tool](indexers/README.md), but not yet from the app.
 - **Routers and trackers that don't share a company.** All five routers and one of the two trackers are behind Cloudflare.
 - **Other platforms.** Windows and Linux are not built.
@@ -186,7 +189,7 @@ People’s Archive is software, like a BitTorrent client. Whether you may share 
 
 ### Do I need an account, a wallet or a token?
 
-No. Searching, downloading and reading need none of them. A profile needs no account either: it is a key that you keep.
+No. Searching, downloading and reading need none of them. Writing or having a profile needs no account either: it takes a key that you make and keep.
 
 ### Can it be taken down?
 
@@ -194,7 +197,7 @@ Parts of it can. A website or its domain can be taken, a community can remove a 
 
 ### Can other people see what I read?
 
-Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for books and covers, which shows it which books you look at. You can hide covers. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add an indexer or open a profile, the servers that look it up see your IP address and what you asked for. In the trial, every peer is on your own Mac.
+Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for books and covers, which shows it which books you look at. You can hide covers. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add a community or open a profile, the servers that look it up see your IP address and what you asked for. The computers that carry a message you write see your IP address too. In the trial, every peer is on your own Mac.
 
 ## Development
 
@@ -203,6 +206,7 @@ Search stays on your computer. Downloading or seeding over BitTorrent shows your
 | [catalogue](catalogue/README.md) | The public-domain catalogue: where it comes from, its rules and its format |
 | [indexers](indexers/README.md) | The tool and guide for publishing a book list, and how the apps read one |
 | [profiles](profiles/README.md) | Profiles that people host themselves |
+| [talk](talk/) | Messages about books: which book one is about, the key that people write with, and sending them |
 | [src](src/) | The interface, shared by the Mac app and the web app |
 | [desktop](desktop/README.md) | The Mac app: Bitsocial discovery, BitTorrent workers, private trial and tests |
 | [protocol](protocol/) | Signature checks for Bitsocial records, and publishing for the tests |
@@ -222,6 +226,7 @@ The interface uses React, Vite and strict TypeScript, like the other Bitsocial a
 | `corepack yarn test:web` | Downloads and shares books between real browsers and the Mac app’s worker, all on this Mac. Needs `electron:build` first |
 | `corepack yarn test:offline` | Turns the website off and checks that the installed app and a mirror still work |
 | `corepack yarn test:profiles` | Runs profiles on several nodes on this Mac, with their owners going offline |
+| `corepack yarn test:talk` | Writes, answers and deletes messages in Chrome, on a phone-sized page and in the Mac app, all on this Mac. Needs `electron:build` first |
 | `corepack yarn indexer` | Makes and posts a book list |
 | `corepack yarn icons` | Draws the web app’s icons again from `public/mark.svg` |
 | `corepack yarn type-check`, `lint`, `format`, `knip` | Checks and formats the code |

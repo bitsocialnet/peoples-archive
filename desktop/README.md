@@ -94,6 +94,7 @@ The trial and the tests that start private nodes also need the [handoff setup](.
 corepack yarn test
 node desktop/tests/library.ts --network
 node desktop/tests/people.ts
+corepack yarn test:talk
 local/lab-env/bin/python -Bu tests/indexers.py
 local/lab-env/bin/python -Bu desktop/tests/late.py
 local/lab-env/bin/python -Bu desktop/tests/acceptance.py

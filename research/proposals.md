@@ -1,19 +1,19 @@
 # Proposals: posting from the web, email sign-up and the pass
 
-December 27, 2026. Parts 1 and 2, and the pass's symbol and price, wait for Tom's decision. Nothing here is built into the apps, and nothing is deployed.
+December 27, 2026. Tom accepted parts 1 and 2 that day, and part 1 is built. The pass's symbol and price still wait for a decision, and nothing is deployed.
 
-## 1. How people post from the web app
+## 1. How people post from the web app (decided)
 
 A browser stops when its tab closes, so it cannot host a profile. It can still sign a post and hand it to a community.
 
-**Proposal: a key that the person makes on purpose, in the browser, when they first post.**
+**A key that the person makes on purpose, in the browser, when they first post.**
 
 1. Searching, downloading and reading stay as they are. Nobody is asked for anything.
 2. On the first post, the app asks for a name and says what the post reveals. It then makes a key and has the person save a recovery file before the post goes out.
 3. The post goes straight to the community. There is no account server.
-4. **"Continue in the Mac app"** hands the same key to the Mac app, which can then host a profile for it. Everything posted before stays theirs.
+4. **Use a key you saved** in the Mac app takes the same file, and hosts a profile for it. Everything posted before stays theirs.
 
-This is not a temporary profile: the person makes it, names it and holds the only key. Without the recovery file, clearing the browser's data loses the key for good, and the app has to say so.
+This is not a temporary profile: the person makes it, names it and holds the only key. Without the recovery file, clearing the browser's data loses the key for good, and the app says so.
 
 | Alternative | Why not first |
 | --- | --- |
@@ -23,9 +23,9 @@ This is not a temporary profile: the person makes it, names it and holds the onl
 
 **What it needs:** a browser can only reach a community through a computer with a public address, so posting needs the same helpers as [reading home-hosted communities in a browser](../profiles/README.md#in-a-browser).
 
-## 2. Whether we still need email sign-up (BSIP-26)
+## 2. Whether we still need email sign-up (BSIP-26) (decided)
 
-**Proposal: not for launch.** With profiles on people's own Macs and keys in the browser, it would serve one group: people who only have a phone or a browser and want a hosted profile or a password reset by email.
+**Not for launch.** With profiles on people's own Macs and keys in the browser, it would serve one group: people who only have a phone or a browser and want a hosted profile or a password reset by email.
 
 - [BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md) keeps the key encrypted, so the service cannot read it. It can still see email addresses and IP addresses, refuse people, and be ordered to do either.
 - If we add it, someone independent of Forge has to run it, and the app must let people pick another service or none. We should have two such operators before it becomes a default.

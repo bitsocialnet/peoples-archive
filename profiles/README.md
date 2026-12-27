@@ -2,6 +2,8 @@
 
 A profile is a page with a name, a few lines about you and short notes. Yours runs on your own Mac, inside the app. There is no email, no account and no company. Others can open it, follow it and see when you were last online. Searching, downloading and reading never need one.
 
+If you already write about books in the web app, choose **Use a key you saved** and pick the file from there. Your profile then has the same name and key, and what you wrote stays yours.
+
 It is an ordinary Bitsocial community that only its owner can post to, as [BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md) describes, so other Bitsocial apps can show it too.
 
 ## When your Mac is off

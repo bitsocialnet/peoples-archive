@@ -21,8 +21,8 @@ Last reviewed December 27, 2026.
 | Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | A page that runs on its owner's Mac or server. Followers keep it online | **Built** in the Mac app, and [readable in browsers](profiles/README.md). Tested on a private network | A first test on the public network, which needs Tom's approval |
 | Background use | Start at login and keep running, only if the reader turns it on | **Built** | |
 | Pages hosted at home, in browsers | Seeders with a public address pass them on | Software exists. [How it works](profiles/README.md#in-a-browser) | Several people who run a seeder, none of them on Forge servers |
-| Posting from the Mac app | Write to communities and reply | Notes on one's own profile work. The rest is not started | |
-| Posting from the web app | The same, in a browser | Not started | Decision 5 |
+| Writing about books | Messages and replies on a book's page, in any community that the reader adds | **Built** in both apps. Tested on a private network, in the engines of Chrome, Safari and Firefox | The first public community |
+| A name in the web app | A key that the person makes on their first message, and keeps in a file. The Mac app can turn it into a profile | **Built** | |
 | Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Slots such as `/fiction/` that communities compete for | Not started | Decision 1, and approval to change `bitsocialnet/lists` |
 | Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Holders vote on each slot, and skip captchas where a community allows it | [Rehearsed on one Mac](research/proposals.md#what-we-rehearsed). Nothing deployed | Decisions 2 and 4 |
 | Taking over an indexer | Continue a list that went offline, in one click | Not started. The tool can already publish any list again | |
@@ -39,6 +39,7 @@ Last reviewed December 27, 2026.
 - Before someone makes a profile or shares a book, the app says what others can see, including the IP address, and how to show less.
 - A profile shows when it was last online. Followers' apps keep and pass on its last version.
 - The web app cannot host a profile. It can open any.
+- **People who write from a browser make their own key there**, and save it in a file before their first message goes out. We offer no email sign-up at launch. If we add one later, someone independent of Forge runs it, and people can pick another.
 
 ### Communities, directories and passes
 
@@ -79,12 +80,13 @@ Last reviewed December 27, 2026.
 2. **What does the pass cost?** It is called People's Archive Curator Pass. [Proposed](research/proposals.md#3-the-peoples-archive-pass): symbol `CPASS`, and $30 a year or $60 for three. None of this can change after deployment.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
-5. **How do people post from the web app, and do we need email sign-up?** [Proposed](research/proposals.md#1-how-people-post-from-the-web-app): a key that the person makes and saves in the browser. No email sign-up ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) at launch. If we add it later, someone independent of Forge runs it. Nothing is built until this is decided.
-6. **Who runs routers, trackers and seeders besides the ones we found?** All five routers and one of the two trackers are behind Cloudflare. Before launch we want one router and one tracker without it, and at least two seeders, each run by someone else and none on Forge servers.
+5. **Who runs routers, trackers and seeders besides the ones we found?** All five routers and one of the two trackers are behind Cloudflare. Before launch we want one router and one tracker without it, and at least two seeders, each run by someone else and none on Forge servers.
 
 ## Known limits
 
-- **Browsers can't reach most homes.** Without a seeder, a community or profile on a home computer opens in the Mac app at best. Two homes behind different routers are untested.
+- **Browsers can't reach most homes.** Without a seeder, a community or profile on a home computer opens in the Mac app at best, and nobody can write there from a browser. Two homes behind different routers are untested.
+- **A lost key is gone.** Whoever clears their browser's data without the file loses their name for good. The app says so before the first message.
+- **Readers can't hide someone.** Only a community's moderators can take a message down.
 - **Old notes don't move to a new Mac.** pkc-js cannot export a community yet. [What else we would change there](profiles/README.md#what-works-today-and-what-needs-pkc-js).
 - **With archive.org offline, the Mac app can take a file from browsers only if one of them first got it from a Mac app.** BitTorrent moves whole pieces, and the first and last piece also hold bytes of other files. Browsers pass each other the file alone through [a small extension](src/web/exchange.ts), which libtorrent does not know.
 - **PDFs are slow in the browser.** archive.org lets a page read them only through a slow route, about 50 KB/s in our checks, and the web app stops at 256 MB. The Mac app has neither limit.
@@ -94,7 +96,7 @@ Last reviewed December 27, 2026.
 
 1. ~~The catalogue, downloads, formats, covers, public indexers, offline use, mirrors, and self-hosted profiles.~~ Done on December 27, 2026.
 2. The first test on the public network: one community, one indexer and one profile, with a seeder that is not on a Forge server. **Next, after Tom's approval.**
-3. Posting to communities from the Mac app, then from the web app once decision 5 is made.
+3. ~~Writing about books from the Mac app and the web app.~~ Done on December 27, 2026.
 4. Directories, our pass and voting, and reports.
 5. Installers, policy, and a test with people outside the project.
 
