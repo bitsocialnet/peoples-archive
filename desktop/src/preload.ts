@@ -10,7 +10,8 @@ const library: Library = {
   onChange: (fn) => void ipcRenderer.on('archive:change', (_, view: View) => fn(view)),
 };
 const books: Books = {
-  fetch: (id, at, kind) => call('fetch', id, { at, kind }),
+  sizes: (id, at) => call('sizes', id, at),
+  fetch: (id, at, format) => call('fetch', id, { at, format }),
   readItem: (item) => call('read-item', item, 'text'),
   seed: (id) => call('seed', id),
   stop: () => call('stop'),
@@ -34,8 +35,8 @@ const bridge: Bridge = {
     connect: (directory, rpc) => call('connect', { directory, rpc }),
     refresh: () => call('refresh'),
     download: (id, key) => call('download', id, key),
-    openItem: (item) => call('open-item', item, 'pdf'),
-    revealItem: (item, kind) => call('reveal-item', item, kind),
+    openItem: (item, format) => call('open-item', item, format),
+    revealItem: (item, format) => call('reveal-item', item, format),
     read: (id) => call('read', id),
     reveal: (id) => call('reveal', id),
     onSearch: (fn) => void ipcRenderer.on('archive:search', () => fn()),

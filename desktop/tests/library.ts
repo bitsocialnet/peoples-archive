@@ -145,10 +145,15 @@ async function download({ page, capture }: Session) {
     .filter({ hasText: /^1 book$/ })
     .waitFor();
   await page.locator('#results .book').first().click();
+  // The sizes come from the archive’s torrent.
+  await page.locator('.formats label', { hasText: /PDF\)\s*[\d.]+ KB/ }).waitFor({ timeout: 30000 });
+  console.log('Formats ·', (await page.locator('.formats label').allInnerTexts()).map((text) => text.replaceAll('\n', ' ')).join(' · '));
+  await capture('library-formats');
   await page.getByRole('radio', { name: 'Plain text' }).check();
-  await button('Download').click();
+  await button('Download plain text').click();
   await button('Read text').waitFor({ timeout: 60000 });
-  await button('Also get the scanned pages (PDF)').click();
+  await page.getByRole('radio', { name: 'Pages (PDF)' }).check();
+  await button('Download PDF').click();
   await button('Open PDF').waitFor({ timeout: 60000 });
   await capture('library-saved');
   const { files, book } = JSON.parse(readFileSync(join(folder, 'receipt.json'), 'utf8')) as { files: Record<'pdf' | 'text', { sha256: string }>; book: { btih: string } };
@@ -190,6 +195,19 @@ async function reopened({ client, page, capture }: Session) {
   await page.waitForTimeout(500);
   const path = await opened();
   assert.ok(path.startsWith(folder) && path.endsWith('.pdf'), path);
+  // Not every Mac has a program for every format.
+  await client.evaluate(({ shell }) => {
+    shell.openPath = () => Promise.resolve('No application');
+  });
+  await button('Open PDF').click();
+  await page.getByText('No app for this format').waitFor();
+  await button('Close').click();
+  await client.evaluate(({ shell }) => {
+    shell.openPath = (file) => {
+      process.env.OPENED_PATH = file;
+      return Promise.resolve('');
+    };
+  });
   // One changed byte is enough to refuse the file.
   const bytes = readFileSync(path);
   bytes[1000] ^= 1;

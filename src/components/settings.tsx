@@ -251,7 +251,7 @@ function Preferences() {
       />
       <p className='hint'>
         {look.covers === 'all'
-          ? 'Covers that didn’t come with a list are fetched from archive.org. It sees your IP address and which covers you look at.'
+          ? 'Covers that didn’t come with a list, and file sizes, are fetched from archive.org. It sees your IP address and which books you look at.'
           : look.covers === 'packed'
             ? 'Only covers that came with a list, or that you have seen before. Nobody learns which books you look at.'
             : 'Every book gets a plain cloth cover.'}

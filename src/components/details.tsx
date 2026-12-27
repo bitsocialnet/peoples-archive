@@ -1,16 +1,21 @@
 // The chosen book or indexer: what it is, who lists it, how to get it and what people say.
-import type { Edition, Job, Kind, Message } from '../bridge.ts';
+import { useEffect, useState } from 'react';
+import type { Format } from '../../catalogue/format.ts';
+import { placeOf } from '../actions.ts';
+import type { Edition, Job, Message } from '../bridge.ts';
 import { bytes, day, languageName, number, plural } from '../lib/format.ts';
+import { WEB_LIMIT, formatNames, pickFormat } from '../lib/formats.ts';
+import type { Sizes } from '../lib/formats.ts';
 import { byline, isBusy, isPublic, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
 import type { Book, PublicRow } from '../lib/library.ts';
-import { commit, useApp } from '../store.ts';
+import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Cover, Dot, Icon, Mark } from './graphics.tsx';
 import { People, writer } from './results.tsx';
 
-export const formats: Record<Kind, string> = { pdf: 'Scanned pages (PDF)', text: 'Plain text' };
-const kinds: Kind[] = ['pdf', 'text'];
+// About what archive.org sends a web page per second, except for plain text.
+const WEB_SPEED = 110_000;
 
 function Heading({ book, opened }: { book: Book; opened: boolean }) {
   const { length } = book.title;
@@ -72,13 +77,72 @@ function Outcome({ job, failure }: { job: Job | null; failure: string }) {
   return null;
 }
 
+// How large each file is. A list says so for its own torrents. For the archive's
+// books the app reads the torrent's file list, unless covers are not fetched from there either.
+function useSizes(book: PublicRow, copy?: PublicRow): Sizes | undefined {
+  const mayAsk = useApp((s) => s.look.covers === 'all');
+  const [found, setFound] = useState<{ id: string; sizes: Sizes }>();
+  const { id, listed } = book;
+  const isKept = !!copy;
+  useEffect(() => {
+    if (listed || !(mayAsk || isKept)) return undefined;
+    let ended = false;
+    // Moving through the list with the arrow keys should not ask about every book.
+    const timer = setTimeout(async () => {
+      const sizes = await bridge.sizes(id, placeOf(book)).catch(() => false as const);
+      if (sizes && !ended) setFound({ id, sizes });
+    }, 350);
+    return () => {
+      ended = true;
+      clearTimeout(timer);
+    };
+    // The same book can arrive as a new object. Only another book asks again.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, mayAsk, isKept]);
+  if (listed) return Object.fromEntries(listed.map(({ format, path, bytes: size }) => [format, { path, bytes: size }]));
+  return found?.id === id ? found.sizes : undefined;
+}
+const savedFormats = (copy?: PublicRow): Format[] => copy?.formats.filter((f) => copy.files?.[f]) ?? [];
+
+// One button for each file. The text opens here, and the rest in another program.
+function Open({ copy, mac }: { copy: PublicRow; mac: boolean }) {
+  const formats = savedFormats(copy);
+  // The text first: it needs no other program.
+  formats.sort((a, b) => Number(b === 'text') - Number(a === 'text'));
+  return formats.map((format, i) => {
+    const className = i ? 'secondary' : 'primary';
+    const [short] = formatNames[format];
+    if (format === 'text')
+      return (
+        <Act key={format} className={className} on='read'>
+          <Icon name='book' />
+          Read text
+        </Act>
+      );
+    return mac || format === 'pdf' ? (
+      <Act key={format} className={className} on='open-file' value={format}>
+        <Icon name='book' />
+        {'Open ' + short}
+      </Act>
+    ) : (
+      <Act key={format} className={className} on='export' value={format}>
+        <Icon name='download' />
+        {`Save ${short} file`}
+      </Act>
+    );
+  });
+}
 // The browser keeps the book out of reach of other programs, so it can be copied out or deleted here.
-const Keep = ({ disabled }: { disabled: boolean }) => (
+const Keep = ({ copy, disabled }: { copy: PublicRow; disabled: boolean }) => (
   <>
-    <Act className='quiet' on='export'>
-      <Icon name='download' />
-      Save as file
-    </Act>
+    {savedFormats(copy)
+      .filter((format) => format === 'text' || format === 'pdf')
+      .map((format) => (
+        <Act key={format} className='quiet' on='export' value={format}>
+          <Icon name='download' />
+          {`Save ${format === 'text' ? 'text' : 'PDF'} file`}
+        </Act>
+      ))}
     <Act className='quiet' on='ask-remove' disabled={disabled}>
       <Icon name='close' />
       Remove
@@ -90,7 +154,7 @@ const failures: Record<string, string> = {
   network: 'Couldn’t reach other readers or archive.org. Check your internet connection.',
   gone: 'archive.org no longer offers this file, and no reader is sharing it right now.',
   changed: 'archive.org has changed this file since the catalogue was made. Nothing was saved.',
-  format: 'This book doesn’t come in this format. Try the other one.',
+  format: 'The torrent doesn’t hold this format after all. Try another one.',
   size: 'This file is too large for the app.',
   disk: 'The book couldn’t be written to this Mac. Check that there is enough free space.',
   integrity: 'The file failed verification. Nothing was saved.',
@@ -100,14 +164,19 @@ const failures: Record<string, string> = {
 const webFailures: Record<string, string> = {
   ...failures,
   network: 'Couldn’t get this from other readers or archive.org. Check your internet connection. The archive may also have stopped offering it.',
-  format: 'This book has no plain text. The Mac app can get its scanned pages.',
+  size: 'This file is too large for a browser. The Mac app can get it.',
   disk: 'The browser didn’t save the book. It may be out of space, or this may be a private window.',
   browser: 'This browser can’t connect to other readers.',
+};
+// Books that archive.org doesn’t have.
+const listedFailures: Record<string, string> = {
+  timeout: 'Nobody is sharing this book right now. Try again later.',
+  network: 'Couldn’t reach other readers. Check your internet connection.',
 };
 function PublicTransfer({ job }: { job: Job }) {
   const { action, phase, done = 0, total = 0, readers = 0, uploaded = 0 } = job;
   const received = Math.min(done, total);
-  const from = readers ? ' from ' + plural(readers, 'reader') + ' and archive.org' : '';
+  const from = readers ? ' · ' + plural(readers, 'reader') : '';
   return (
     <>
       <Working stopping={phase === 'stopping'}>
@@ -125,52 +194,58 @@ function PublicTransfer({ job }: { job: Job }) {
     </>
   );
 }
-function GetPublic({ book, copy, disabled }: { book: PublicRow; copy?: PublicRow; disabled: boolean }) {
+const minutes = (seconds: number) => (seconds < 90 ? 'about a minute' : `about ${Math.round(seconds / 60)} minutes`);
+function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: PublicRow; sizes?: Sizes; disabled: boolean }) {
   const mac = useApp((s) => s.mac);
-  const format = useApp((s) => s.format);
-  if (!mac)
-    return copy ? null : (
-      <>
-        <Act className='primary' on='fetch' value='text' disabled={disabled}>
-          <Icon name='download' />
-          Download plain text
-        </Act>
-        <p className='hint'>
-          Comes from other readers or archive.org, and stays in this browser. They can see your IP address, and readers can get pieces from you while it downloads. The
-          Mac app also gets the scanned pages (PDF).
-        </p>
-      </>
-    );
-  const missing = kinds.filter((kind) => !copy?.files?.[kind]);
-  if (!missing.length) return null;
-  const kind = missing.includes(format) ? format : missing[0];
-  if (copy)
-    return (
-      <Act className='secondary' on='fetch' value={kind} disabled={disabled}>
-        <Icon name='download' />
-        {'Also get the ' + (kind === 'pdf' ? 'scanned pages (PDF)' : 'plain text')}
-      </Act>
-    );
-  const choose = (chosen: Kind) => {
+  const preferred = useApp((s) => s.format);
+  // Once the torrent’s file list is known, only what it really holds is offered.
+  const offered = book.formats.filter((f) => !copy?.files?.[f] && (!sizes || sizes[f]));
+  const format = pickFormat(offered, preferred);
+  if (!format) return null;
+  const file = sizes?.[format];
+  const isTooLarge = !mac && !!file && file.bytes > WEB_LIMIT;
+  const wait = !mac && !book.listed && format !== 'text' && file ? file.bytes / WEB_SPEED : 0;
+  const choose = (chosen: Format) => {
     localStorage.setItem('format', chosen);
     commit({ format: chosen });
   };
+  const from = book.listed ? 'Comes from other readers' : `Comes from other readers ${mac ? 'and' : 'or'} archive.org`;
   return (
     <>
       <fieldset className='formats' key={book.id}>
-        <legend>Format</legend>
-        {kinds.map((key) => (
+        <legend>{copy ? 'More formats' : 'Format'}</legend>
+        {offered.map((key) => (
           <label key={key}>
-            <input type='radio' name='format' value={key} checked={key === kind} onChange={() => choose(key)} />
-            <span>{formats[key]}</span>
+            <input type='radio' name='format' value={key} checked={key === format} onChange={() => choose(key)} />
+            <span>{formatNames[key][1]}</span>
+            <small>{sizes?.[key] ? bytes(sizes[key].bytes) : ''}</small>
           </label>
         ))}
       </fieldset>
-      <Act className='primary' on='fetch' value={kind} disabled={disabled}>
+      <Act className={copy ? 'secondary' : 'primary'} on='fetch' value={format} disabled={disabled || isTooLarge}>
         <Icon name='download' />
-        Download
+        {'Download ' + (format === 'text' ? 'plain text' : formatNames[format][0])}
       </Act>
-      <p className='hint'>Comes from other readers and archive.org. They can see your IP address, and readers can get pieces from you while it downloads.</p>
+      {isTooLarge ? (
+        <p className='hint'>This file is too large for a browser. The Mac app can get it.</p>
+      ) : (
+        !copy && (
+          <p className='hint'>
+            {from + (mac ? '. ' : ', and stays in this browser. ')}
+            They can see your IP address, and readers can get pieces from you while it downloads.
+            {!mac && book.listed && ' A browser can only reach readers whose app supports it, such as our Mac app.'}
+          </p>
+        )
+      )}
+      {wait > 20 && file && (
+        <p className='hint'>
+          {isTooLarge ? 'You can also ' : `If no reader has it, this takes ${minutes(wait)} in a browser. You can also `}
+          <a href={`https://archive.org/download/${[book.item, ...file.path.split('/')].map(encodeURIComponent).join('/')}`} target='_blank' rel='noopener noreferrer'>
+            get it straight from archive.org
+          </a>
+          {isTooLarge ? ', without our check.' : ', which is faster but skips our check.'}
+        </p>
+      )}
     </>
   );
 }
@@ -179,14 +254,14 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
   const { library, opened } = shown;
   const saved = savedCopy(library, book.id);
   const copy = isPublic(saved) ? saved : undefined;
-  const files = copy?.files ?? {};
+  const sizes = useSizes(book, copy);
   const job = library.job?.id === book.id ? library.job : null;
   const busy = isBusy(library);
-  const has = kinds.filter((kind) => files[kind]).map((kind) => (kind === 'pdf' ? 'PDF' : 'text'));
+  const has = savedFormats(copy).map((format) => (format === 'text' ? 'text' : formatNames[format][0]));
   const facts = [
     ['Language', book.language && languageName(book.language)],
     ['Volume', book.volume],
-    ['Saved', copy && `${bytes(copy.bytes ?? 0)}, ${has.join(' and ')}`],
+    ['Saved', copy && `${bytes(copy.bytes ?? 0)}, ${has.join(', ')}`],
   ].filter(([, value]) => value);
   return (
     <div className='record'>
@@ -202,21 +277,10 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
         </dl>
       </aside>
       <section className='get'>
-        {copy && <Receipt>Matches the torrent in the catalogue</Receipt>}
-        {files.pdf && (
-          <Act className='primary' on='open-pdf'>
-            <Icon name='book' />
-            Open PDF
-          </Act>
-        )}
-        {files.text && (
-          <Act className={files.pdf ? 'secondary' : 'primary'} on='read'>
-            <Icon name='book' />
-            Read text
-          </Act>
-        )}
-        {job && busy ? <PublicTransfer job={job} /> : <GetPublic book={book} copy={copy} disabled={busy || library.status === 'syncing'} />}
-        <Outcome job={job} failure={(mac ? failures : webFailures)[job?.reason ?? 'worker']} />
+        {copy && <Receipt>Matches the torrent in the list</Receipt>}
+        {copy && <Open copy={copy} mac={mac} />}
+        {job && busy ? <PublicTransfer job={job} /> : <GetPublic book={book} copy={copy} sizes={sizes} disabled={busy || library.status === 'syncing'} />}
+        <Outcome job={job} failure={{ ...(mac ? failures : webFailures), ...(book.listed && listedFailures) }[job?.reason ?? 'worker']} />
         {copy && !(job && busy) && (
           <div className='tools'>
             {mac && <Reveal />}
@@ -224,7 +288,7 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
               <Icon name='upload' />
               Share book
             </Act>
-            {!mac && <Keep disabled={busy} />}
+            {!mac && <Keep copy={copy} disabled={busy} />}
           </div>
         )}
         <Act className='link' on='proof'>

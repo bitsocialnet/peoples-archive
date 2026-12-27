@@ -78,7 +78,7 @@ type Unchecked<T> = { [K in keyof T]?: unknown };
 
 const isItem = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(v) && !v.includes('..');
 export const isCid = (v: unknown): v is string => typeof v === 'string' && /^(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58})$/.test(v);
-export const isBtih = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v);
+const isBtih = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v);
 const isDigest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const isText = (v: unknown, max: number, min = 1): v is string =>
   typeof v === 'string' && v.length >= min && v.length <= max && v.trim() === v && !/[\p{Cc}\p{Cs}]/u.test(v);

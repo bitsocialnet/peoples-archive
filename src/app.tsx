@@ -1,5 +1,7 @@
 // The frame around the results: navigation, search, notices and the status line.
 import { useEffect } from 'react';
+import { BUILT_IN, formatNames as allFormats } from '../catalogue/format.ts';
+import type { Format } from '../catalogue/format.ts';
 import { toTop } from './actions.ts';
 import { Act } from './components/act.tsx';
 import { Details } from './components/details.tsx';
@@ -156,18 +158,18 @@ function Notice({ library }: { library: Library }) {
   );
 }
 
-// What narrows the list, for the layouts that have no room for the filters.
-const choiceNames: { [K in keyof Choices]: (value: Choices[K]) => string } = {
+// What narrows the list, for the layouts that have no room for the filters. The format has its own control there.
+type Narrowing = Omit<Choices, 'format'>;
+const choiceNames: { [K in keyof Narrowing]: (value: Narrowing[K]) => string } = {
   local: () => 'Saved',
   talk: () => 'With messages',
   language: languageName,
   period: (i) => periodNames[Number(i)],
   author: (name) => name,
-  format: (name) => (name ? formatNames[name][0] : ''),
 };
-const chosen = <K extends keyof Choices>(choices: Choices, name: K) => choices[name] && choiceNames[name](choices[name]);
+const chosen = <K extends keyof Narrowing>(choices: Narrowing, name: K) => choices[name] && choiceNames[name](choices[name]);
 function Chosen({ choices }: { choices: Choices }) {
-  const names = (Object.keys(choiceNames) as (keyof Choices)[]).filter((name) => choices[name]);
+  const names = (Object.keys(choiceNames) as (keyof Narrowing)[]).filter((name) => choices[name]);
   if (!names.length) return null;
   return (
     <p className='chosen'>
@@ -178,6 +180,36 @@ function Chosen({ choices }: { choices: Choices }) {
         </Act>
       ))}
     </p>
+  );
+}
+
+// The filters have this too. Here it is for the layouts, and the phones, that don’t show them.
+const scanned: readonly Format[] = ['epub', 'pdf', 'text', 'djvu', 'daisy'];
+function FormatChoice({ shown: { library, choices, route } }: { shown: Shown }) {
+  if (!library.lists.length && route !== 'saved') return null;
+  const others = library.lists.some((l) => l.on && l.key !== BUILT_IN);
+  return (
+    <label className='sort'>
+      <select
+        id='format'
+        aria-label='Format'
+        value={choices.format}
+        onChange={({ target }) => {
+          toTop();
+          commit({ choices: { ...choices, format: target.value as Format | '' } });
+        }}
+      >
+        <option value=''>Any format</option>
+        {(others ? allFormats : scanned).map((name) => (
+          <option key={name} value={name}>
+            {formatNames[name][name === 'text' ? 1 : 0]}
+          </option>
+        ))}
+      </select>
+      <span data-icon='down'>
+        <Icon name='down' />
+      </span>
+    </label>
   );
 }
 
@@ -208,26 +240,29 @@ function Head({ shown }: { shown: Shown }) {
         {plural(matches, route === 'indexes' ? 'indexer' : library.catalogue ? 'book' : 'edition')}
       </span>
       <Chosen choices={shown.choices} />
-      <label className='sort' hidden={route === 'indexes'}>
-        <select
-          id='sort'
-          aria-label='Sort editions'
-          value={sort}
-          onChange={({ target }) => {
-            toTop();
-            commit({ sort: target.value as Sort });
-          }}
-        >
-          {sorts.map(([value, label]) => (
-            <option key={value} value={value} hidden={isHidden(value)}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <span data-icon='down'>
-          <Icon name='down' />
-        </span>
-      </label>
+      <div className='order' hidden={route === 'indexes'}>
+        {!shown.filters && <FormatChoice shown={shown} />}
+        <label className='sort'>
+          <select
+            id='sort'
+            aria-label='Sort editions'
+            value={sort}
+            onChange={({ target }) => {
+              toTop();
+              commit({ sort: target.value as Sort });
+            }}
+          >
+            {sorts.map(([value, label]) => (
+              <option key={value} value={value} hidden={isHidden(value)}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <span data-icon='down'>
+            <Icon name='down' />
+          </span>
+        </label>
+      </div>
     </section>
   );
 }

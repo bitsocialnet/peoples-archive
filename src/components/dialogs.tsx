@@ -2,12 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent, ReactNode } from 'react';
 import { go } from '../actions.ts';
 import { bytes, number } from '../lib/format.ts';
+import { formatNames } from '../lib/formats.ts';
 import { isBusy, isPublic, savedCopy } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
 import { Act } from './act.tsx';
-import { formats } from './details.tsx';
 import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
 import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
@@ -30,26 +30,26 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
   if (isPublic(book))
     return (
       <>
-        <p>{`${book.title} · ${book.year}`}</p>
+        <p>{[book.title, book.year].filter(Boolean).join(' · ')}</p>
         <p className='hint'>
-          Every piece is checked against the torrent ID below, so it doesn’t matter who sent it. The archive marks this book as out of copyright in the United States.
-          Other countries can differ.
+          Every file is checked against the torrent ID below, so it doesn’t matter who sent it.
+          {!book.listed && ' The archive marks this book as out of copyright in the United States. Other countries can differ.'}
         </p>
         <dl>
-          <Fact label='Archive.org item'>{book.item}</Fact>
+          {!book.listed && <Fact label='Archive.org item'>{book.item}</Fact>}
           <Fact label='BitTorrent ID'>{book.btih}</Fact>
-          {(['pdf', 'text'] as const).map((kind) => {
-            const file = isPublic(copy) && copy.files?.[kind];
+          {book.formats.map((format) => {
+            const file = isPublic(copy) && copy.files?.[format];
             return (
               file && [
-                <Fact key={kind} label={formats[kind]}>
+                <Fact key={format} label={formatNames[format][1]}>
                   {number(file.bytes) + ' bytes'}
                 </Fact>,
-                <Fact key={kind + '-digest'} label='SHA-256'>
+                <Fact key={format + '-digest'} label='SHA-256'>
                   {file.sha256}
                 </Fact>,
-                <Fact key={kind + '-origin'} label='Received'>
-                  {`${bytes(file.readers)} from readers, ${bytes(file.archive)} from archive.org`}
+                <Fact key={format + '-origin'} label='Received'>
+                  {bytes(file.readers) + ' from readers' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`)}
                 </Fact>,
               ]
             );
@@ -188,6 +188,15 @@ function describe(content: Content, library: Library): { title: string; body: Re
     return library.trial === 'ready'
       ? { title: 'Private trial', body: <TrialRunning library={library} /> }
       : { title: 'Bitsocial connection', body: <Connection library={library} /> };
+  if (content.reason === 'app')
+    return {
+      title: 'No app for this format',
+      body: (
+        <p>{`Nothing on this Mac opens ${content.format ? formatNames[content.format][0] : 'these'} files. Show in Finder leads to the file, so you can choose an app yourself.`}</p>
+      ),
+    };
+  if (content.reason === 'window')
+    return { title: 'Couldn’t open this copy', body: <p>The browser didn’t open a new tab, or the saved file has changed. Save it as a file instead.</p> };
   return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or its digest has changed. Reopen the app and download the book again.</p> };
 }
 export function Modal() {

@@ -81,7 +81,8 @@ const Topic = memo(({ book, selected, copy, last, connected }: RowProps & { conn
 Topic.displayName = 'Topic';
 
 function RowAction({ book, copy }: { book: Book; copy?: Book }) {
-  const [on, label] = !copy ? (['get', 'Download'] as const) : isPublic(copy) && !copy.files?.text ? (['open-pdf', 'Open PDF'] as const) : (['read', 'Read'] as const);
+  // A copy without plain text opens from its own page, which has a button for each file.
+  const [on, label] = !copy ? (['get', 'Download'] as const) : isPublic(copy) && !copy.files?.text ? (['open', 'Open'] as const) : (['read', 'Read'] as const);
   return (
     <Act className='secondary' on={on} value={book.id} aria-label={`${label} ${book.title}, ${book.year}`}>
       {label}

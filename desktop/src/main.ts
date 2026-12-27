@@ -3,11 +3,12 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isFormat } from '../../catalogue/format.ts';
 import type { View } from '../../src/bridge.ts';
+import { FileLists } from '../../src/lib/formats.ts';
 import { readConnections } from '../../src/lib/network.ts';
 import { Covers } from '../../indexers/covers.ts';
 import { Controller } from './controller.ts';
-import { isKind } from './items.ts';
 import { pictures } from './pictures.ts';
 import { Shelf } from './shelf.ts';
 import { Trial } from './trial.ts';
@@ -50,13 +51,14 @@ async function start() {
     },
     () => archive.update(),
   ));
-  // The interface may not reach the network, and neither may its session, so covers have one of their own.
+  // The interface may not reach the network, and neither may its session. Covers and file sizes have one of their own.
   const outside = session.fromPartition('covers');
   const covers = new Covers({
     ...pictures(join(profile, 'covers')),
     packed: (list, n) => lists.cover(list, n),
     fetch: (url, init) => outside.fetch(url, init),
   });
+  archive.fileLists = new FileLists((url, init) => outside.fetch(url, init));
   await archive.load();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -86,6 +88,8 @@ async function start() {
         const place = typeof at?.list === 'string' && Number.isSafeInteger(at.n) ? { list: at.list, n: Number(at.n) } : undefined;
         return typeof arg === 'string' ? covers.get(arg, place, mayAsk === true) : undefined;
       }
+      case 'sizes':
+        return archive.sizes(arg, key).catch(() => false);
       case 'fetch':
         return archive.fetch(arg, key).catch(() => false);
       case 'stop':
@@ -109,11 +113,11 @@ async function start() {
       case 'read-item':
       case 'open-item':
       case 'reveal-item': {
-        if (typeof arg !== 'string' || !isKind(key)) return false;
+        if (typeof arg !== 'string' || !isFormat(key)) return false;
         try {
           const path = await archive.items.open(arg, key);
           if (action === 'read-item') return key === 'text' && (await readFile(path, 'utf8'));
-          if (action === 'open-item') return key === 'pdf' && !(await shell.openPath(path));
+          if (action === 'open-item') return !(await shell.openPath(path)) || 'app';
           shell.showItemInFolder(path);
           return true;
         } catch {

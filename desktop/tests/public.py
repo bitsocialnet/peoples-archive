@@ -102,7 +102,7 @@ class FakeArchive:
         self.client = public.Archive("http://127.0.0.1:%d" % self.server.server_port)
 
 
-def get(folder, book, archive, kind="pdf", stop=None, emit=None, peers=()):
+def get(folder, book, archive, kind="pdf", stop=None, emit=None, peers=(), path=None):
     folder.mkdir(exist_ok=True)
     events = []
 
@@ -111,7 +111,7 @@ def get(folder, book, archive, kind="pdf", stop=None, emit=None, peers=()):
         if emit:
             emit(event, **details)
 
-    public.fetch(book, kind, folder, stop or Never(), note, archive.client, False, [], peers)
+    public.fetch(book, kind, folder, stop or Never(), note, archive.client, False, [], peers, path)
     return events[-1]
 
 
@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
             ready.set()
 
     def seed():
-        public.share(book, ["pdf", "text"], first, seeding, note, False, [])
+        public.share(book, {"pdf": None, "text": None}, first, seeding, note, False, [])
 
     sharer = threading.Thread(target=seed, daemon=True)
     sharer.start()
@@ -176,6 +176,51 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
     seeding.seen = True
     sharer.join(10)
     assert shared["event"] == "complete" and shared["uploaded"] >= pdf.stat().st_size
+
+    # A torrent that somebody else made holds two books. The list says where each file is, and the archive is never asked.
+    comics = home / "elsewhere" / "Comics"
+    comics.mkdir(parents=True)
+    noise = random.Random(9)
+    (comics / "Krazy Kat.cbr").write_bytes(b"Rar!\x1a\x07\x00" + noise.randbytes(300_000))
+    (comics / "Little Nemo.cbz").write_bytes(b"PK\3\4" + noise.randbytes(400_000))
+    (comics / "Little Nemo.djvu").write_bytes(b"not what its name says" + noise.randbytes(40_000))
+    raw_comics, comics_id = pack(home / "elsewhere", "Comics")
+    (home / "elsewhere" / "metadata.torrent").write_bytes(raw_comics)
+    nemo = {"id": comics_id + ".2", "btih": comics_id}
+    place = "Comics/Little Nemo.cbz"
+    ready.clear()
+    seeding, shared = After(None), {}
+    owner = threading.Thread(target=public.share, args=(nemo, {"cbz": place, "djvu": "Comics/Little Nemo.djvu"}, home / "elsewhere", seeding, note, False, []), daemon=True)
+    owner.start()
+    assert ready.wait(10)
+    peers, asked = [("127.0.0.1", shared["port"])], ok.requests
+    done = get(home / "comic", nemo, ok, "cbz", peers=peers, path=place)
+    assert done["path"] == place and done["sha256"] == digest(comics / "Little Nemo.cbz") and not done["archive"]
+    fails("integrity", home / "wrong", nemo, ok, "djvu", peers=peers, path="Comics/Little Nemo.djvu")
+    fails("format", home / "absent", nemo, ok, "cbz", peers=peers, path="Comics/Other.cbz")
+    fails("timeout", home / "alone", nemo, ok, "cbz", path=place)
+    assert ok.requests == asked
+    seeding.seen = True
+    owner.join(10)
+    print("Somebody else's torrent · from its owner alone · archive never asked")
+
+    # What each format starts with, and which of the archive's files is meant.
+    starts = {"epub": b"PK\3\4", "pdf": b"%PDF-1.7", "text": b"Once", "mobi": bytes(60) + b"BOOKMOBI", "azw3": bytes(60) + b"BOOKMOBI",
+              "djvu": b"AT&TFORM", "cbz": b"PK\3\4", "cbr": b"Rar!\x1a\x07", "fb2": b"<?xml", "daisy": b"PK\3\4"}
+    assert starts.keys() == public.KINDS.keys()
+    sample = home / "sample"
+    for kind, start in starts.items():
+        sample.write_bytes(start + b" and more")
+        assert public.looks_right(sample, kind), kind
+        sample.write_bytes(b"\0" + start)
+        assert kind == "pdf" or not public.looks_right(sample, kind), kind
+    many = home / "many" / ITEM
+    many.mkdir(parents=True)
+    for name, size in {".epub": 40, "_lcp.epub": 90, "_encrypted.pdf": 90, "_bw.pdf": 80, "_text.pdf": 80, "_scan.pdf": 30, "_daisy.zip": 20}.items():
+        (many / (ITEM + name)).write_bytes(b"x" * size)
+    several = lt.torrent_info(lt.bdecode(pack(home / "many")[0]))
+    named = {"id": ITEM, "btih": "0" * 40}
+    assert [public.choose(several, named, kind)[1].removeprefix(f"{ITEM}/{ITEM}") for kind in ("epub", "pdf", "daisy")] == [".epub", "_scan.pdf", "_daisy.zip"]
 
     with ThreadPoolExecutor(9) as pool:
         # Everything that must fail, at once. Each keeps its own folder.
@@ -198,9 +243,12 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
             print("Refused ·", name)
 
     # Jobs from outside the contract never start.
-    for change in [{"action": "delete"}, {"kinds": ["exe"]}, {"kinds": []}, {"kinds": ["pdf", "text"]}, {"trackers": ["http://example.org"]}, {"trackers": "wss://a.org"},
+    fine = {"action": "fetch", "book": book, "files": {"pdf": None}, "trackers": []}
+    assert public.check_job(fine) and public.check_job({**fine, "book": nemo, "files": {"cbz": place}})
+    for change in [{"action": "delete"}, {"files": {"exe": None}}, {"files": {}}, {"files": ["pdf"]}, {"files": {"pdf": None, "text": None}}, {"files": {"pdf": place}},
+                   {"book": nemo}, {"trackers": ["http://example.org"]}, {"trackers": "wss://a.org"},
                    {"book": {"id": "../x", "btih": btih}}, {"book": {"id": ITEM, "btih": "zz"}}, {"path": "/etc"}]:
-        job = {"action": "fetch", "book": book, "kinds": ["pdf"], "trackers": [], **change}
+        job = {**fine, **change}
         ran = subprocess.run([sys.executable, "-IBS", str(NATIVE / "public.py")], input=json.dumps(job) + "\n",
                              capture_output=True, text=True, cwd=home, timeout=20)
         assert ran.returncode == 1 and json.loads(ran.stdout)["event"] == "error", ran.stdout + ran.stderr

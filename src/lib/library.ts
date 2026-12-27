@@ -5,6 +5,7 @@ import type { Question } from '../../catalogue/shelves.ts';
 import type { FacetName, Order } from '../../catalogue/store.ts';
 import type { BookRow, CatalogueInfo, Edition, Facets, IndexInfo, ListInfo, Message, PublicBook, View } from '../bridge.ts';
 import { clean, languageName, plural } from './format.ts';
+import { formatNames } from './formats.ts';
 
 type Named = { key: string; name: string };
 // Two kinds of indexer: a list the reader follows, and one from a private trial.
@@ -170,5 +171,5 @@ export function matchedBooks({ library, messages, route, filter, choices, query,
 export function kindOf(b: Book, size: (n: number) => string): string {
   if (!isPublic(b)) return `Plain text, ${size(b.bytes)}, Gutenberg #${b.pg}`;
   const volume = b.volume && 'Volume ' + b.volume.replace(/^v(?:ol)?\.?\s*/i, '');
-  return [volume, b.language && languageName(b.language)].filter(Boolean).join(', ') || 'Scanned book';
+  return [volume, b.language && languageName(b.language), b.formats.map((f) => formatNames[f][0]).join(', ')].filter(Boolean).join(' · ');
 }

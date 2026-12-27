@@ -1,7 +1,9 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
+import type { Format } from '../catalogue/format.ts';
 import type { Browser, Desktop } from './bridge.ts';
 import { addressOf, communityAt, routeAt } from './lib/address.ts';
+import { pickFormat } from './lib/formats.ts';
 import { indexerFor, isList, isPublic, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
 import { app, bridge, commit, withoutCounts } from './store.ts';
@@ -91,8 +93,17 @@ async function moveList(key: string, by: number) {
   await bridge.move(key, lists.findIndex((l) => l.key === key) + by);
 }
 
-const fetchBook = (book: Book, kind = app().format) =>
-  isPublic(book) ? bridge.fetch(book.id, book.list && book.n ? { list: book.list, n: book.n } : undefined, kind) : mac().download(book.id, app().source);
+export const placeOf = ({ list, n }: { list?: string; n?: number }) => (list && n ? { list, n } : undefined);
+const fetchBook = (book: Book, format?: Format) =>
+  isPublic(book) ? bridge.fetch(book.id, placeOf(book), format ?? pickFormat(book.formats, app().format) ?? 'text') : mac().download(book.id, app().source);
+async function openFile(item: string, format: Format) {
+  if (bridge.browser) {
+    if (!(await browser().openItem(item))) commit({ dialog: { kind: 'failure', reason: 'window' } });
+    return;
+  }
+  const opened = await mac().openItem(item, format);
+  if (opened !== true) commit({ dialog: { kind: 'failure', ...(opened === 'app' && { reason: 'app', format }) } });
+}
 const actions = {
   route: (value) => go(value as Route),
   browse: () => go('browse'),
@@ -128,28 +139,28 @@ const actions = {
     showRecord(true);
     if (book) await fetchBook(book);
   },
-  fetch: async (kind, book) => {
-    if (book) await fetchBook(book, kind === 'text' ? 'text' : 'pdf');
+  fetch: async (format, book) => {
+    if (book) await fetchBook(book, format as Format);
   },
   download: async (_, book) => {
     if (book) await fetchBook(book);
   },
-  'open-pdf': async (_, book) => {
-    if (isPublic(book) && !(await mac().openItem(book.item))) failure();
+  'open-file': async (format, book) => {
+    if (isPublic(book)) await openFile(book.item, format as Format);
   },
   read: async (_, book) => {
     if (book) await read(book);
   },
   reveal: async (_, book) => {
     if (!book) return;
-    if (!(await (isPublic(book) ? mac().revealItem(book.item, book.files?.pdf ? 'pdf' : 'text') : mac().reveal(book.id)))) failure();
+    if (!(await (isPublic(book) ? mac().revealItem(book.item, book.formats.find((f) => book.files?.[f]) ?? 'text') : mac().reveal(book.id)))) failure();
   },
   proof: (_, book) => {
     if (book) commit({ dialog: { kind: 'proof', book, source: app().source } });
   },
   // Only the web app: a copy as an ordinary file, and room for other books.
-  export: async (_, book) => {
-    if (isPublic(book) && !(await browser().exportItem(book.item))) failure();
+  export: async (format, book) => {
+    if (isPublic(book) && !(await browser().exportItem(book.item, format as Format))) failure();
   },
   'ask-remove': (_, book) => {
     if (book) commit({ dialog: { kind: 'remove', book } });
@@ -226,7 +237,7 @@ export type Action = keyof typeof actions;
 
 export async function run(action: Action, value = ''): Promise<void> {
   // In the list, a row's own buttons choose the row first.
-  if (['open', 'get', 'read', 'open-pdf'].includes(action) && value) commitNow({ selection: value, ...(value === app().selection ? {} : { source: '' }) });
+  if (['open', 'get', 'read'].includes(action) && value) commitNow({ selection: value, ...(value === app().selection ? {} : { source: '' }) });
   const { shown, selection } = app();
   await actions[action](
     value,

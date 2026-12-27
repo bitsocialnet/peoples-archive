@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { formatNames as allFormats, isFormat } from '../catalogue/format.ts';
+import { looksRight, pickFormat, sizesIn } from '../src/lib/formats.ts';
 import { bare, fileOf, isShared, piecesOf, readTorrent } from '../src/lib/torrent.ts';
 import type { Bytes } from '../src/lib/torrent.ts';
-import { item } from './fixture.ts';
+import { folder, item } from './fixture.ts';
 
 const { book, torrent: raw, text } = item('testbook00one', 'A test book', { before: 700_001, lines: 9000, after: 600_003 });
 const bytes = (data: Buffer): Bytes => new Uint8Array(data);
@@ -38,4 +40,30 @@ test('knows which pieces also hold other files', async () => {
 test('says so when a book has no text', async () => {
   const torrent = await readTorrent(bytes(raw), book);
   assert.throws(() => fileOf({ ...torrent, files: torrent.files.filter((f) => !f.path.endsWith('.txt')) }, book, 'text'), /format/);
+});
+test('offers what the torrent holds, with its size', async () => {
+  const { book: many, torrent: packed, files } = item('testbook00two', 'Another test book', { before: 10, lines: 10, after: 10, scans: 5000 });
+  const sizes = sizesIn(await readTorrent(bytes(packed), many), many, many.formats);
+  // The archive says DjVu as well. Of the two PDFs, the one with every page as it was scanned is meant.
+  assert.deepEqual(Object.keys(sizes).toSorted(), ['epub', 'pdf', 'text']);
+  assert.deepEqual(sizes.pdf, { bytes: files.get(many.id + '.pdf')?.length, path: many.id + '.pdf' });
+  assert.deepEqual([pickFormat(many.formats, 'pdf'), pickFormat(many.formats, 'cbz'), pickFormat([], 'pdf')], ['pdf', many.formats[0], undefined]);
+});
+test('finds a book in somebody else’s torrent by the path in the list', async () => {
+  const comics = await folder('Comics', { 'Krazy Kat.cbr': Buffer.alloc(900, 1), 'Little Nemo.cbz': Buffer.alloc(700, 2), 'Little Nemo.pdf': Buffer.alloc(500, 3) });
+  const [, nemo] = comics.books;
+  const torrent = await readTorrent(bytes(comics.torrent), nemo);
+  assert.deepEqual(Object.entries(sizesIn(torrent, nemo, nemo.formats)).map(([format, { bytes: size }]) => [format, size]).toSorted(), [['cbz', 700], ['pdf', 500]]); // prettier-ignore
+  assert.throws(() => fileOf(torrent, nemo, 'cbr'), /format/);
+});
+test('notices a file that is not what its name says', () => {
+  const zip = 'PK\u0003\u0004';
+  const kindle = '\0'.repeat(60) + 'BOOKMOBI';
+  const starts = { epub: zip, pdf: '%PDF-1.7', text: 'Once', mobi: kindle, azw3: kindle, djvu: 'AT&TFORM', cbz: zip, cbr: 'Rar!\u001A\u0007', fb2: '<?xml', daisy: zip };
+  assert.deepEqual(Object.keys(starts).toSorted(), [...allFormats].toSorted());
+  for (const [format, start] of Object.entries(starts)) {
+    assert.ok(isFormat(format));
+    assert.ok(looksRight(format, bytes(Buffer.from(start + ' and more', 'latin1'))), format);
+    assert.equal(looksRight(format, bytes(Buffer.from('\0' + start, 'latin1'))), format === 'pdf', format);
+  }
 });

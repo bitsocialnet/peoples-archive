@@ -4,11 +4,11 @@ import type { Format, ListedFile, Rights } from '../catalogue/format.ts';
 import type { Question } from '../catalogue/shelves.ts';
 import type { Facet, FacetName } from '../catalogue/store.ts';
 import type { Offer } from '../indexers/following.ts';
+import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
 
-export type Kind = 'pdf' | 'text';
 export type SavedFile = { path: string; bytes: number; sha256: string; archive: number; readers: number };
-export type SavedFiles = Partial<Record<Kind, SavedFile>>;
+export type SavedFiles = Partial<Record<Format, SavedFile>>;
 
 // One indexer's offer of an edition.
 type Source = {
@@ -94,7 +94,7 @@ export type Job = {
   action: 'download' | 'seed';
   phase: 'starting' | 'connecting' | 'receiving' | 'seeding' | 'stopping' | 'complete' | 'cancelled' | 'failed';
   key?: string;
-  kind?: Kind;
+  format?: Format;
   public?: boolean;
   peer?: string;
   candidates?: number;
@@ -154,17 +154,20 @@ export type Indexing = {
   setConnections: (connections: Connections) => Promise<boolean>;
 };
 // Where a book is described: the list, and its place there.
-type Place = { list: string; n: number };
-// Getting, reading and sharing a book. The web app does this for the plain text of scanned books.
+export type Place = { list: string; n: number };
+// Getting, reading and sharing a book.
 export type Books = {
-  fetch: (id: string, at: Place | undefined, kind: Kind) => Promise<boolean>;
+  // How large each file is. This asks archive.org, unless the book is saved.
+  sizes: (id: string, at: Place | undefined) => Promise<Sizes | false>;
+  fetch: (id: string, at: Place | undefined, format: Format) => Promise<boolean>;
   readItem: (item: string) => Promise<string | false>;
   seed: (id: string) => Promise<boolean>;
   stop: () => Promise<boolean>;
 };
 // A browser keeps books where no other program can reach them, so it needs its own way to copy and delete them.
 export type Browser = {
-  exportItem: (item: string) => Promise<boolean>;
+  openItem: (item: string) => Promise<boolean>;
+  exportItem: (item: string, format: Format) => Promise<boolean>;
   removeItem: (item: string) => Promise<boolean>;
   loadRest: () => void;
 };
@@ -174,8 +177,9 @@ export type Desktop = {
   connect: (directory: string, rpc: string) => Promise<boolean>;
   refresh: () => Promise<boolean>;
   download: (id: string, key: string) => Promise<boolean>;
-  openItem: (item: string) => Promise<boolean>;
-  revealItem: (item: string, kind: Kind) => Promise<boolean>;
+  // 'app' means that no program on this Mac opens the format.
+  openItem: (item: string, format: Format) => Promise<boolean | 'app'>;
+  revealItem: (item: string, format: Format) => Promise<boolean>;
   read: (id: string) => Promise<string | false>;
   reveal: (id: string) => Promise<boolean>;
   onSearch: (fn: () => void) => void;

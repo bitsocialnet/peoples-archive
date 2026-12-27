@@ -72,7 +72,12 @@ export function Facets({ shown }: { shown: Shown }) {
       />
       <Group
         label='Format'
-        entries={(groups?.format ?? []).map(([name, n]) => ({ facet: 'format', value: String(name), label: formatNames[name as Format][1], count: n }))}
+        entries={(groups?.format ?? []).map(([name, n]) => ({
+          facet: 'format',
+          value: String(name),
+          label: formatNames[name as Format][name === 'text' ? 1 : 0],
+          count: n,
+        }))}
       />
       <Group
         label='Language'

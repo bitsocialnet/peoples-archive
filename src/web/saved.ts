@@ -1,12 +1,12 @@
 // Books saved in this browser, and the reader's lists. What the app shows is kept
 // apart from the books themselves, so opening it does not load every text.
 import { validBook } from '../../catalogue/format.ts';
-import type { Book } from '../../catalogue/format.ts';
-import type { SavedFile } from '../bridge.ts';
+import type { Book, Format } from '../../catalogue/format.ts';
+import type { SavedFiles } from '../bridge.ts';
 import type { Contents } from './transfer.ts';
 
 // `lists` are the lists that had the book when it was saved.
-export type Entry = { book: Book; file: SavedFile; lists?: string[] };
+export type Entry = { book: Book; files: SavedFiles; lists?: string[] };
 type Name = 'books' | 'contents' | 'settings';
 const names: Name[] = ['books', 'contents', 'settings'];
 
@@ -18,8 +18,10 @@ const finished = <T>(request: IDBRequest<T>) =>
 let opened: Promise<IDBDatabase> | undefined;
 function database(): Promise<IDBDatabase> {
   opened ??= (async () => {
-    const request = indexedDB.open('library', 2);
-    request.addEventListener('upgradeneeded', () => {
+    const request = indexedDB.open('library', 3);
+    request.addEventListener('upgradeneeded', ({ oldVersion }) => {
+      // Before the first release, a book was one text.
+      for (const name of oldVersion === 2 ? (['books', 'contents'] as const) : []) request.result.deleteObjectStore(name);
       for (const name of names) if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
     });
     return finished(request);
@@ -40,22 +42,25 @@ async function change(steps: (store: (name: Name) => IDBObjectStore) => void): P
 export async function entries(): Promise<Entry[]> {
   try {
     const all = await finished((await database()).transaction('books').objectStore('books').getAll() as IDBRequest<Entry[]>);
-    return all.filter(({ book, file }) => validBook(book) && typeof file.sha256 === 'string');
+    return all.filter(({ book, files }) => validBook(book) && Object.keys(files).length > 0);
   } catch {
     return [];
   }
 }
-export const contents = async (id: string): Promise<Contents | undefined> =>
-  finished((await database()).transaction('contents').objectStore('contents').get(id) as IDBRequest<Contents | undefined>);
-export const keep = (entry: Entry, data: Contents): Promise<void> =>
+// Each file has its own place, so reading a text does not load a large scan.
+const placeOf = (id: string, format: Format) => `${id}/${format}`;
+export const contents = async (id: string, format: Format): Promise<Contents | undefined> =>
+  finished((await database()).transaction('contents').objectStore('contents').get(placeOf(id, format)) as IDBRequest<Contents | undefined>);
+export const keep = (entry: Entry, format: Format, data: Contents): Promise<void> =>
   change((store) => {
     store('books').put(entry, entry.book.id);
-    store('contents').put(data, entry.book.id);
+    store('contents').put(data, placeOf(entry.book.id, format));
   });
 export const forget = (id: string): Promise<void> =>
   change((store) => {
     store('books').delete(id);
-    store('contents').delete(id);
+    // Everything that starts with the ID and a slash. A zero comes right after it.
+    store('contents').delete(IDBKeyRange.bound(id + '/', id + '0', false, true));
   });
 
 export async function setting(name: string): Promise<string | undefined> {

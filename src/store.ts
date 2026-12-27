@@ -1,6 +1,8 @@
 // The state of the interface, and the few steps between a choice and the page.
 import { create } from 'zustand';
-import type { Bridge, Kind } from './bridge.ts';
+import type { Format } from '../catalogue/format.ts';
+import { isFormat } from '../catalogue/format.ts';
+import type { Bridge } from './bridge.ts';
 import {
   answer,
   byBook,
@@ -29,7 +31,8 @@ export type Dialog =
   | { kind: 'add'; address: string }
   | { kind: 'drop'; list: List }
   | { kind: 'connections' }
-  | { kind: 'failure' }
+  // Without a reason, a copy failed its check.
+  | { kind: 'failure'; reason?: 'app' | 'window'; format?: Format }
   | { kind: 'proof'; book: Book; source: string }
   | { kind: 'share'; book: Book }
   | { kind: 'remove'; book: Book };
@@ -54,7 +57,7 @@ export type Shown = Scope & {
 };
 
 export type App = {
-  // The web app gets only plain text, and cannot connect to a Bitsocial node.
+  // The web app cannot run a Bitsocial node, and keeps its books in the browser.
   mac: boolean;
   library: Library | null;
   route: Route;
@@ -65,7 +68,8 @@ export type App = {
   selection: string;
   source: string;
   opened: boolean;
-  format: Kind;
+  // The format to offer first.
+  format: Format;
   found: Found;
   shown: Shown | null;
   look: Look;
@@ -76,6 +80,7 @@ export type App = {
   finding: boolean;
 };
 
+const preferred = localStorage.getItem('format');
 export const useApp = create<App>(() => ({
   mac: !!window.archive,
   library: null,
@@ -87,7 +92,7 @@ export const useApp = create<App>(() => ({
   selection: '',
   source: '',
   opened: false,
-  format: !window.archive || localStorage.getItem('format') === 'text' ? 'text' : 'pdf',
+  format: isFormat(preferred) ? preferred : window.archive ? 'pdf' : 'text',
   found: nothingFound,
   shown: null,
   look: restoreLook(),

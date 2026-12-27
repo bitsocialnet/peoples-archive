@@ -1,8 +1,8 @@
 // The web app's side of the bridge. It searches the reader's lists inside the
 // browser, so nobody else learns what is searched for. It also gets, keeps and
 // shares books, and reads the communities where other people post their lists.
-import { bookOnly, readManifest } from '../../catalogue/format.ts';
-import type { Book } from '../../catalogue/format.ts';
+import { bookOnly, endings, readManifest, toHex } from '../../catalogue/format.ts';
+import type { Format } from '../../catalogue/format.ts';
 import { facetNames } from '../../catalogue/store.ts';
 import type { FacetName } from '../../catalogue/store.ts';
 import { Questions } from '../../catalogue/thread.ts';
@@ -11,16 +11,19 @@ import { Covers } from '../../indexers/covers.ts';
 import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
 import type { Reading } from '../../indexers/network.ts';
-import type { Bridge, Facets, Job, View } from '../bridge.ts';
+import type { Bridge, Facets, Job, Place, View } from '../bridge.ts';
+import { FileLists, sizesIn } from '../lib/formats.ts';
 import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
+import { readTorrent } from '../lib/torrent.ts';
 import { contents, entries, forget, keep, keepSetting, parts, pictures, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
 const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format', 'size', 'disk', 'browser'];
+const types: Partial<Record<Format, string>> = { text: 'text/plain;charset=utf-8', pdf: 'application/pdf', epub: 'application/epub+zip' };
 const itemOf = (id: string) => id.slice(PUBLIC.length);
 
 function openNetwork(settings: Connections): NetworkThread {
@@ -88,7 +91,7 @@ export async function openLibrary(): Promise<Bridge> {
     rows: [],
     ...lists.view(),
     talk: [],
-    saved: [...saved.values()].map(({ book, file, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files: { text: file }, canSeed: true })),
+    saved: [...saved.values()].map(({ book, files, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files, canSeed: true })),
     damaged: 0,
     job: job && { ...job },
     problem: '',
@@ -96,6 +99,8 @@ export async function openLibrary(): Promise<Bridge> {
   worker.addEventListener('error', () => lists.stopped(false));
   worker.addEventListener('message', ({ data }: MessageEvent<FromSearch>) => lists.receive(data));
   lists.start({ lists: saveds, connections });
+
+  const fileLists = new FileLists((url, init) => fetch(url, init));
 
   // One transfer at a time, as in the Mac app.
   const run = (details: Omit<Job, 'phase'>, task: (report: Report, signal: AbortSignal) => Promise<Partial<Job>>): boolean => {
@@ -126,14 +131,21 @@ export async function openLibrary(): Promise<Bridge> {
     update();
     return true;
   };
-  // The saved text, checked again on each use.
-  const open = async (item: string): Promise<{ entry: Entry; data: Contents } | undefined> => {
+  // A saved file, checked again on each use.
+  const open = async (item: string, format: Format): Promise<{ entry: Entry; data: Contents } | undefined> => {
     const entry = saved.get(item);
-    const data = entry && (await contents(item).catch(() => undefined));
+    const data = entry?.files[format] && (await contents(item, format).catch(() => undefined));
     if (!entry || !data) return undefined;
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data.text));
-    return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') === entry.file.sha256 ? { entry, data } : undefined;
+    return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', data.data))) === entry.files[format]?.sha256 ? { entry, data } : undefined;
   };
+  // The page names a row. The book itself always comes from the list, or from the saved copy.
+  const described = async (item: string, at: Place | undefined): Promise<Entry | undefined> => {
+    const known = saved.get(item);
+    if (known || !at) return known;
+    const found = await questions.ask('get', at.list, at.n);
+    return found?.id === item ? { book: bookOnly(found), files: {}, lists: found.lists } : undefined;
+  };
+  const blob = (format: Format, { data }: Contents) => new Blob([data], { type: types[format] ?? 'application/octet-stream' });
 
   return {
     view: () => Promise.resolve(view()),
@@ -157,35 +169,47 @@ export async function openLibrary(): Promise<Bridge> {
     onChange: (fn) => {
       listener = fn;
     },
-    fetch: async (id, at, kind) => {
-      const found = at && kind === 'text' ? await questions.ask('get', at.list, at.n) : undefined;
-      if (found?.id !== itemOf(id) || saved.has(found.id)) return false;
-      const book: Book = bookOnly(found);
-      return run({ id, action: 'download', kind, public: true }, async (report, signal) => {
-        const { file, contents: data } = await download(book, lists.connected.trackers, report, signal);
+    sizes: async (id, at) => {
+      const { book, files = {} } = (await described(itemOf(id), at)) ?? {};
+      if (!book || book.files) return false;
+      // A saved book brought its torrent along. The smallest file is the quickest to load.
+      const [kept] = book.formats.filter((f) => files[f]).sort((a, b) => (files[a]?.bytes ?? 0) - (files[b]?.bytes ?? 0));
+      const copy = kept && (await contents(book.id, kept));
+      return sizesIn(await (copy ? readTorrent(copy.torrent, book) : fileLists.get(book)), book, book.formats);
+    },
+    fetch: async (id, at, format) => {
+      const entry = await described(itemOf(id), at);
+      if (!entry || entry.files[format]) return false;
+      const { book } = entry;
+      return run({ id, action: 'download', format, public: true }, async (report, signal) => {
+        const { file, contents: data } = await download(book, format, fileLists, lists.connected.trackers, report, signal);
         signal.throwIfAborted();
-        const entry = { book, file, lists: found.lists };
-        await keep(entry, data).catch(() => {
+        const next = { ...entry, files: { ...entry.files, [format]: file } };
+        await keep(next, format, data).catch(() => {
           throw Error('disk');
         });
-        saved.set(book.id, entry);
+        saved.set(book.id, next);
         // Ask the browser not to clear books when space runs low.
         void navigator.storage?.persist?.().catch(() => false);
         return { bytes: file.bytes, archive: file.archive, readers: file.readers };
       });
     },
     readItem: async (item) => {
-      const copy = await open(item);
-      return copy ? new TextDecoder().decode(copy.data.text) : false;
+      const copy = await open(item, 'text');
+      return copy ? new TextDecoder().decode(copy.data.data) : false;
     },
     seed: async (id) => {
-      const item = itemOf(id);
-      if (!saved.has(item)) return false;
+      const entry = saved.get(itemOf(id));
+      if (!entry) return false;
       return run({ id, action: 'seed', public: true }, async (report, signal) => {
-        const copy = await open(item);
-        if (!copy) throw Error('integrity');
-        const { entry, data } = copy;
-        return share(entry.book, data, lists.connected.trackers, report, signal);
+        const files: [Format, Contents][] = [];
+        for (const format of entry.book.formats) {
+          if (!entry.files[format]) continue;
+          const copy = await open(entry.book.id, format);
+          if (!copy) throw Error('integrity');
+          files.push([format, copy.data]);
+        }
+        return share(entry.book, files, lists.connected.trackers, report, signal);
       });
     },
     stop: async () => {
@@ -196,16 +220,25 @@ export async function openLibrary(): Promise<Bridge> {
       return true;
     },
     browser: {
-      exportItem: async (item) => {
-        const copy = await open(item);
+      // Browsers show PDFs themselves. Nothing else has a program here.
+      openItem: async (item) => {
+        const copy = await open(item, 'pdf');
+        if (!copy) return false;
+        const address = URL.createObjectURL(blob('pdf', copy.data));
+        setTimeout(() => URL.revokeObjectURL(address), 60_000);
+        return !!window.open(address);
+      },
+      exportItem: async (item, format) => {
+        const copy = await open(item, format);
         if (!copy) return false;
         const { title, year } = copy.entry.book;
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([copy.data.text], { type: 'text/plain;charset=utf-8' }));
-        link.download = `${title
+        const name = title
           .replace(/[^\p{L}\p{N}\p{M} ,.'’()-]+/gu, ' ')
           .trim()
-          .slice(0, 90)} (${year}).txt`;
+          .slice(0, 90);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob(format, copy.data));
+        link.download = name + (year ? ` (${year})` : '') + endings[format];
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
         return true;

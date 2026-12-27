@@ -1,11 +1,12 @@
 """One job on the public BitTorrent network: get or share one file of one book.
 
-The signed catalogue names a torrent by its v1 ID and an Internet Archive item.
-Two things can supply it, and both are checked against that ID:
+A list names a torrent by its v1 ID. Most are items at the Internet Archive,
+whose files have known names. For any other torrent, the list says which file it
+means. Two things can supply it, and both are checked against that ID:
 
   readers    DHT and the archive's trackers, for the file list and the pieces,
              and WebSocket trackers for readers who use a browser
-  archive    https://archive.org, when readers do not have them
+  archive    https://archive.org, for its own items, when readers do not have them
 
 A torrent made by the archive holds every file of an item. Only the pieces of
 the chosen file are fetched. The rest of a piece shared with a neighbouring
@@ -32,9 +33,11 @@ import libtorrent as lt
 ORIGIN = "https://archive.org"
 TRACKERS = ["http://bt1.archive.org:6969/announce", "http://bt2.archive.org:6969/announce"]
 ROUTERS = "router.bittorrent.com:6881,dht.transmissionbt.com:6881,dht.libtorrent.org:25401"
-KINDS = {"pdf": ("{}.pdf", ".pdf"), "text": ("{}_djvu.txt", "_djvu.txt")}
+# How the archive ends the name of each format. fileOf in src/lib/torrent.ts makes the same choice.
+KINDS = {"epub": ".epub", "pdf": ".pdf", "text": "_djvu.txt", "mobi": ".mobi", "azw3": ".azw3",
+         "djvu": ".djvu", "cbz": ".cbz", "cbr": ".cbr", "fb2": ".fb2", "daisy": "_daisy.zip"}
 MAX_TORRENT = 4 * 1024 * 1024
-MAX_FILE = {"pdf": 2 * 1024 ** 3, "text": 64 * 1024 * 1024}
+MAX_TEXT = 64 * 1024 * 1024
 BATCH = 8 * 1024 * 1024
 SLICE = 2 * 1024 * 1024
 HEAD_START = 3      # Seconds readers get before the archive is asked for pieces.
@@ -130,9 +133,14 @@ def parse(raw, book):
         raise Failed("integrity")
     if str(info.info_hashes().v1) != book["btih"]:
         raise Failed("changed")
-    if info.name() != book["id"] or not 1 <= info.num_files() <= 20000:
+    if not 1 <= info.num_files() <= 20000 or not is_other(book) and info.name() != book["id"]:
         raise Failed("integrity")
     return info
+
+
+def is_other(book):
+    """A torrent that the archive did not make. A list names it by its torrent ID."""
+    return book["id"].split(".")[0] == book["btih"]
 
 
 def layout(info):
@@ -141,13 +149,18 @@ def layout(info):
              bool(files.file_flags(i) & lt.file_flags_t.flag_pad_file)) for i in range(files.num_files())]
 
 
-def choose(info, book, kind):
-    exact, ending = KINDS[kind]
-    named = [f for f in layout(info) if f[1].lower().endswith(ending) and f[3] and not f[4]]
-    named.sort(key=lambda f: (f[1] != f"{book['id']}/{exact.format(book['id'])}", f[1].endswith("_bw.pdf"), -f[3]))
+def choose(info, book, kind, path=None):
+    """The file with a format. `path` is the one that the list names."""
+    files = [f for f in layout(info) if f[3] and not f[4]]
+    if is_other(book):
+        named = [f for f in files if f[1] == path]
+    else:
+        ending, item = KINDS[kind], book["id"]
+        named = [f for f in files if f[1].lower().endswith(ending) and not re.search(r"_(encrypted|lcp)\.\w+$", f[1])]
+        named.sort(key=lambda f: (f[1] != f"{item}/{item}{ending}", bool(re.search(r"_(bw|text)\.pdf$", f[1])), -f[3]))
     if not named:
         raise Failed("format")
-    if named[0][3] > MAX_FILE[kind]:
+    if kind == "text" and named[0][3] > MAX_TEXT:
         raise Failed("size")
     return named[0]
 
@@ -195,8 +208,8 @@ def find_metadata(book, folder, archive, stop, public, trackers, peers=()):
         except (OSError, Failed):
             answer["error"] = "network"
 
-    asking = threading.Thread(target=ask, daemon=True)
-    asking.start()
+    if archive:
+        threading.Thread(target=ask, daemon=True).start()
     ses = session(public)
     params = params_for(folder, trackers)
     params.info_hashes = lt.info_hash_t(lt.sha1_hash(bytes.fromhex(book["btih"])))
@@ -313,10 +326,19 @@ class Pieces(threading.Thread):
 
 
 def looks_right(path, kind):
+    """The same rules as looksRight in src/lib/formats.ts."""
     with path.open("rb") as stream:
         head = stream.read(4096)
     if kind == "pdf":
         return b"%PDF-" in head[:1024]
+    if kind in ("epub", "cbz", "daisy"):
+        return head.startswith(b"PK\3\4")
+    if kind == "cbr":
+        return head.startswith((b"PK\3\4", b"Rar!\x1a\7"))
+    if kind in ("mobi", "azw3"):
+        return head[60:68] == b"BOOKMOBI"
+    if kind == "djvu":
+        return head.startswith(b"AT&TFORM")
     return b"\0" not in head
 
 
@@ -368,11 +390,11 @@ def check_written(ses, handle, info, path, offset, size, wanted):
     raise Failed("disk")
 
 
-def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, trackers=TRACKERS, peers=()):
-    archive = archive or Archive()
+def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, trackers=TRACKERS, peers=(), path=None):
+    archive = None if is_other(book) else archive or Archive()
     emit("connecting")
     info, found = find_metadata(book, folder, archive, stop, public, trackers, peers)
-    index, path, offset, size, _ = choose(info, book, kind)
+    index, path, offset, size, _ = choose(info, book, kind, path)
     emit("found", bytes=size, by=found)
     ses = session(public)
     params = params_for(folder, trackers)
@@ -406,7 +428,7 @@ def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, tracke
                 done, moved = have, now
             if all(handle.have_piece(p) for p in wanted):
                 break
-            if not filler and now - started > HEAD_START and now - moved > 1:
+            if archive and not filler and now - started > HEAD_START and now - moved > 1:
                 filler = Pieces(info, wanted, archive, lambda p: not handle.have_piece(p),
                                 lambda p, data: handle.add_piece(p, data, lt.add_piece_flags_t.overwrite_existing))
                 filler.start()
@@ -433,10 +455,10 @@ def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, tracke
             ses.remove_torrent(handle)
 
 
-def share(book, kinds, folder, stop, emit=emit, public=True, trackers=TRACKERS):
-    """Seed the files already on disk until the app says stop."""
+def share(book, files, folder, stop, emit=emit, public=True, trackers=TRACKERS):
+    """Seed the files already on disk until the app says stop. `files` is a path, or None, for each format."""
     info = parse((folder / "metadata.torrent").read_bytes(), book)
-    chosen = {choose(info, book, kind)[0] for kind in kinds}
+    chosen = {choose(info, book, kind, path)[0] for kind, path in files.items()}
     ses = session(public, share=True)
     params = params_for(folder, trackers, share=True)
     params.ti = info
@@ -464,14 +486,14 @@ def share(book, kinds, folder, stop, emit=emit, public=True, trackers=TRACKERS):
 
 
 def check_job(job):
-    book = job["book"]
-    trackers = job.get("trackers")
-    if (set(job) != {"action", "book", "kinds", "trackers"} or set(book) != {"id", "btih"}
+    book, files, trackers = job["book"], job.get("files"), job.get("trackers")
+    if (set(job) != {"action", "book", "files", "trackers"} or set(book) != {"id", "btih"}
             or job["action"] not in ("fetch", "share")
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", book["id"]) or ".." in book["id"]
             or not re.fullmatch(r"[a-f0-9]{40}", book["btih"])
-            or not job["kinds"] or any(kind not in KINDS for kind in job["kinds"])
-            or (job["action"] == "fetch" and len(job["kinds"]) != 1)
+            or not isinstance(files, dict) or not files or any(kind not in KINDS for kind in files)
+            or not all(isinstance(path, str) and len(path) <= 600 if is_other(book) else path is None for path in files.values())
+            or (job["action"] == "fetch" and len(files) != 1)
             or not isinstance(trackers, list) or len(trackers) > 8
             or not all(isinstance(url, str) and re.fullmatch(r"wss://[a-z0-9.-]+(:\d+)?(/[\w/-]*)?", url) for url in trackers)):
         raise Failed("integrity")
@@ -483,13 +505,16 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, stopper.stop)
     signal.signal(signal.SIGINT, stopper.stop)
     try:
-        job = json.loads(sys.stdin.buffer.readline(4096))
+        job = json.loads(sys.stdin.buffer.readline(32768))
         target = check_job(job)
         here = Path.cwd().resolve()
+        # The archive's trackers only know its own items.
+        named = job["trackers"] if is_other(target) else TRACKERS + job["trackers"]
         if job["action"] == "fetch":
-            fetch(target, job["kinds"][0], here, stopper, trackers=TRACKERS + job["trackers"])
+            [(kind, wanted)] = job["files"].items()
+            fetch(target, kind, here, stopper, trackers=named, path=wanted)
         else:
-            share(target, job["kinds"], here, stopper, trackers=TRACKERS + job["trackers"])
+            share(target, job["files"], here, stopper, trackers=named)
     except Failed as error:
         emit("error", reason=str(error))
         sys.exit(1)

@@ -6,7 +6,7 @@
 //   corepack yarn electron:build && corepack yarn test:web
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,8 @@ import Tracker from 'bittorrent-tracker/server';
 import { chromium } from 'playwright-core';
 import type { BrowserContext, Page } from 'playwright-core';
 import { build } from 'vite';
-import { catalogueOf, item } from './fixture.ts';
+import type { Book, Format } from '../catalogue/format.ts';
+import { catalogueOf, folder as folderOf, item } from './fixture.ts';
 import type { Item } from './fixture.ts';
 import { serve } from './site.ts';
 
@@ -31,17 +32,24 @@ const temp = mkdtempSync(join(tmpdir(), 'pa-web-'));
 const long = item('webtest00long', 'The long test book', { before: 700_001, lines: 9000, after: 600_003 });
 const short = item('webtest00short', 'A short test book', { before: 90_000, lines: 200, after: 90_000 });
 const lone = item('webtest00lone', 'A lone test book', { before: 90_000, lines: 200, after: 90_000 });
-const books = [long, short, lone];
+const rich = item('webtest00rich', 'A book in many formats', { before: 90_000, lines: 200, after: 90_000, scans: 300_000 });
+const books = [long, short, lone, rich];
+// Comics from a torrent that somebody else made. The files share their first and last pieces.
+const noise = (start: string, size: number) => Buffer.concat([Buffer.from(start, 'latin1'), randomBytes(size)]);
+const comicFiles = {
+  'George Herriman - Krazy Kat (1913).cbr': noise('Rar!\u001A\u0007\0', 200_000),
+  'Winsor McCay - Little Nemo (1905).cbz': noise('PK\u0003\u0004', 300_000),
+  'Winsor McCay - Little Nemo (1905).pdf': noise('%PDF-1.4\n', 100_000),
+};
+const comics = await folderOf('Comics', comicFiles);
+const nemo = comics.books[1];
 // The same files for the Mac app's worker.
 for (const { book, files } of books) {
   mkdirSync(join(temp, 'archive', book.id), { recursive: true });
   for (const [name, data] of files) writeFileSync(join(temp, 'archive', book.id, name), data);
 }
 const picture = readFileSync(join(home, 'public/apple-touch-icon.png'));
-const catalogue = catalogueOf(
-  books.map(({ book }) => book),
-  [undefined, picture],
-);
+const catalogue = catalogueOf([...books.map(({ book }) => book), ...comics.books], [undefined, picture]);
 
 const tracker = new Tracker({ udp: false, http: false, ws: true, stats: false });
 await new Promise<void>((done) => tracker.listen(0, '127.0.0.1', done));
@@ -111,12 +119,24 @@ const share = async (page: Page) => {
   await page.locator('.working', { hasText: 'Sharing with' }).waitFor();
 };
 type News = { event: string; readers?: number; archive?: number; sha256?: string; uploaded?: number };
-function mac(action: 'fetch' | 'share', { book }: Item, folder: string, archive: 'online' | 'offline' = 'offline') {
+function mac(action: 'fetch' | 'share', book: Book, folder: string, archive: 'online' | 'offline' = 'offline', formats: Format[] = ['text']) {
+  const wanted = Object.fromEntries(formats.map((format) => [format, book.files?.find((f) => f.format === format)?.path ?? null]));
   const python = join(native, 'python/bin/python3.11');
   mkdirSync(join(temp, folder), { recursive: true });
   const child = spawn(
     python,
-    ['-IBu', join(home, 'tests/mac.py'), native, action, join(temp, folder), book.id, book.btih, introductions, ...(archive === 'online' ? [join(temp, 'archive')] : [])],
+    [
+      '-IBu',
+      join(home, 'tests/mac.py'),
+      native,
+      action,
+      join(temp, folder),
+      book.id,
+      book.btih,
+      introductions,
+      JSON.stringify(wanted),
+      ...(archive === 'online' ? [join(temp, 'archive')] : []),
+    ],
     { stdio: ['pipe', 'pipe', 'inherit'] },
   );
   const heard = new EventEmitter<Record<string, [News]>>();
@@ -138,6 +158,69 @@ function mac(action: 'fetch' | 'share', { book }: Item, folder: string, archive:
     ended,
   };
 }
+// Books in more than one format: from the archive, from another browser, and from somebody else's torrent.
+async function formats() {
+  const { page } = await reader('online');
+  await pick(page, rich);
+  const choices = page.locator('.formats label');
+  await choices.filter({ hasText: /EPUB\)\s*293\.0 KB/ }).waitFor();
+  // The archive says DjVu too, but the torrent doesn’t hold it.
+  assert.equal(await choices.count(), 3);
+  await page.screenshot({ path: join(screens, 'formats.png') });
+  await page.getByRole('radio', { name: 'Pages (PDF)' }).check();
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  await saved(page);
+  const opening = page.context().waitForEvent('page');
+  await page.getByRole('button', { name: 'Open PDF' }).click();
+  const opened = await opening;
+  assert.match(opened.url(), /^blob:/);
+  await opened.close();
+  await page.getByRole('radio', { name: 'E-book (EPUB)' }).check();
+  await page.getByRole('button', { name: 'Download EPUB' }).click();
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save EPUB file' }).click();
+  assert.equal((await file).suggestedFilename(), 'A book in many formats (1901).epub');
+  const epub = rich.files.get(rich.book.id + '.epub');
+  assert.ok(epub && readFileSync(await (await file).path()).equals(epub));
+  await page.screenshot({ path: join(screens, 'formats-saved.png') });
+  await share(page);
+  const next = await reader('offline');
+  await next.page.evaluate(() => localStorage.setItem('format', 'epub'));
+  await next.page.reload();
+  await pick(next.page, rich);
+  await next.page.getByRole('button', { name: 'Download EPUB' }).click();
+  await saved(next.page);
+  const from = await origin(next.page);
+  assert.ok(from.includes(digest(epub)));
+  assert.match(from, /B from readers, 0 B from archive\.org/);
+  console.log('Formats · EPUB and PDF from archive.org · EPUB from browser to browser');
+
+  // This torrent has no SHA-1 for each file, so a browser needs whole pieces. The Mac app has them.
+  const seed = join(temp, 'comics');
+  mkdirSync(join(seed, 'Comics'), { recursive: true });
+  for (const [path, data] of Object.entries(comicFiles)) writeFileSync(join(seed, 'Comics', path), data);
+  writeFileSync(join(seed, 'metadata.torrent'), comics.torrent);
+  const sharing = mac('share', nemo, 'comics', 'offline', ['cbz', 'pdf']);
+  await sharing.until('seeding');
+  await next.page.locator('#format').selectOption('epub');
+  await next.page.locator('#count', { hasText: /^1 book$/ }).waitFor();
+  await next.page.locator('#format').selectOption('');
+  await next.page.getByRole('button', { name: nemo.title }).first().click();
+  await next.page.locator('.formats label', { hasText: /CBZ\)\s*293\.0 KB/ }).waitFor();
+  await next.page.screenshot({ path: join(screens, 'comic.png') });
+  await next.page.getByRole('radio', { name: 'Comic (CBZ)' }).check();
+  await next.page.getByRole('button', { name: 'Download CBZ' }).click();
+  await saved(next.page);
+  assert.ok(!(await origin(next.page)).includes('archive.org'));
+  sharing.stop();
+  await sharing.ended;
+  // Now only a browser has it. It kept the whole pieces, so another Mac app can get the comic from it.
+  await share(next.page);
+  const last = mac('fetch', nemo, 'comic', 'offline', ['cbz']);
+  assert.equal((await last.until('complete')).sha256, digest(comicFiles['Winsor McCay - Little Nemo (1905).cbz']));
+  await last.ended;
+  console.log('Formats · a comic from somebody else’s torrent · Mac app to browser to Mac app');
+}
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const seconds = (since: number) => ((performance.now() - since) / 1000).toFixed(1) + ' s';
 const limit = setTimeout(() => {
@@ -158,11 +241,12 @@ async function refused(archive: Archive, message: RegExp) {
 async function covered() {
   const pictures = (page: Page) => page.locator('#results .cover img');
   const { page, covers } = await reader('online');
-  await pictures(page).nth(2).waitFor();
-  assert.deepEqual(covers.toSorted(), [lone.book.id, long.book.id]);
+  await pictures(page).nth(3).waitFor();
+  // Never for books that the archive doesn’t have.
+  assert.deepEqual(covers.toSorted(), [lone.book.id, long.book.id, rich.book.id]);
   await page.reload();
-  await pictures(page).nth(2).waitFor();
-  assert.equal(covers.length, 2, 'kept in this browser');
+  await pictures(page).nth(3).waitFor();
+  assert.equal(covers.length, 3, 'kept in this browser');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('#set-covers label', { hasText: 'None' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
@@ -175,7 +259,7 @@ async function covered() {
   // And without the archive, the others keep their cloth covers.
   const cut = await reader('offline');
   await pictures(cut.page).first().waitFor();
-  assert.deepEqual([await pictures(cut.page).count(), await cut.page.locator('#results .cover > span').count()], [1, 2]);
+  assert.deepEqual([await pictures(cut.page).count(), await cut.page.locator('#results .cover > span').count()], [1, 5]);
   console.log('Covers · from the catalogue, the archive and this browser, or none');
 }
 async function story() {
@@ -193,7 +277,7 @@ async function story() {
   await one.page.locator('#nav [data-value=saved]').click();
   assert.equal(await one.page.locator('#count').innerText(), '1 book');
   const file = one.page.waitForEvent('download');
-  await one.page.getByRole('button', { name: 'Save as file' }).click();
+  await one.page.getByRole('button', { name: 'Save text file' }).click();
   const copy = await file;
   assert.equal(copy.suggestedFilename(), 'The long test book (1901).txt');
   assert.ok(readFileSync(await copy.path()).equals(long.text));
@@ -218,7 +302,7 @@ async function story() {
   await one.page.getByText('Sharing stopped').waitFor();
   await share(two.page);
   started = performance.now();
-  const mixed = mac('fetch', long, 'first', 'online');
+  const mixed = mac('fetch', long.book, 'first', 'online');
   const got = await mixed.until('complete');
   await mixed.ended;
   assert.equal(got.sha256, digest(long.text));
@@ -228,7 +312,7 @@ async function story() {
   await two.page.context().close();
 
   // The Mac app serves a third browser, which then has every piece whole and can serve another Mac app alone.
-  const sharing = mac('share', long, 'first');
+  const sharing = mac('share', long.book, 'first');
   await sharing.until('seeding');
   const three = await reader('offline');
   started = performance.now();
@@ -241,7 +325,7 @@ async function story() {
   await sharing.ended;
   await share(three.page);
   started = performance.now();
-  const last = mac('fetch', long, 'second');
+  const last = mac('fetch', long.book, 'second');
   const again = await last.until('complete');
   await last.ended;
   assert.deepEqual([again.sha256, again.archive], [digest(long.text), 0]);
@@ -291,7 +375,7 @@ async function altered() {
   console.log('Refused · altered text from a reader · then the right one from another');
 }
 try {
-  await Promise.all([story(), covered(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other readers/)]);
+  await Promise.all([story(), formats(), covered(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other readers/)]);
   assert.deepEqual(problems, []);
   console.log('PASS · web downloads and sharing · nothing left this Mac');
 } catch (error) {

@@ -3,12 +3,15 @@ import type { Book } from '../../catalogue/format.ts';
 import { facetNames, isOrder } from '../../catalogue/store.ts';
 import type { FacetName, Filters } from '../../catalogue/store.ts';
 import type { Facets, FoundBooks, IndexInfo, Job, Message, View } from '../../src/bridge.ts';
+import { sizesIn } from '../../src/lib/formats.ts';
+import type { FileLists, Sizes } from '../../src/lib/formats.ts';
+import { readerTrackers } from '../../src/lib/network.ts';
 import { PUBLIC, toPublicBook } from '../../src/lib/public-book.ts';
 import { connection, discover } from './bitsocial.ts';
 import type { Connection } from './bitsocial.ts';
 import { editions, editionKey, includeCached, matchingSwarm } from './catalogue.ts';
 import type { CatalogueBook, Index } from './catalogue.ts';
-import { Items, isKind } from './items.ts';
+import { Items } from './items.ts';
 import { Library } from './library.ts';
 import type { Report } from './library.ts';
 import type { Shelf } from './shelf.ts';
@@ -43,6 +46,7 @@ export class Controller {
   transfer: Task | null = null;
   trial?: Trial;
   shelf?: Shelf;
+  fileLists?: FileLists;
   limited = false;
   rejected = 0;
   closing = false;
@@ -117,22 +121,32 @@ export class Controller {
     return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await shelf.lists.questions.ask('counts', chosen) };
   }
 
-  // The renderer names a row. The book itself always comes from the catalogue.
-  async fetch(id: unknown, request: unknown): Promise<boolean> {
-    const { at, kind } = asked(request);
+  // The renderer names a row. The book itself always comes from a list, or from the saved copy.
+  private async described(id: unknown, at: unknown): Promise<{ book: Book; lists?: string[] } | undefined> {
+    if (typeof id !== 'string' || !id.startsWith(PUBLIC)) return undefined;
+    const item = id.slice(PUBLIC.length);
+    const saved = this.items.saved.get(item);
     const { list, n } = asked(at);
-    if (typeof id !== 'string' || !id.startsWith(PUBLIC) || !isKind(kind)) return false;
-    const saved = this.items.saved.get(id.slice(PUBLIC.length));
-    let book: Book | undefined = saved?.book;
-    let lists = saved?.lists;
-    if (!book && this.shelf && typeof list === 'string' && Number.isSafeInteger(n)) {
-      const found = await this.shelf.lists.questions.ask('get', list, Number(n));
-      book = found;
-      lists = found?.lists;
-    }
-    if (!book || book.id !== id.slice(PUBLIC.length) || this.items.saved.get(book.id)?.files[kind]) return false;
-    const chosen = book;
-    return this.run({ id, action: 'download', kind, public: true }, (report, signal) => this.items.download(chosen, lists, kind, report, signal));
+    if (saved || !this.shelf || typeof list !== 'string' || !Number.isSafeInteger(n)) return saved;
+    const found = await this.shelf.lists.questions.ask('get', list, Number(n));
+    return found?.id === item ? { book: found, lists: found.lists } : undefined;
+  }
+  async sizes(id: unknown, at: unknown): Promise<Sizes | false> {
+    const { book } = (await this.described(id, at)) ?? {};
+    if (!book || book.files) return false;
+    const torrent = await (this.items.saved.has(book.id) ? this.items.torrent(book.id) : this.fileLists?.get(book));
+    return torrent ? sizesIn(torrent, book, book.formats) : false;
+  }
+  async fetch(id: unknown, request: unknown): Promise<boolean> {
+    const { at, format } = asked(request);
+    const { book, lists } = (await this.described(id, at)) ?? {};
+    if (!book || !isFormat(format) || this.items.saved.get(book.id)?.files[format]) return false;
+    return this.run({ id: PUBLIC + book.id, action: 'download', format, public: true }, (report, signal) =>
+      this.items.download(book, lists, format, this.trackers, report, signal),
+    );
+  }
+  private get trackers(): string[] {
+    return this.shelf?.lists.connected.trackers ?? readerTrackers;
   }
 
   connect(options: unknown): boolean {
@@ -203,7 +217,7 @@ export class Controller {
     if (action === 'seed' && id.startsWith(PUBLIC)) {
       const item = id.slice(PUBLIC.length);
       if (!this.items.saved.has(item)) return false;
-      return this.run({ id, action, public: true }, (report, signal) => this.items.share(item, report, signal));
+      return this.run({ id, action, public: true }, (report, signal) => this.items.share(item, this.trackers, report, signal));
     }
     if (action === 'download') {
       const source = this.indexes.find((x) => x.author === key && x.books.some((b) => editionKey(b) === id));
