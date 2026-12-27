@@ -1,15 +1,20 @@
-// The peoples-archive/catalogue/3 format, for lists of a few books or of millions.
+// The peoples-archive/catalogue/3 and /4 formats, for lists of a few books or of millions.
 //
 // A small manifest names a series of parts by SHA-256. Each part is a
 // gzip-compressed JSON object with one array per column and up to 20,000 books,
 // most used first. A reader can search the first part while the rest arrive,
 // can fetch any part from anyone, and keeps parts that a new revision reuses.
 //
-// A book is either a scanned item at archive.org, whose torrent holds files
-// with known names, or some files in any other torrent, named one by one.
+// A book is either:
+//   1. a scanned item at archive.org, whose torrent holds files with known names,
+//   2. files in any other BitTorrent swarm, named one by one, or
+//   3. in catalogue/4, an open-access work with verified HTTPS file locators (and
+//      optional BitTorrent swarm, SHA-256 digests and DOI).
 //
 // Node and browsers can both read it. Nothing here touches the network.
 export const SCHEMA = 'peoples-archive/catalogue/3';
+export const SCHEMA_V4 = 'peoples-archive/catalogue/4';
+const isSchema = (v: unknown): v is typeof SCHEMA | typeof SCHEMA_V4 => v === SCHEMA || v === SCHEMA_V4;
 // The key of the list that comes with the app. Other lists have their publisher's key.
 export const BUILT_IN = 'archive.org';
 export const PART_ROWS = 20_000;
@@ -23,6 +28,7 @@ export const MAX_PART_BYTES = 8 * 1024 * 1024;
 const MAX_PACK_BYTES = 4 * 1024 * 1024;
 export const MAX_MANIFEST = 512 * 1024;
 const COLUMNS = ['id', 'title', 'author', 'volume', 'year', 'language', 'btih', 'files'] as const;
+const V4_COLUMNS = [...COLUMNS, 'doi'] as const;
 
 // In the order they are offered. The order also gives each one its bit in the search database.
 export const formatNames = ['epub', 'pdf', 'text', 'mobi', 'azw3', 'djvu', 'cbz', 'cbr', 'fb2', 'daisy'] as const;
@@ -41,11 +47,12 @@ export const endings: Record<Format, string> = {
   daisy: '_daisy.zip',
 };
 // The path starts with the torrent's own name, as BitTorrent programs save it.
-export type ListedFile = { format: Format; path: string; bytes: number };
+// In catalogue/4, a file may also carry a direct open-access HTTPS `url` and optional `sha256`.
+export type ListedFile = { format: Format; path: string; bytes: number; url?: string; sha256?: string };
 
-// `files` is only there for a torrent that archive.org did not make. The ID is
-// then the torrent ID, with a number after it when the torrent holds several books.
-// A year of 0 is an unknown one.
+// `files` is only there for a torrent that archive.org did not make, or for
+// open-access works with direct HTTPS file locators (catalogue/4, where `btih`
+// may be empty). A year of 0 is an unknown one.
 export type Book = {
   id: string;
   title: string;
@@ -56,14 +63,15 @@ export type Book = {
   btih: string;
   formats: Format[];
   files?: ListedFile[];
+  doi?: string;
 };
 // `cid` is the IPFS address of the same bytes as base64 text, if the publisher put them there.
 export type Part = { sha256: string; bytes: number; count: number; cid?: string };
 // Small covers of `count` books in a row, starting at row `first`. See covers.ts.
 export type Pack = { sha256: string; bytes: number; first: number; count: number };
-export type Rights = { basis: string; country: string; publishedUpTo: number };
+export type Rights = { basis: string; country: string; publishedUpTo: number; license?: string };
 export type Manifest = {
-  schema: typeof SCHEMA;
+  schema: typeof SCHEMA | typeof SCHEMA_V4;
   name: string;
   about: string;
   created: string;
@@ -77,12 +85,25 @@ export type Manifest = {
 type Unchecked<T> = { [K in keyof T]?: unknown };
 
 const isItem = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(v) && !v.includes('..');
+const isSourceId = (v: unknown): v is string =>
+  typeof v === 'string' &&
+  /^[a-z][a-z0-9-]{1,15}:[A-Za-z0-9._:/-]{1,120}$/.test(v) &&
+  !v.startsWith('gutenberg:') &&
+  !v.includes('..') &&
+  !v.endsWith('/') &&
+  !v.includes('://');
 export const isCid = (v: unknown): v is string => typeof v === 'string' && /^(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58})$/.test(v);
 const isBtih = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{40}$/.test(v);
 const isDigest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const isText = (v: unknown, max: number, min = 1): v is string =>
   typeof v === 'string' && v.length >= min && v.length <= max && v.trim() === v && !/[\p{Cc}\p{Cs}]/u.test(v);
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+export const isOpenUrl = (v: unknown): v is string => {
+  if (!isText(v, 600) || !URL.canParse(v)) return false;
+  const url = new URL(v);
+  return url.protocol === 'https:' && !url.username && !url.password;
+};
+export const isDoi = (v: unknown): v is string => typeof v === 'string' && /^10\.\d{4,9}\/[^\s\p{Cc}\p{Cs}]{1,200}$/u.test(v);
 const only = <K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 function check(ok: boolean, what: string): asserts ok {
@@ -93,11 +114,13 @@ export const fromHex = (hex: string): Uint8Array<ArrayBuffer> => Uint8Array.from
 export const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 // Infohashes do not compress, so store the 20 bytes as base64url and not hex.
 const pack = (hex: string) =>
-  btoa(String.fromCharCode(...fromHex(hex)))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replace('=', '');
-const unpack = (text: string) => toHex(Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)));
+  hex
+    ? btoa(String.fromCharCode(...fromHex(hex)))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replace('=', '')
+    : '';
+const unpack = (text: string) => (text ? toHex(Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))) : '');
 
 // A path that stays inside its folder, whatever program unpacks it.
 function isPath(path: unknown): path is string {
@@ -105,19 +128,35 @@ function isPath(path: unknown): path is string {
   return path.split('/').every((part) => part.trim() === part && part !== '' && !part.startsWith('.') && !part.endsWith('.') && part.length <= 240);
 }
 export const isListedFile = (f: Unchecked<ListedFile>): f is ListedFile =>
-  isFormat(f.format) && isPath(f.path) && f.path.toLowerCase().endsWith(endings[f.format]) && isInt(f.bytes, 1, 64 * 1024 ** 3);
+  isFormat(f.format) &&
+  isPath(f.path) &&
+  f.path.toLowerCase().endsWith(endings[f.format]) &&
+  isInt(f.bytes, f.url !== undefined ? 0 : 1, 64 * 1024 ** 3) &&
+  (f.url === undefined || isOpenUrl(f.url)) &&
+  (f.sha256 === undefined || isDigest(f.sha256));
 const distinct = (values: readonly unknown[]) => new Set(values).size === values.length;
+export const isDirectBook = (b: Pick<Book, 'btih' | 'files'>): boolean => b.btih === '' && !!b.files?.length && b.files.every((f) => !!f.url);
+export const needsV4 = (books: readonly Book[]): boolean =>
+  books.some((b) => !b.btih || !!b.doi || !!b.files?.some((f) => f.url !== undefined || f.sha256 !== undefined));
 
 export function validBook(b: Unchecked<Book>): b is Book {
-  const { id, btih, formats, files } = b;
+  const { id, btih, formats, files, doi } = b;
   const isKnown = Array.isArray(formats) && formats.length > 0 && formats.every(isFormat) && distinct(formats);
-  if (!isKnown || !isBtih(btih)) return false;
-  if (
-    files === undefined ? !isItem(id) || /^[a-f0-9]{40}(?:\.|$)/.test(id) : typeof id !== 'string' || !/^(?:\.[1-9]\d{0,4})?$/.test(id.slice(40)) || !id.startsWith(btih)
-  )
-    return false;
-  if (files !== undefined && !(Array.isArray(files) && files.length === formats.length && files.every((f, i) => isListedFile(f) && f.format === formats[i])))
-    return false;
+  if (!isKnown || (doi !== undefined && !isDoi(doi))) return false;
+  if (btih === '') {
+    if (!isSourceId(id) || !Array.isArray(files) || files.length !== formats.length) return false;
+    if (!files.every((f, i) => isListedFile(f) && f.format === formats[i] && f.url !== undefined)) return false;
+  } else {
+    if (!isBtih(btih)) return false;
+    if (
+      files === undefined
+        ? !isItem(id) || /^[a-f0-9]{40}(?:\.|$)/.test(id)
+        : typeof id !== 'string' || !/^(?:\.[1-9]\d{0,4})?$/.test(id.slice(40)) || !id.startsWith(btih)
+    )
+      return false;
+    if (files !== undefined && !(Array.isArray(files) && files.length === formats.length && files.every((f, i) => isListedFile(f) && f.format === formats[i])))
+      return false;
+  }
   return (
     isText(b.title, 300) &&
     isText(b.author, 200, 0) &&
@@ -128,7 +167,7 @@ export function validBook(b: Unchecked<Book>): b is Book {
   );
 }
 // Only the fields of a book, for keeping one that came from a wider record.
-export const bookOnly = ({ id, title, author, volume, year, language, btih, formats, files }: Book): Book => ({
+export const bookOnly = ({ id, title, author, volume, year, language, btih, formats, files, doi }: Book): Book => ({
   id,
   title,
   author,
@@ -138,37 +177,55 @@ export const bookOnly = ({ id, title, author, volume, year, language, btih, form
   btih,
   formats,
   ...(files && { files }),
+  ...(doi && { doi }),
 });
 
 export function encodePart(books: readonly Book[]): string {
   check(books.length > 0 && books.length <= PART_ROWS && books.every(validBook), 'book');
+  const hasDoi = books.some((b) => b.doi !== undefined);
+  const cols = hasDoi ? V4_COLUMNS : COLUMNS;
   // archive.org names its files after the item, so the formats are enough there.
-  const listed = ({ formats, files }: Book) => files?.map((f) => [f.format, f.path, f.bytes]) ?? formats.join(' ');
-  return JSON.stringify(Object.fromEntries(COLUMNS.map((key) => [key, books.map((b) => (key === 'btih' ? pack(b.btih) : key === 'files' ? listed(b) : b[key]))])));
+  const listed = ({ formats, files }: Book) =>
+    files?.map((f) => (f.url !== undefined || f.sha256 !== undefined ? [f.format, f.path, f.bytes, f.url ?? '', f.sha256 ?? ''] : [f.format, f.path, f.bytes])) ??
+    formats.join(' ');
+  return JSON.stringify(
+    Object.fromEntries(
+      cols.map((key) => [key, books.map((b) => (key === 'btih' ? pack(b.btih) : key === 'files' ? listed(b) : key === 'doi' ? (b.doi ?? '') : b[key]))]),
+    ),
+  );
 }
 
 // `text` must already match the digest in the manifest.
 export function decodePart(text: string, count: number): Book[] {
   const data: unknown = JSON.parse(text);
-  check(only(data, COLUMNS), 'columns');
-  const columns = {} as Record<(typeof COLUMNS)[number], unknown[]>;
-  for (const key of COLUMNS) {
-    const column = data[key];
+  const hasDoi = only(data, V4_COLUMNS);
+  check(hasDoi || only(data, COLUMNS), 'columns');
+  const cols = hasDoi ? V4_COLUMNS : COLUMNS;
+  const columns = {} as Record<(typeof V4_COLUMNS)[number], unknown[]>;
+  for (const key of cols) {
+    const column = (data as Record<string, unknown>)[key];
     check(Array.isArray(column) && column.length === count, 'row count');
     columns[key] = column;
   }
   return columns.id.map((_, i) => {
     const row: Unchecked<Book> = {};
-    for (const key of COLUMNS) row[key] = columns[key][i];
-    check(typeof row.btih === 'string' && /^[\w-]{27}$/.test(row.btih), 'torrent ID');
+    for (const key of cols) row[key] = columns[key][i];
+    check(typeof row.btih === 'string' && (row.btih === '' || /^[\w-]{27}$/.test(row.btih)), 'torrent ID');
     row.btih = unpack(row.btih);
+    if (row.doi === '' || row.doi === undefined) delete row.doi;
     const { files } = row;
     if (typeof files === 'string') {
       row.formats = files.split(' ');
       delete row.files;
     } else {
-      check(Array.isArray(files) && files.length <= formatNames.length && files.every((f) => Array.isArray(f) && f.length === 3), 'files');
-      row.files = (files as unknown[][]).map(([format, path, bytes]) => ({ format, path, bytes }));
+      check(Array.isArray(files) && files.length <= formatNames.length && files.every((f) => Array.isArray(f) && (f.length === 3 || f.length === 5)), 'files');
+      row.files = (files as unknown[][]).map(([format, path, bytes, url, sha256]) => ({
+        format,
+        path,
+        bytes,
+        ...(url ? { url } : {}),
+        ...(sha256 ? { sha256 } : {}),
+      }));
       row.formats = (files as unknown[][]).map(([format]) => format);
     }
     check(validBook(row), 'book');
@@ -181,15 +238,24 @@ export function readManifest(text: string): Manifest {
   const m: unknown = JSON.parse(text);
   check(only(m, ['schema', 'name', 'about', 'created', 'rights', 'count', 'parts', 'covers', 'withdrawn']), 'fields');
   const { schema, name, about, created, rights, count, parts, covers, withdrawn } = m;
-  check(schema === SCHEMA, 'schema');
+  check(isSchema(schema), 'schema');
   check(isText(name, 60) && isText(about, 300, 0), 'name');
   check(typeof created === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(created), 'date');
   let terms: Rights | null = null;
   if (rights !== null) {
-    check(only(rights, ['basis', 'country', 'publishedUpTo']), 'rights');
-    const { basis, country, publishedUpTo } = rights;
-    check(isText(basis, 300) && typeof country === 'string' && /^[A-Z]{2}$/.test(country) && isInt(publishedUpTo, 1000, 9999), 'rights');
-    terms = { basis, country, publishedUpTo };
+    const licensed = only(rights, ['basis', 'country', 'publishedUpTo', 'license']);
+    check(licensed || only(rights, ['basis', 'country', 'publishedUpTo']), 'rights');
+    const { basis, country, publishedUpTo } = rights as Record<string, unknown>;
+    const license = licensed ? (rights as Record<string, unknown>).license : undefined;
+    check(
+      isText(basis, 300) &&
+        typeof country === 'string' &&
+        /^[A-Z]{2}$/.test(country) &&
+        (publishedUpTo === 0 || isInt(publishedUpTo, 1000, 9999)) &&
+        (license === undefined || isText(license, 120)),
+      'rights',
+    );
+    terms = { basis, country, publishedUpTo, ...(license !== undefined && { license }) };
   }
   check(Array.isArray(parts) && parts.length > 0 && parts.length <= MAX_PARTS, 'parts');
   const listed = parts.map((p: unknown): Part => {
@@ -213,6 +279,6 @@ export function readManifest(text: string): Manifest {
   });
   // Books the publisher has taken back. A reader hides them even if an older
   // revision, or another part of this one, still lists them.
-  check(Array.isArray(withdrawn) && withdrawn.length <= 2000 && withdrawn.every(isBtih), 'withdrawn');
+  check(Array.isArray(withdrawn) && withdrawn.length <= 2000 && withdrawn.every((w) => isBtih(w) || isSourceId(w)), 'withdrawn');
   return { schema, name, about, created, rights: terms, count, parts: listed, covers: packs, withdrawn };
 }
