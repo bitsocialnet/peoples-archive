@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { getDetails, makeReport } from '../lib/bug-report';
+import { getDetails, inbox, makeReport } from '../lib/bug-report';
 import { publishReport, spamOrigin, type Check, type Receipt } from '../lib/bug-report-publish';
 import { canonicalScreenshot, screenshotTypes, sitekey, uploadScreenshots, validScreenshots } from '../lib/bug-report-images';
 import { connectReporter } from '../lib/report-client';
@@ -23,6 +23,7 @@ const labels = {
   bug_sending: 'Sending… Closing won’t retract a report already sent.',
   bug_sent: 'Report published',
   bug_pending: 'Report received. Waiting for moderator approval.',
+  bug_connection: 'Couldn’t connect to Bitsocial. Please try again.',
   bug_unconfirmed: 'Delivery unconfirmed. Check the reports board before sending again.',
   bug_invalid: 'Check the message for private keys, passwords or unsupported characters.',
   bug_privacy: 'SpamBlocker stores your report and IP address and shares your IP for abuse checks. Signing in links your account to the report.',
@@ -30,6 +31,8 @@ const labels = {
   report_a_bug: 'Report a bug',
 } as const;
 const t = (key: keyof typeof labels) => labels[key];
+
+const reportsUrl = 'https://seedit.app/#/s/' + inbox;
 
 type Challenge = { check: Check; answer: (value: string) => void };
 type State = { kind: 'edit'; error?: string } | { kind: 'sending' } | { kind: 'check'; challenge: Challenge } | { kind: 'done'; receipt: Receipt };
@@ -185,32 +188,44 @@ function Attachments({ draft, update, error }: { draft: Draft; update: (patch: P
 type Attempt = { draft: Draft; details: ReturnType<typeof getDetails>; slot: HTMLElement; controller: AbortController };
 async function submit({ draft, details, slot, controller }: Attempt, show: (state: State) => void) {
   const { signal } = controller;
-  let uploading = draft.files.length > 0;
+  let failure: 'bug_connection' | 'upload_failed' | 'bug_unconfirmed' = 'bug_connection';
   show({ kind: 'sending' });
-  const timer = setTimeout(() => {
-    controller.abort();
-    show({ kind: 'edit', error: t(uploading ? 'upload_failed' : 'bug_unconfirmed') });
-  }, 210000);
+  // Give each network phase its own deadline. Reading consent and
+  // answering the community challenge should not consume that time.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const startDeadline = (ms = 210000) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      controller.abort();
+      show({ kind: 'edit', error: t(failure) });
+    }, ms);
+  };
   signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
   try {
-    const links = await uploadScreenshots(draft.files, slot, signal);
-    signal.throwIfAborted();
-    const link = canonicalScreenshot(draft.link);
-    if (link) links.push(link);
-    const report = makeReport(draft.message, details, links);
-    if (!report) throw new Error('upload');
-    uploading = false;
+    startDeadline();
     const client = await connectReporter(signal);
     try {
       signal.throwIfAborted();
+      clearTimeout(timer);
+      failure = 'upload_failed';
+      const links = await uploadScreenshots(draft.files, slot, signal, () => startDeadline(300000));
+      signal.throwIfAborted();
+      const link = canonicalScreenshot(draft.link);
+      if (link) links.push(link);
+      const report = makeReport(draft.message, details, links);
+      if (!report) throw new Error('upload');
+      failure = 'bug_unconfirmed';
+      startDeadline();
       const receipt = await publishReport(client.pkc, report, signal, (check, answer) => {
         if (signal.aborted) return;
+        clearTimeout(timer);
         show({
           kind: 'check',
           challenge: {
             check,
             answer(value) {
               if (signal.aborted) return;
+              startDeadline();
               show({ kind: 'sending' });
               answer(value);
             },
@@ -228,8 +243,7 @@ async function submit({ draft, details, slot, controller }: Attempt, show: (stat
         .catch(() => {});
     }
   } catch (e) {
-    if (!signal.aborted)
-      show({ kind: 'edit', error: t(uploading ? 'upload_failed' : e instanceof Error && e.message === 'declined' ? 'bug_declined' : 'bug_unconfirmed') });
+    if (!signal.aborted) show({ kind: 'edit', error: t(e instanceof Error && e.message === 'declined' ? 'bug_declined' : failure) });
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -315,7 +329,19 @@ function Report({ dismiss }: { dismiss: () => void }) {
               ))}
             </dl>
           </details>
-          {state.error && <p role='alert'>{state.error}</p>}
+          {state.error && (
+            <p role='alert'>
+              {state.error}
+              {state.error === t('bug_unconfirmed') && (
+                <>
+                  {' '}
+                  <a href={reportsUrl} target='_blank' rel='noopener noreferrer'>
+                    Seedit ↗
+                  </a>
+                </>
+              )}
+            </p>
+          )}
           <footer>
             <span>
               For discussion, visit{' '}
@@ -338,7 +364,17 @@ function Report({ dismiss }: { dismiss: () => void }) {
         <div className='bug-progress'>
           {state.kind === 'sending' && <p role='status'>{t('bug_sending')}</p>}
           {state.kind === 'check' && <CommunityCheck {...state.challenge} />}
-          {state.kind === 'done' && <p role='status'>{state.receipt.status === 'pending' ? t('bug_pending') : t('bug_sent')}</p>}
+          {state.kind === 'done' && (
+            <p role='status'>
+              {state.receipt.status === 'pending' ? (
+                t('bug_pending')
+              ) : (
+                <a href={reportsUrl + '/comments/' + encodeURIComponent(state.receipt.cid)} target='_blank' rel='noopener noreferrer'>
+                  {t('bug_sent')}
+                </a>
+              )}
+            </p>
+          )}
           <div className='bug-actions'>
             <button className='secondary' type='button' onClick={close}>
               {t(state.kind === 'done' ? 'close' : 'cancel')}
