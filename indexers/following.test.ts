@@ -12,7 +12,14 @@ const packed = (books: Book[]) => new Uint8Array(gzipSync(encodePart(books)));
 const post = (name: string, books = [book]) =>
   JSON.stringify({ schema: POST, name, about: '', created: '2026-12-27', count: books.length, list: toBase64(packed(books)) });
 const posted = (cid: string, content: string, timestamp = 1000, author = 'author1'): Posted => ({ cid, content, timestamp, author });
-const community = (posts: Posted[], more: Partial<Community> = {}): Community => ({ key: 'home', title: 'Home', posts, complete: true, ...more });
+const community = (posts: Posted[], more: Partial<Community> = {}): Community => ({
+  key: 'home',
+  title: 'Home',
+  posts,
+  complete: true,
+  fit: { kind: 'unknown', why: '', notes: [], rules: [] },
+  ...more,
+});
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 function reader(state: { now: Community; standing: 'posted' | 'removed'; offline?: boolean }, saved?: string) {

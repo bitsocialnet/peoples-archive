@@ -19,7 +19,8 @@ import { MAX_TORRENT, openTorrent } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
 import { archiveBook, booksIn, listOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
 import type { ArchiveItem, Details, Made } from './make.ts';
-import { isKey, isName, keyOf } from './network.ts';
+import { verdicts } from './fit.ts';
+import { Network, isKey, isName, keyOf } from './network.ts';
 import { getManifest, getPack, getPart, isPlace, readPost } from './post.ts';
 import { Publisher, newKey } from './publisher.ts';
 import type { Answering, Key } from './publisher.ts';
@@ -263,6 +264,20 @@ async function publisher(): Promise<{ to: string; key: Key; open: () => Promise<
   const key = await keyIn(resolve(values.key));
   return { to, key, open: () => Publisher.open({ node: values.node, routers: defaults.routers }, key) };
 }
+// Say what is different about this community. Whoever posts decides what to do about it.
+async function look(to: string): Promise<void> {
+  const network = new Network({ node: values.node, routers: defaults.routers });
+  try {
+    const { title, fit } = await network.community(to);
+    say(`${title || to}: ${verdicts[fit.kind]}. ${fit.why}`);
+    for (const note of fit.notes) say('  Note: ' + note);
+    if (fit.rules.length) say('  Its rules:\n' + fit.rules.map((rule, i) => `    ${i + 1}. ${rule}`).join('\n'));
+  } catch {
+    say('The community’s settings couldn’t be read, so the tool can’t say whether it takes book lists.');
+  } finally {
+    await network.close();
+  }
+}
 async function sure(question: string): Promise<void> {
   if (!/^y(?:es)?$/i.test(await ask(question + ' Type yes to go on:'))) stop('Nothing was posted.');
 }
@@ -276,6 +291,7 @@ async function post(folder: string): Promise<void> {
   const { name, count: total } = readManifest(made.manifest);
   const { to, key, open: connect } = await publisher();
   say(`Your indexer key is ${key.author}. Give it to people, so they can tell your lists from someone else’s.`);
+  await look(to);
   await sure(`Post “${name}” with ${count(total, 'book')} to ${values.to}? Everyone will be able to see it, and copies can stay around after you take it back.`);
   const network = await connect();
   try {

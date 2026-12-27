@@ -8,6 +8,7 @@ import { packFor } from '../catalogue/covers.ts';
 import { BUILT_IN, readManifest } from '../catalogue/format.ts';
 import type { Manifest, Pack } from '../catalogue/format.ts';
 import type { Listed } from '../catalogue/thread.ts';
+import type { Fit } from './fit.ts';
 import type { Community, Posted, Reading } from './network.ts';
 import { agree, getManifest, getPack, getPart, readPost } from './post.ts';
 import type { Post } from './post.ts';
@@ -19,7 +20,7 @@ type Entry = { key: string; on: boolean; source?: Source; manifest?: string; gon
 export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
 // What the interface shows about a list that was found in a community.
 type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean };
-export type Offer = { key: string; title: string; complete: boolean; lists: Found[] };
+export type Offer = { key: string; title: string; complete: boolean; fit: Fit; lists: Found[] };
 export type Followed = { key: string; on: boolean; problem: Problem; checking: boolean; manifest?: Manifest; source?: Source & { post: Post } };
 
 type Env = {
@@ -113,6 +114,7 @@ export class Following {
       key: community.key,
       title: community.title,
       complete: community.complete,
+      fit: community.fit,
       lists: candidates.map(({ key, author, timestamp, post: { name, about, created, count } }) => ({
         key,
         name,

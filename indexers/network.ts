@@ -10,10 +10,12 @@ import { ethereum } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { isProfile, toProfile } from '../profiles/profile.ts';
 import type { Profile } from '../profiles/profile.ts';
-import { MAX_POST, POST } from './post.ts';
+import { fitOf } from './fit.ts';
+import type { Fit, Settings } from './fit.ts';
+import { MAX_POST, POST, readPost } from './post.ts';
 
 export type Posted = { cid: string; author: string; timestamp: number; content: string };
-export type Community = { key: string; title: string; posts: Posted[]; complete: boolean };
+export type Community = { key: string; title: string; posts: Posted[]; complete: boolean; fit: Fit };
 export type Standing = 'posted' | 'removed';
 
 type Client = Awaited<ReturnType<typeof PKC>>;
@@ -27,6 +29,13 @@ const FRESH = 2500;
 export const isKey = (v: string) => /^12D3KooW[1-9A-HJ-NP-Za-km-z]{44}$/.test(v);
 export const isName = (v: string) => /^(?:[a-z0-9-]{1,63}\.)+bso$/.test(v);
 const quiet = () => {};
+function isList(content: string): boolean {
+  try {
+    return !!readPost(content);
+  } catch {
+    return false;
+  }
+}
 const silent = Object.assign(quiet, { error: quiet, trace: quiet, child: (): unknown => silent }) as unknown as Parameters<BsoResolver['resolve']>[0]['log'];
 
 export async function within<T>(work: Promise<T>, ms = LIMIT): Promise<T> {
@@ -136,14 +145,18 @@ export class Network {
       let page = newest ? await fetchPage(newest) : Object.values(pages)[0];
       const found: Posted[] = [];
       let seen = 0;
+      let total = 0;
       for (; page && seen < MAX_PAGES; seen++) {
         for (const { cid, content, timestamp, author, removed, deleted } of page.comments) {
-          if (removed || deleted || !content || content.length > MAX_POST || !content.includes(`"${POST}"`)) continue;
+          if (removed || deleted) continue;
+          total++;
+          if (!content || content.length > MAX_POST || !content.includes(`"${POST}"`)) continue;
           found.push({ cid, author: author.publicKey, timestamp, content });
         }
         page = page.nextCid ? await fetchPage(page.nextCid) : undefined;
       }
-      return { key, title: String(community.title ?? '').slice(0, 100), posts: found, complete: !page };
+      const fit = fitOf(community as Settings, total, found.filter((p) => isList(p.content)).length);
+      return { key, title: String(community.title ?? '').slice(0, 100), posts: found, complete: !page, fit };
     } finally {
       stop(community);
     }

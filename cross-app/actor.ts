@@ -30,6 +30,7 @@ async function serve() {
   try {
     const features = policy === 'per-post' ? { pseudonymityMode: 'per-post' as const } : {};
     await community.edit({
+      rules: ['Old books only.'],
       title,
       features,
       settings: { challenges: policy === 'question' ? [{ name: 'question', options: { question: 'Who keeps the books?', answer: 'readers' } }] : [] },

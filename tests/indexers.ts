@@ -31,10 +31,16 @@ async function tool(args: string[], answers: string[] = []): Promise<string> {
   assert.equal(code, 0, said);
   return said;
 }
-const post = async () => /address is (\S+)/.exec(await tool(['post', list, '--to', community], ['yes', 'readers']))?.[1] ?? '';
+async function post(fits: RegExp): Promise<string> {
+  const said = await tool(['post', list, '--to', community], ['yes', 'readers']);
+  // The tool says what it found out about the community before it asks whether to post there.
+  assert.match(said, fits);
+  assert.match(said, /Its rules:\n\s+1\. Old books only\./);
+  return /address is (\S+)/.exec(said)?.[1] ?? '';
+}
 
 assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /1 book listed/);
-const first = await post();
+const first = await post(/Reading Room: Not clear if it’s for book lists\. .*no posts yet/);
 assert.match(first, /^Qm/);
 console.log('The tool made a list and posted it, answering the community’s question');
 
@@ -59,6 +65,8 @@ async function follow(page: Page, others: number, capture: (name: string) => Pro
   await page.locator('#community').fill(community);
   await press(page, 'Look for lists');
   await page.locator('.offers h3', { hasText: 'Reading Room' }).waitFor();
+  await page.locator('.fit', { hasText: 'Made for book lists. Its only post is a book list.' }).waitFor();
+  await page.getByText('Its rules').click();
   await capture('found');
   await press(page, 'Add Early comics');
   await page.getByText('Added', { exact: true }).waitFor();
@@ -153,7 +161,7 @@ try {
     // A second version replaces the first, and taking the post back removes it.
     writeFileSync(join(books, 'George Herriman - Krazy Kat (1913).cbz'), 'nor this');
     assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /2 books listed/);
-    const second = await post();
+    const second = await post(/Reading Room: Made for book lists\. Its only post is a book list\./);
     await Promise.all([update(mac), update(page)]);
     console.log('Both apps took the new version');
     await tool(['take-back', second, '--to', community], ['yes', 'readers']);

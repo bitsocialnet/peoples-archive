@@ -1,6 +1,8 @@
 // Dialogs about the reader's lists: adding one, removing one, and whom the app asks for them.
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { verdicts } from '../../indexers/fit.ts';
+import type { Fit } from '../../indexers/fit.ts';
 import type { Looked } from '../bridge.ts';
 import { day, plural, short } from '../lib/format.ts';
 import type { Library, List } from '../lib/library.ts';
@@ -18,11 +20,39 @@ const problems: Record<Extract<Looked, { reason: string }>['reason'], string> = 
   worker: 'The app couldn’t connect to Bitsocial. Check your internet connection and try again.',
 };
 
+function Fits({ fit: { kind, why, notes, rules } }: { fit: Fit }) {
+  return (
+    <div className='fit' data-kind={kind}>
+      <p>
+        <strong>{verdicts[kind]}.</strong> {why}
+      </p>
+      {notes.length > 0 && (
+        <ul>
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      {rules.length > 0 && (
+        <details>
+          <summary>Its rules</summary>
+          <ol>
+            {rules.map((rule, i) => (
+              <li key={i}>{rule}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function Offers({ found, library }: { found: Exclude<Looked, { reason: string }>; library: Library }) {
-  if (!found.lists.length) return <p>{`Nobody has posted a book list in ${found.title || 'this community'} yet.`}</p>;
   return (
     <section className='offers'>
       <h3>{found.title || short(found.key)}</h3>
+      <Fits fit={found.fit} />
+      {!found.lists.length && <p>Nobody has posted a book list here yet.</p>}
       <ul>
         {found.lists.map(({ key, name, about, count, author, timestamp }) => {
           const added = library.lists.find((l) => l.key === key);
@@ -51,7 +81,7 @@ function Offers({ found, library }: { found: Exclude<Looked, { reason: string }>
           );
         })}
       </ul>
-      <p className='hint'>Anyone can post a list. The key stays the same for one person, so compare it with the one they gave you.</p>
+      {found.lists.length > 0 && <p className='hint'>Anyone can post a list. Compare the key with the one that its publisher gave you.</p>}
     </section>
   );
 }

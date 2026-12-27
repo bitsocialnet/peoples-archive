@@ -2441,6 +2441,31 @@ dialog h2 {
     height: 16px;
   }
 }
+#modal .fit {
+  margin: 10px 0 18px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--rule);
+  &[data-kind='made'] {
+    border-color: var(--accent);
+  }
+  :is(ul, ol) {
+    display: block;
+    margin: 6px 0 0;
+    padding-left: 18px;
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  li {
+    display: list-item;
+    padding: 2px 0;
+    border: 0;
+  }
+  details {
+    margin-top: 8px;
+  }
+}
 #modal .offers :is(p, .secondary) {
   margin: 0;
 }
