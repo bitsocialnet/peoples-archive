@@ -6,8 +6,7 @@
 // a follower, and two strangers. They only know a router. Nothing leaves this Mac.
 import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
-import { newKey } from '../indexers/publisher.ts';
-import { allOff, Computer, serverOn, step, texts } from './computer.ts';
+import { allOff, Computer, newKey, serverOn, step, texts } from './computer.ts';
 
 try {
   const { privateKey, author: key } = await newKey();

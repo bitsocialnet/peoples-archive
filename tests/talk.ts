@@ -1,0 +1,290 @@
+// Writing about a book from a browser, on a private network on this Mac.
+//
+//     corepack yarn electron:build && corepack yarn test:talk
+//     corepack yarn test:talk firefox    or webkit, without the Mac app. BROWSER can name the program.
+//
+// A community that asks a question first, somebody else who reads it, the web app
+// in Chrome without a node of its own, and the packaged Mac app with the same key.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import * as playwright from 'playwright-core';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import { build } from 'vite';
+import { desktop } from '../desktop/tests/client.ts';
+import { Network } from '../indexers/network.ts';
+import type { Step } from '../indexers/network.ts';
+import type { Message } from '../src/bridge.ts';
+import { linkOf } from '../talk/about.ts';
+import { newPrivateKey } from '../talk/key.ts';
+import { allOff, Computer, communityOn, open, serverOn, step, temp } from './computer.ts';
+import { catalogueOf, item } from './fixture.ts';
+import { serve } from './site.ts';
+
+const engine = (process.argv[2] ?? 'chrome') as 'chrome' | 'firefox' | 'webkit';
+const home = resolve(import.meta.dirname, '..');
+const site = join(home, 'local/talk-test', engine);
+const screens = join(home, 'local/web-test-screens');
+mkdirSync(screens, { recursive: true });
+process.env.VITE_TRACKERS = '';
+process.env.VITE_STUN = '';
+const books = [item('webtest00one', 'A built-in book', { before: 10, lines: 10, after: 10 }), item('webtest00two', 'Another book', { before: 10, lines: 10, after: 10 })];
+const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+const posts = (page: Page) => page.locator('#detail .talk li');
+const problems: string[] = [];
+
+// The app only takes encrypted routers, so Chrome gets this one under a name of its own. Browsers
+// refuse to connect to an address on a private network, but not to `localhost`.
+const ROUTER = 'https://router.test';
+async function visitor(context: BrowserContext, address: string): Promise<Page> {
+  await context.route(ROUTER + '/**', async (route) => {
+    const answer = await fetch(route.request().url().replace(ROUTER, open.routers[0]));
+    const body = (await answer.text()).replaceAll('/ip4/127.0.0.1/', '/dns4/localhost/');
+    await route.fulfill({ status: answer.status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
+  });
+  // Covers and file sizes, which these made-up books don’t have.
+  await context.route('https://archive.org/cors/**', (route) => route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(30_000);
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('request', (request) => {
+    if (!/^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost):|^https:\/\/(?:router\.test|archive\.org\/cors)\/|^(?:blob|data):/.test(request.url()))
+      problems.push('Asked ' + request.url());
+  });
+  await page.goto(address + '#people');
+  await press(page, 'Add a community');
+  await press(page, 'Change connections');
+  await page.locator('#modal textarea[name=routers]').fill(ROUTER);
+  await press(page, 'Save');
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+  return page;
+}
+async function openBook(page: Page, title: string): Promise<void> {
+  await page.locator('nav').getByRole('button', { name: 'Browse' }).click();
+  await page.locator('#results .book', { hasText: title }).first().click();
+  await page.locator('#detail h2', { hasText: title }).waitFor();
+}
+async function join_(page: Page, key: string, messages: RegExp): Promise<void> {
+  await press(page, 'Add a community');
+  await page.locator('#community').fill(key);
+  await press(page, 'Look');
+  await page.locator('.join', { hasText: messages }).waitFor({ timeout: 60_000 });
+  await press(page, 'Read and write here');
+  await page.locator('.join', { hasText: 'Shown on book pages' }).waitFor();
+  await page.keyboard.press('Escape');
+}
+
+let web: Awaited<ReturnType<typeof serve>>['web'] | undefined;
+let browser: Browser | undefined;
+const outside = new Network({ node: '', routers: open.routers });
+try {
+  const [host] = await Promise.all([new Computer('community', '', open).on(), build({ root: home, logLevel: 'error', build: { outDir: site, emptyOutDir: true } })]);
+  const community = await communityOn(host);
+  step('A community is up');
+
+  // Somebody else, with a different app.
+  const other = { name: 'Grace', privateKey: newPrivateKey() };
+  const says = async (post: Parameters<Network['say']>[1]): Promise<Extract<Step, { cid: string }>> => {
+    let said = await outside.say(community, post, other);
+    if ('asked' in said) said = await outside.answer(['readers']);
+    assert.ok('cid' in said, JSON.stringify(said));
+    return said;
+  };
+  const hears = async (test: (messages: Message[]) => boolean): Promise<Message[]> => {
+    for (let i = 0; i < 40; i++) {
+      const { messages } = await outside.community(community);
+      if (test(messages)) return messages;
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    assert.fail('nobody else saw it');
+  };
+  await says({ title: 'The first one', text: 'Does the scan have every page?', link: linkOf('webtest00one') });
+  await says({ title: 'Something else', text: 'Not about a book.' });
+  await hears((messages) => messages.length === 1);
+  step('Somebody wrote about a book there');
+
+  let address = '';
+  const catalogue = catalogueOf(books.map(({ book }) => book));
+  ({ web, address } = await serve(site, catalogue));
+  browser = engine === 'chrome' ? await playwright.chromium.launch({ channel: 'chrome' }) : await playwright[engine].launch({ executablePath: process.env.BROWSER });
+  const program = browser;
+  const context = await program.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+  const page = await visitor(context, address);
+  const shot = (name: string, of = page) => of.screenshot({ path: join(screens, `talk-${engine === 'chrome' ? '' : engine + '-'}${name}.png`) });
+  const run = async () => {
+    await openBook(page, 'A built-in book');
+    await page.getByText('Add one to read and write here.').waitFor();
+    await shot('none');
+    await join_(page, community, /1 message about books/);
+    await posts(page).filter({ hasText: 'Does the scan have every page?' }).waitFor();
+    assert.match(await posts(page).innerText(), /Grace[\s\S]*The first one/);
+    step(engine + ' read it, without a node');
+
+    // The first message needs a name, and the file with its key.
+    const box = page.locator('.talk > .compose textarea');
+    await box.fill('It does.\nI checked the plates too.');
+    await shot('compose');
+    await press(page, 'Post publicly');
+    await page.locator('#modal', { hasText: 'IP address' }).waitFor();
+    assert.match(await page.locator('#modal').innerText(), /no email[\s\S]*VPN/);
+    await page.locator('#modal input[name=name]').fill('Ada');
+    await shot('name');
+    const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Make my key and save it')]);
+    const file = join(temp, download.suggestedFilename());
+    await download.saveAs(file);
+    assert.equal(download.suggestedFilename(), 'Ada key.txt');
+    const [, key = ''] = /^Address: (12D3KooW\w+)\nKey: [A-Za-z0-9+/]{43}=$/m.exec(readFileSync(file, 'utf8')) ?? [];
+    await page.getByText('Nobody can give you a new key.').waitFor();
+    await shot('key');
+    await press(page, 'I’ve saved it, post my message');
+
+    // A wrong answer loses nothing.
+    await page.getByText('Who keeps the books?').waitFor();
+    await shot('question');
+    await page.locator('#modal input').fill('nobody');
+    await press(page, 'Continue');
+    await page.locator('.compose .error', { hasText: 'The community didn’t take it' }).waitFor();
+    await shot('refused');
+    assert.equal(await box.inputValue(), 'It does.\nI checked the plates too.');
+    await press(page, 'Post publicly');
+    await page.locator('#modal input').fill('readers');
+    await press(page, 'Continue');
+    const own = posts(page).filter({ hasText: 'I checked the plates too.' });
+    await own.getByText('Sent. Others see it once the community publishes it.').waitFor();
+    assert.equal(await box.inputValue(), '');
+    await shot('sent');
+    const seen = (await hears((messages) => messages.length === 2)).find((m) => m.alias === 'Ada');
+    assert.deepEqual([seen?.author, seen?.about, seen?.text], [key, ['webtest00one'], 'It does.\nI checked the plates too.']);
+    step('Wrote a message with a new key, and somebody else has it');
+
+    // The answer comes back.
+    await says({ text: 'Thank you.', parent: seen?.cid, thread: seen?.cid });
+    await hears((messages) => messages.length === 3);
+    await page.evaluate(() => (location.hash = '#people'));
+    await press(page, 'Check for new messages');
+    await page.getByRole('button', { name: 'Check for new messages', disabled: false }).waitFor();
+    await shot('people');
+    await page.reload();
+    await page.locator('#rooms').waitFor();
+    await openBook(page, 'A built-in book');
+    const reply = posts(page).filter({ hasText: 'Thank you.' });
+    await reply.waitFor();
+    assert.equal(await own.getByText('Sent.').count(), 0);
+    await reply.getByRole('button', { name: 'Reply' }).click();
+    await reply.locator('textarea').fill('You’re welcome.');
+    await shot('reply');
+    await reply.getByRole('button', { name: 'Post publicly' }).click();
+    await page.locator('#modal input').fill('readers');
+    await press(page, 'Continue');
+    await posts(page).filter({ hasText: 'You’re welcome.' }).getByText('Sent.').waitFor();
+    assert.deepEqual((await hears((messages) => messages.length === 4)).find((m) => m.text === 'You’re welcome.')?.author, key);
+    step('Kept after a reload, with the answer, and replied to it');
+
+    // Books with messages are easy to find.
+    await page.evaluate(() => (location.hash = ''));
+    const talked = page.locator('.home section', { hasText: 'What readers talk about' });
+    await talked.locator('.card').waitFor();
+    assert.equal(await talked.locator('.card').count(), 1);
+    await shot('home');
+    await page.locator('#settings').click();
+    await page.locator('input[name=layout][value=conversation]').check({ force: true });
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (location.hash = '#browse'));
+    await page.locator('.topic').nth(1).waitFor();
+    assert.match(await page.locator('.topic').first().innerText(), /A built-in book[\s\S]*Ada: You’re welcome\./);
+    assert.equal(await page.locator('.topic').count(), books.length);
+    await shot('conversation');
+
+    // Taken back, here and for others.
+    await page.locator('.topic').first().click();
+    await own.getByRole('button', { name: 'Delete' }).click();
+    await press(page, 'Delete message');
+    await page.getByText('Who keeps the books?').waitFor();
+    await page.locator('#modal input').fill('readers');
+    await press(page, 'Continue');
+    await page.locator('#modal').waitFor({ state: 'hidden' });
+    await own.waitFor({ state: 'detached' });
+    await hears((messages) => !messages.some((m) => m.text.startsWith('It does.')));
+    step('Deleted a message');
+
+    // On a phone, with the key from the file.
+    const phone = await program.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: engine !== 'firefox',
+      serviceWorkers: 'block',
+    });
+    const small = await visitor(phone, address);
+    await press(small, 'Make a name');
+    await shot('phone-name', small);
+    await small.locator('#modal input[type=file]').setInputFiles({ name: 'other.txt', mimeType: 'text/plain', buffer: Buffer.from('Key: none') });
+    await small.getByText('That file has no key in it.').waitFor();
+    await small.locator('#modal input[type=file]').setInputFiles(file);
+    await small.locator('#name h2', { hasText: 'Ada' }).waitFor();
+    await join_(small, community, /messages? about books/);
+    await shot('phone-people', small);
+    await openBook(small, 'A built-in book');
+    // A deleted post takes its thread along.
+    await posts(small).filter({ hasText: 'Does the scan have every page?' }).waitFor();
+    assert.equal(await posts(small).count(), 1);
+    await small.locator('.talk > .compose textarea').fill('From my phone.');
+    await small.locator('.talk > .compose').scrollIntoViewIfNeeded();
+    await shot('phone', small);
+    assert.equal(await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await phone.close();
+    step('The same name on a phone');
+    return { file, key };
+  };
+  const { file, key } = await run().catch(async (error: unknown) => {
+    await shot('failed');
+    throw error;
+  });
+
+  if (engine === 'chrome') {
+    // The Mac app takes the key as its profile, and writes under the same name.
+    const { rpc, off } = await serverOn(host);
+    const profile = join(temp, 'mac');
+    const folder = join(temp, 'catalogue');
+    for (const path of [profile, folder]) mkdirSync(path);
+    for (const [name, data] of catalogue) writeFileSync(join(folder, name.replace('.part', '.json.gz')), data);
+    await desktop(
+      profile,
+      null,
+      async ({ page: mac, client, capture }) => {
+        await mac.locator('#people').click();
+        await press(mac, 'Add a community');
+        await press(mac, 'Change connections');
+        await mac.locator('#modal input[name=node]').fill(rpc);
+        await press(mac, 'Save');
+        await mac.locator('#modal').waitFor({ state: 'hidden' });
+        await join_(mac, community, /messages? about books/);
+        await client.evaluate(({ dialog }, path) => {
+          dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
+        }, file);
+        await press(mac, 'Use a key you saved');
+        await mac.locator('#own h2', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
+        await capture('talk-people');
+        await openBook(mac, 'A built-in book');
+        await posts(mac).filter({ hasText: 'Does the scan have every page?' }).waitFor();
+        await mac.locator('.talk > .compose textarea').fill('Now from my Mac.');
+        await press(mac, 'Post publicly');
+        await mac.locator('#modal input').fill('readers');
+        await capture('talk-question');
+        await press(mac, 'Continue');
+        await posts(mac).filter({ hasText: 'Now from my Mac.' }).getByText('Sent.').waitFor();
+        await capture('talk');
+        const seen = (await hears((messages) => messages.some((m) => m.text === 'Now from my Mac.'))).find((m) => m.text === 'Now from my Mac.');
+        assert.equal(seen?.author, key);
+      },
+      { only: open, catalogue: folder },
+    );
+    await off();
+    step('The same key in the Mac app, with a profile');
+  }
+  assert.deepEqual(problems, []);
+} finally {
+  await browser?.close();
+  web?.close();
+  await outside.close();
+  await allOff();
+}

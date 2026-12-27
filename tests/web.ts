@@ -242,7 +242,7 @@ async function refused(archive: Archive, message: RegExp) {
 async function covered() {
   const pictures = (page: Page) => page.locator('#results .pictured img');
   const { page, covers } = await reader('online');
-  await pictures(page).nth(3).waitFor();
+  await pictures(page).nth(books.length).waitFor();
   // Never for books that the archive doesn’t have.
   assert.deepEqual([...new Set(covers)].toSorted(), books.map(({ book }) => book.id).toSorted());
   const links = await pictures(page).evaluateAll((all) => (all as HTMLImageElement[]).map((image) => new URL(image.src).protocol));

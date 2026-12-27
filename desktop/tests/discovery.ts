@@ -19,12 +19,12 @@ const rows = editions(indexes);
 assert.equal(rows.length, 3);
 assert.equal(rows.find((b) => b.year === 1818)?.sources.length, 2);
 // A reply that cites another edition shows up under both, still in its thread.
-const about = (pg: number) => talk.filter((m) => m.about.includes(pg)).map((m) => m.alias);
+const about = (pg: number) => talk.filter((m) => m.about.includes('gutenberg:' + pg)).map((m) => m.alias);
 assert.deepEqual(about(41445), ['Trial reader 1', 'Trial reader 2']);
 assert.deepEqual(about(42324), ['Trial reader 2']);
 assert.deepEqual(about(46), ['Trial reader 3']);
 assert.equal(new Set(talk.map((m) => m.author)).size, 3);
-const [question, answer] = talk.filter((m) => m.about.includes(41445));
+const [question, answer] = talk.filter((m) => m.about.includes('gutenberg:41445'));
 assert.equal(answer.thread, question.cid);
 const index = indexes[1];
 const { record } = index;

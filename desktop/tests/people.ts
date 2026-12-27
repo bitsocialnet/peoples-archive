@@ -9,10 +9,9 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
 import { build } from 'vite';
-import { newKey } from '../../indexers/publisher.ts';
 import type { PeopleInfo } from '../../src/bridge.ts';
 import { catalogueOf, item } from '../../tests/fixture.ts';
-import { allOff, Computer, network, serverOn, step, temp, texts } from '../../tests/computer.ts';
+import { allOff, Computer, network, newKey, serverOn, step, temp, texts } from '../../tests/computer.ts';
 import { serve } from '../../tests/site.ts';
 import { desktop, output, resize } from './client.ts';
 import type { Session } from './client.ts';
@@ -65,7 +64,7 @@ try {
       dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
     }, file);
     await press(page, 'Save your key');
-    for (let i = 0; i < 50 && !existsSync(file); i++) await pause(100);
+    for (let i = 0; i < 50 && !(existsSync(file) && readFileSync(file).length); i++) await pause(100);
     assert.match(readFileSync(file, 'utf8'), new RegExp(`Address: ${mine}\nKey: [A-Za-z0-9+/]{43}=`));
 
     const address = page.locator('#look input');
