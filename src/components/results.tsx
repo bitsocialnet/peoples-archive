@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { choose } from '../actions.ts';
 import type { Message } from '../bridge.ts';
 import { brief, bytes, number, plural } from '../lib/format.ts';
-import { BUILT_IN, byline, isPublic, kindOf, labels, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
+import { byline, isList, isPublic, kindOf, labels, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
 import type { LayoutName } from '../lib/look.ts';
 import { ROW_LIMIT, useApp } from '../store.ts';
@@ -207,7 +207,7 @@ function Shelves({ shown, mac }: { shown: Shown; mac: boolean }) {
         <Shelf
           key={i.key}
           name={i.name}
-          note={i.key === BUILT_IN ? 'Most used first.' : `${labels[i.status]}, ${plural(i.available, 'edition')}.`}
+          note={isList(i) ? i.about : `${labels[i.status]}, ${plural(i.available, 'edition')}.`}
           shown={shown}
           books={books.filter((b) => b.sources.some((s) => s.key === i.key))}
         />

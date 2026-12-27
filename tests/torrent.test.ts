@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bare, isShared, piecesOf, readTorrent, textFile } from '../src/lib/torrent.ts';
+import { bare, fileOf, isShared, piecesOf, readTorrent } from '../src/lib/torrent.ts';
 import type { Bytes } from '../src/lib/torrent.ts';
 import { item } from './fixture.ts';
 
@@ -9,7 +9,7 @@ const bytes = (data: Buffer): Bytes => new Uint8Array(data);
 
 test('reads the file list once the torrent ID matches', async () => {
   const torrent = await readTorrent(bytes(raw), book);
-  const file = textFile(torrent, book);
+  const file = fileOf(torrent, book, 'text');
   assert.deepEqual([file.path, file.offset, file.bytes], [book.id + '_djvu.txt', 700_001, text.length]);
   // What goes to readers has the same ID, and none of the addresses that came with it.
   const plain = bare(torrent);
@@ -26,7 +26,7 @@ test('refuses another torrent, a damaged one and one for another item', async ()
 });
 test('knows which pieces also hold other files', async () => {
   const torrent = await readTorrent(bytes(raw), book);
-  const file = textFile(torrent, book);
+  const file = fileOf(torrent, book, 'text');
   const spans = piecesOf(torrent, file);
   assert.ok(spans[0].start < file.offset && spans[0].end > file.offset);
   assert.ok(spans[spans.length - 1].end >= file.offset + file.bytes);
@@ -37,5 +37,5 @@ test('knows which pieces also hold other files', async () => {
 });
 test('says so when a book has no text', async () => {
   const torrent = await readTorrent(bytes(raw), book);
-  assert.throws(() => textFile({ ...torrent, files: torrent.files.filter((f) => !f.path.endsWith('.txt')) }, book), /format/);
+  assert.throws(() => fileOf({ ...torrent, files: torrent.files.filter((f) => !f.path.endsWith('.txt')) }, book, 'text'), /format/);
 });

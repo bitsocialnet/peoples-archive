@@ -1,6 +1,8 @@
 // Filters for the list. Counts ignore the filter's own choice, so another value can be picked directly.
+import type { Format } from '../../catalogue/format.ts';
 import { languageName, number } from '../lib/format.ts';
-import { BUILT_IN, matchedBooks, messagesOn, periodNames, savedCopy } from '../lib/library.ts';
+import { formatNames } from '../lib/formats.ts';
+import { matchedBooks, messagesOn, periodNames, savedCopy } from '../lib/library.ts';
 import type { Book, Choices, Skip } from '../lib/library.ts';
 import { toTop } from '../actions.ts';
 import { commit, useApp } from '../store.ts';
@@ -44,7 +46,7 @@ function Group({ label, entries }: { label: string; entries: Entry[] }) {
 
 export function Facets({ shown }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
-  const { library, messages, route, filter, choices, found, searched } = shown;
+  const { library, messages, route, choices, found, searched } = shown;
   const count = (skip: Skip, test: (book: Book) => boolean) => matchedBooks(shown, skip).filter(test).length;
   const groups = searched ? found.groups : undefined;
   const authors = new Map<string, number>();
@@ -57,9 +59,8 @@ export function Facets({ shown }: { shown: Shown }) {
     { facet: 'talk', value: '1', label: 'With messages', count: count('talk', (b) => messagesOn(messages, b).length > 0) },
   ];
   const listedBy = (key: string) => {
-    if (key === BUILT_IN && searched) return found.total;
-    // With another indexer chosen, the catalogue has not been searched.
-    if (key === BUILT_IN && route === 'browse' && filter) return '';
+    const isSearched = route === 'browse' && library.lists.some((l) => l.key === key);
+    if (isSearched) return groups?.list.find(([list]) => list === key)?.[1] ?? '';
     return count('filter', (b) => b.sources.some((s) => s.key === key));
   };
   return (
@@ -68,6 +69,10 @@ export function Facets({ shown }: { shown: Shown }) {
       <Group
         label='Indexer'
         entries={library.indexes.filter((i) => i.available).map(({ key, name }) => ({ facet: 'filter', value: key, label: name, count: listedBy(key) }))}
+      />
+      <Group
+        label='Format'
+        entries={(groups?.format ?? []).map(([name, n]) => ({ facet: 'format', value: String(name), label: formatNames[name as Format][1], count: n }))}
       />
       <Group
         label='Language'

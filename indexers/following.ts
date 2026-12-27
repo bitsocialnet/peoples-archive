@@ -1,0 +1,239 @@
+// The lists a reader uses, in the reader's own order. The one that comes with
+// the app is an entry like any other: it can be moved, turned off or removed.
+//
+// A list stays usable when its publisher or its community is offline. It goes
+// away when the post that announced it is taken back, and a newer post by the
+// same author, with the same name, replaces it.
+import { BUILT_IN, readManifest } from '../catalogue/format.ts';
+import type { Manifest } from '../catalogue/format.ts';
+import type { Listed } from '../catalogue/thread.ts';
+import type { Community, Posted, Reading } from './network.ts';
+import { agree, getManifest, getPart, readPost } from './post.ts';
+import type { Post } from './post.ts';
+
+const MAX_LISTS = 24;
+
+type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string };
+type Entry = { key: string; on: boolean; source?: Source; manifest?: string; gone?: boolean };
+export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
+// What the interface shows about a list that was found in a community.
+type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean };
+export type Offer = { key: string; title: string; complete: boolean; lists: Found[] };
+export type Followed = { key: string; on: boolean; problem: Problem; checking: boolean; manifest?: Manifest; source?: Source & { post: Post } };
+
+type Env = {
+  // The manifest of the list that comes with the app, if there is one.
+  builtIn?: { manifest: string; base: string };
+  network: () => Pick<Reading, 'community' | 'standing' | 'text'>;
+  save: (saved: string) => void | Promise<void>;
+  changed: () => void;
+};
+type Candidate = Posted & { post: Post; key: string };
+
+export const keyOf = (author: string, name: string): string => author + '/' + name;
+// The newest post for each author and name. Anything that is not a list is left out.
+export function newest(posts: readonly Posted[], now = Date.now() / 1000): Candidate[] {
+  const lists = new Map<string, Candidate>();
+  for (const posted of posts) {
+    try {
+      const post = readPost(posted.content);
+      const key = keyOf(posted.author, post.name);
+      const last = lists.get(key);
+      if (posted.timestamp > now + 300 || (last && (last.timestamp > posted.timestamp || (last.timestamp === posted.timestamp && last.cid > posted.cid)))) continue;
+      lists.set(key, { ...posted, post, key });
+    } catch {}
+  }
+  return [...lists.values()].sort((a, b) => b.timestamp - a.timestamp);
+}
+
+export class Following {
+  private entries: Entry[] = [];
+  private readonly problems = new Map<string, Problem>();
+  private readonly checking = new Set<string>();
+  // What the last look into a community found. Only these can be added.
+  private readonly offered = new Map<string, { candidate: Candidate; community: Community }>();
+  private readonly env: Env;
+  constructor(env: Env) {
+    this.env = env;
+  }
+
+  load(saved?: string): void {
+    const first: Entry[] = this.env.builtIn ? [{ key: BUILT_IN, on: true }] : [];
+    if (!saved) {
+      this.entries = first;
+      return;
+    }
+    try {
+      const entries = JSON.parse(saved) as Entry[];
+      this.entries = entries.filter((e) => {
+        if (e.key === BUILT_IN) return !!this.env.builtIn;
+        return !!e.source && keyOf(e.source.author, readPost(e.source.content).name) === e.key;
+      });
+    } catch {
+      this.entries = first;
+    }
+  }
+  private commit(): void {
+    void Promise.resolve(this.env.save(JSON.stringify(this.entries))).catch(() => {});
+    this.env.changed();
+  }
+  private entry(key: unknown): Entry | undefined {
+    return this.entries.find((e) => e.key === key);
+  }
+
+  view(): Followed[] {
+    return this.entries.map(({ key, on, source, manifest, gone }) => ({
+      key,
+      on,
+      problem: gone ? 'gone' : (this.problems.get(key) ?? ''),
+      checking: this.checking.has(key),
+      ...(manifest && { manifest: readManifest(manifest) }),
+      ...(key === BUILT_IN && this.env.builtIn && { manifest: readManifest(this.env.builtIn.manifest) }),
+      ...(source && { source: { ...source, post: readPost(source.content) } }),
+    }));
+  }
+  // What the search thread should hold now.
+  lists(): Listed[] {
+    return this.entries.flatMap(({ key, on, manifest, gone }): Listed[] => {
+      if (key === BUILT_IN) return this.env.builtIn ? [{ key, on, ...this.env.builtIn }] : [];
+      return manifest && !gone ? [{ key, on, manifest }] : [];
+    });
+  }
+  get hasBuiltIn(): boolean {
+    return !!this.entry(BUILT_IN);
+  }
+
+  async look(address: string): Promise<Offer> {
+    const community = await this.env.network().community(address);
+    const candidates = newest(community.posts);
+    for (const candidate of candidates) this.offered.set(candidate.key, { candidate, community });
+    return {
+      key: community.key,
+      title: community.title,
+      complete: community.complete,
+      lists: candidates.map(({ key, author, timestamp, post: { name, about, created, count } }) => ({
+        key,
+        name,
+        about,
+        created,
+        count,
+        author,
+        timestamp,
+        known: !!this.entry(key),
+      })),
+    };
+  }
+
+  add(key: string): boolean {
+    if (this.entry(key) || this.entries.length >= MAX_LISTS) return false;
+    if (key === BUILT_IN) {
+      if (!this.env.builtIn) return false;
+      this.entries.push({ key, on: true });
+      this.commit();
+      return true;
+    }
+    const offer = this.offered.get(key);
+    if (!offer) return false;
+    this.entries.push({ key, on: true, source: this.sourceOf(offer.candidate, offer.community) });
+    this.commit();
+    void this.prepare(key);
+    return true;
+  }
+  private sourceOf({ author, cid, timestamp, content }: Candidate, { key, title }: Community): Source {
+    return { community: key, title, author, cid, timestamp, content };
+  }
+  // Fetch the list that a new post names. Until it is here and checked, the previous one stays.
+  private async prepare(key: string, source = this.entry(key)?.source): Promise<void> {
+    if (!source || this.checking.has(key)) return;
+    this.checking.add(key);
+    this.env.changed();
+    try {
+      const post = readPost(source.content);
+      const manifest = await getManifest(post, { text: (cid) => this.env.network().text(cid) });
+      agree(post, manifest);
+      const entry = this.entry(key);
+      if (entry) Object.assign(entry, { source, manifest, gone: undefined });
+      this.problems.delete(key);
+    } catch (error) {
+      this.fail(key, error);
+    } finally {
+      this.checking.delete(key);
+      this.commit();
+    }
+  }
+  fail(key: string, error: unknown): void {
+    const reason = error instanceof Error ? error.message : '';
+    this.problems.set(key, reason === 'integrity' || reason === 'format' ? reason : 'network');
+    this.env.changed();
+  }
+
+  fine(key: string): void {
+    this.problems.delete(key);
+  }
+
+  turn(key: string, on: boolean): boolean {
+    const entry = this.entry(key);
+    if (!entry || entry.on === on) return false;
+    entry.on = on;
+    this.commit();
+    return true;
+  }
+  drop(key: string): boolean {
+    const before = this.entries.length;
+    this.entries = this.entries.filter((e) => e.key !== key);
+    this.problems.delete(key);
+    if (this.entries.length === before) return false;
+    this.commit();
+    return true;
+  }
+  move(key: string, to: number): boolean {
+    const from = this.entries.findIndex((e) => e.key === key);
+    if (from < 0 || !Number.isSafeInteger(to) || to < 0 || to >= this.entries.length || to === from) return false;
+    const [entry] = this.entries.splice(from, 1);
+    this.entries.splice(to, 0, entry);
+    this.commit();
+    return true;
+  }
+
+  // Look for newer posts, and for posts that were taken back.
+  async check(): Promise<void> {
+    const followed = this.entries.filter((e) => e.source && !this.checking.has(e.key));
+    const communities = new Set(followed.map((e) => e.source?.community ?? ''));
+    await Promise.all(
+      [...communities].map(async (address) => {
+        const here = followed.filter((e) => e.source?.community === address);
+        const community = await this.env
+          .network()
+          .community(address)
+          .catch(() => undefined);
+        const posts = new Map(newest(community?.posts ?? []).map((c) => [c.key, c]));
+        for (const { key, source, manifest, gone } of here) {
+          const now = posts.get(key);
+          if (community && now && now.cid !== source?.cid && now.timestamp >= (source?.timestamp ?? 0)) await this.prepare(key, this.sourceOf(now, community));
+          else if (now || !source) {
+            if (!manifest || gone || this.problems.has(key)) await this.prepare(key);
+          } else {
+            // Not in the pages that were read. Ask about the post itself before believing it.
+            const standing =
+              community &&
+              (await this.env
+                .network()
+                .standing(source.cid)
+                .catch(() => undefined));
+            const entry = this.entry(key);
+            if (entry && standing === 'removed' && !entry.gone) {
+              entry.gone = true;
+              this.commit();
+            } else if (!manifest) await this.prepare(key);
+          }
+        }
+      }),
+    );
+  }
+
+  async part(key: string, index: number): Promise<Uint8Array<ArrayBuffer>> {
+    const entry = this.entry(key);
+    if (!entry?.source || !entry.manifest) throw Error('format');
+    return getPart(readPost(entry.source.content), readManifest(entry.manifest), index, { text: (cid) => this.env.network().text(cid) });
+  }
+}

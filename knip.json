@@ -3,17 +3,18 @@
   "entry": [
     "catalogue/{archive-org,build}.ts",
     "cross-app/{actor,check,collect,identity,indexer,infinipedia,relay,snapshot}.ts",
-    "desktop/src/{main,preload,store-worker}.ts",
+    "desktop/src/{main,preload,store-worker,network-worker}.ts",
     "desktop/lab/*.ts",
     "desktop/tests/*.ts",
     "handoff/*.ts",
     "scripts/{start-dev,check-pinned-versions,icons}.ts",
     "study/*.ts",
-    "tests/{web,torrent.test}.ts"
+    "tests/{web,indexers,torrent.test}.ts"
   ],
   "ignoreBinaries": ["uv"],
-  "ignoreDependencies": ["buffer", "portless"],
+  "ignoreDependencies": ["assert", "buffer", "events", "portless"],
   "ignoreIssues": {
+    "desktop/src/sqlite.ts": ["files"],
     "cross-app/discovery/*.ts": ["exports"],
     "scripts/local-server-utils.ts": ["exports"]
   }

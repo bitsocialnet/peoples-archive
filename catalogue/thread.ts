@@ -1,49 +1,60 @@
-// SQLite is synchronous, so a store runs in a thread of its own. Both apps ask
-// it questions in this way: from Electron's main process, or from a web page.
-import type { Store } from './store.ts';
+// Slow or synchronous work runs in a thread of its own: the search database, and
+// the Bitsocial client. Both apps ask such a thread questions in this way, from
+// Electron's main process or from a web page.
+import type { Shelves } from './shelves.ts';
 
-type Asked = Pick<Store, 'search' | 'facet' | 'get'>;
-type Method = keyof Asked;
-export type Question = { id: number; method: Method; args: unknown[] };
-export type Answer = { id: number; result?: unknown; failed?: boolean };
-export type Progress = { event: 'progress'; ready: number; complete: boolean; rest?: number };
+export type Question = { id: number; method: string; args: unknown[] };
+export type Answer = { id: number; result?: unknown; reason?: string };
+export type Searching = Pick<Shelves, 'search' | 'facet' | 'counts' | 'get' | 'rows'>;
+// `rest` is what is still to fetch, in bytes, when that waits for the reader.
+type Progress = { event: 'progress'; list: string; ready: number; complete: boolean; rest?: number };
+// A list that was found in a community. Whoever runs the thread gets its parts one by one.
+type Need = { event: 'need'; list: string; part: number };
+type Broken = { event: 'broken'; list: string };
+export type FromSearch = Answer | Progress | Need | Broken;
+// Every list with a manifest, in the reader's order. `base` is where the one that comes with the app is.
+export type Listed = { key: string; on: boolean; manifest: string; base?: string };
+// Without `data`, the part could not be had. `again` asks once more for the parts
+// that were missing, or also for the rest, which waits for the reader in the web app.
+export type ToSearch = Question | { lists: Listed[] } | { insert: string; part: number; data?: Uint8Array<ArrayBuffer> } | { again: 'missing' | 'rest' };
 
-export class Questions {
+type Methods<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never };
+export class Questions<T> {
   private readonly waiting = new Map<number, { resolve: (value: never) => void; reject: (error: Error) => void }>();
   private readonly send: (question: Question) => void;
   private last = 0;
   constructor(send: (question: Question) => void) {
     this.send = send;
   }
-  ask<M extends Method>(method: M, ...args: Parameters<Asked[M]>): Promise<ReturnType<Asked[M]>> {
+  ask<M extends keyof T & string>(method: M, ...args: Parameters<Methods<T>[M]>): Promise<Awaited<ReturnType<Methods<T>[M]>>> {
     const id = ++this.last;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
       this.send({ id, method, args });
     });
   }
-  receive({ id, result, failed }: Answer): void {
+  receive({ id, result, reason }: Answer): void {
     const asked = this.waiting.get(id);
     this.waiting.delete(id);
-    if (failed) asked?.reject(Error('Search failed'));
+    if (reason !== undefined) asked?.reject(Error(reason));
     else asked?.resolve(result as never);
   }
   stop(): void {
-    for (const { reject } of this.waiting.values()) reject(Error('Search stopped'));
+    for (const { reject } of this.waiting.values()) reject(Error('stopped'));
     this.waiting.clear();
   }
 }
 
-export function respond(store: Store, { id, method, args }: Question): Answer {
-  const methods: { [M in Method]: Asked[M] } = {
-    search: (query) => store.search(query),
-    facet: (name, query) => store.facet(name, query),
-    get: (n) => store.get(n),
-  };
+// Only the methods named here can be asked for.
+export function respond<T extends object>(target: T, allowed: readonly (keyof T & string)[], { id, method, args }: Question): Answer | Promise<Answer> {
+  const refuse = (error: unknown): Answer => ({ id, reason: error instanceof Error ? error.message : 'worker' });
   try {
-    if (!Object.hasOwn(methods, method)) throw Error('Unknown method');
-    return { id, result: (methods[method] as (...values: unknown[]) => unknown)(...args) };
-  } catch {
-    return { id, failed: true };
+    const name = allowed.find((m) => m === method);
+    if (!name) throw Error('Unknown method');
+    const result = (target[name] as (...values: unknown[]) => unknown).apply(target, args);
+    return result instanceof Promise ? result.then((value: unknown): Answer => ({ id, result: value }), refuse) : { id, result };
+  } catch (error) {
+    return refuse(error);
   }
 }
+export const searching = ['search', 'facet', 'counts', 'get', 'rows'] as const;

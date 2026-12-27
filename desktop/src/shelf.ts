@@ -1,78 +1,87 @@
-// The main process's side of the store thread: one built-in catalogue.
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+// The main process's side of two threads: the one that searches the reader's
+// lists, and the one that reads Bitsocial.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { readManifest } from '../../catalogue/format.ts';
-import type { Manifest } from '../../catalogue/format.ts';
 import { Questions } from '../../catalogue/thread.ts';
-import type { Answer, Progress } from '../../catalogue/thread.ts';
-import type { CatalogueInfo } from '../../src/bridge.ts';
+import type { Answer, FromSearch } from '../../catalogue/thread.ts';
+import { Lists } from '../../indexers/lists.ts';
+import type { NetworkThread } from '../../indexers/lists.ts';
+import type { Reading } from '../../indexers/network.ts';
+import type { Connections } from '../../src/lib/network.ts';
+
+type Paths = {
+  // The list that comes with the app, if there is one.
+  catalogue?: string;
+  // Where the search databases and the reader's choices are kept.
+  search: string;
+  settings: string;
+  // The two threads.
+  store: string;
+  network: string;
+};
+const read = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
 
 export class Shelf {
-  ready = 0;
-  complete = false;
-  failed = false;
-  private readonly questions = new Questions((question) => this.worker?.postMessage(question));
+  readonly lists: Lists;
   private worker: Worker | undefined;
-  private readonly folder: string;
-  private readonly home: string;
-  private readonly script: string;
-  private readonly notify: () => void;
-  private readonly manifest: Manifest;
-  private readonly digest: string;
+  private closing = false;
+  private readonly paths: Paths;
 
-  constructor(folder: string, home: string, script: string, notify: () => void) {
-    this.folder = folder;
-    this.home = home;
-    this.script = script;
-    this.notify = notify;
-    const text = readFileSync(join(folder, 'manifest.json'), 'utf8');
-    this.manifest = readManifest(text);
-    this.digest = createHash('sha256').update(text).digest('hex');
+  constructor(paths: Paths, changed: () => void) {
+    this.paths = paths;
+    const { catalogue } = paths;
+    const manifest = catalogue && read(join(catalogue, 'manifest.json'));
+    if (manifest) readManifest(manifest);
+    this.lists = new Lists({
+      ...(manifest && { builtIn: { manifest, base: catalogue } }),
+      search: (message) => this.worker?.postMessage(message),
+      openNetwork: (settings) => this.openNetwork(settings),
+      save: (name, text) => {
+        const file = join(paths.settings, name + '.json');
+        writeFileSync(file + '.new', text, { mode: 0o600 });
+        renameSync(file + '.new', file);
+      },
+      changed,
+    });
+  }
+  private openNetwork(settings: Connections): NetworkThread {
+    const worker = new Worker(this.paths.network, { workerData: settings });
+    const questions = new Questions<Reading>((question) => worker.postMessage(question));
+    worker.on('message', (answer: Answer) => questions.receive(answer));
+    worker.on('error', () => questions.stop());
+    worker.on('exit', () => questions.stop());
+    return {
+      ask: (method, ...args) => questions.ask(method, ...args),
+      close: () => worker.postMessage('close'),
+    };
   }
 
-  start(retry = true): void {
-    mkdirSync(this.home, { recursive: true, mode: 0o700 });
-    // One file per manifest. Older ones, and any that would not open, are only caches.
-    const name = this.digest.slice(0, 16) + '.sqlite';
-    for (const file of readdirSync(this.home))
-      if (/^[a-f0-9]{16}\.sqlite(-wal|-shm)?$/.test(file) && !file.startsWith(name)) rmSync(join(this.home, file), { force: true });
-    const file = join(this.home, name);
-    const worker = new Worker(this.script, { workerData: { file, folder: this.folder } });
+  start(): void {
+    const { settings } = this.paths;
+    mkdirSync(settings, { recursive: true, mode: 0o700 });
+    this.open();
+    this.lists.start({ lists: read(join(settings, 'lists.json')), connections: read(join(settings, 'connections.json')) });
+  }
+  // A thread that stops gets one more try.
+  private open(again = true): void {
+    const worker = new Worker(this.paths.store, { workerData: { home: this.paths.search } });
     this.worker = worker;
-    worker.on('message', (answer: Answer | Progress) => {
-      if ('event' in answer) {
-        this.ready = answer.ready;
-        this.complete = answer.complete;
-        this.notify();
-      } else this.questions.receive(answer);
-    });
+    worker.on('message', (message: FromSearch) => this.lists.receive(message));
     worker.on('error', () => {
-      this.questions.stop();
-      if (retry && existsSync(file)) {
-        for (const end of ['', '-wal', '-shm']) rmSync(file + end, { force: true });
-        this.start(false);
-      } else {
-        this.failed = true;
-        this.notify();
-      }
+      this.worker = undefined;
+      if (this.closing) return;
+      if (again) this.open(false);
+      this.lists.stopped(again);
     });
-  }
-
-  ask: Questions['ask'] = async (method, ...args) => {
-    if (this.failed || !this.worker) throw Error('Search stopped');
-    return this.questions.ask(method, ...args);
-  };
-
-  view(): CatalogueInfo {
-    const { name, created, count, rights } = this.manifest;
-    return { name, created, count, rights, ready: this.ready, complete: this.complete, failed: this.failed };
   }
 
   async close(): Promise<void> {
+    this.closing = true;
+    this.lists.close();
     const { worker } = this;
-    if (!worker || this.failed) return;
+    if (!worker) return;
     const gone = new Promise((resolve) => worker.once('exit', resolve));
     worker.postMessage('close');
     await gone;

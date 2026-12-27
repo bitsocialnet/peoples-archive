@@ -8,6 +8,7 @@ import { packager } from '@electron/packager';
 import checksums from 'electron/checksums.json' with { type: 'json' };
 import electron from 'electron/package.json' with { type: 'json' };
 import { build } from 'vite';
+import type { Plugin } from 'vite';
 import project from '../package.json' with { type: 'json' };
 import { draw, drawing } from '../scripts/icons.ts';
 import { bundleRuntime } from './runtime.ts';
@@ -68,21 +69,36 @@ function icon(temp: string): string[] {
   return [plain];
 }
 
-// Everything the main process needs goes into three files, so nothing is installed next to them.
+// Everything the main process needs goes into four files, so nothing is installed next to them.
+// pkc-js brings code for opening ports on a home router and for WebRTC. The app
+// uses neither, and both would need files of their own at run time.
+const unused: Plugin = {
+  name: 'unused',
+  enforce: 'pre',
+  load: (id) => {
+    if (id.includes('/@achingbrain/ssdp/dist/src/index.js')) return 'export default () => { throw Error("unused"); };';
+    if (!/\/node_modules\/node-datachannel\//.test(id)) return undefined;
+    const names = ['IceUdpMuxListener', 'RTCPeerConnection', 'RTCSessionDescription', 'RTCIceCandidate'];
+    return `export class PeerConnection {} export { ${names.map((name) => 'PeerConnection as ' + name).join(', ')} };`;
+  },
+};
 async function bundle(entry: string, output: string, dir: string) {
   await build({
     configFile: false,
     root: home,
-    logLevel: 'warn',
+    // pkc-js has an eval in a part that only runs a community. The bundler warns about it.
+    logLevel: entry === 'network-worker.ts' ? 'error' : 'warn',
     publicDir: false,
+    plugins: [unused],
     ssr: { noExternal: true },
+    resolve: { alias: { 'better-sqlite3': join(root, 'src/sqlite.ts') } },
     build: {
       ssr: join(root, 'src', entry),
       target: 'node24',
       outDir: dir,
       emptyOutDir: false,
       minify: true,
-      rolldownOptions: { external: ['electron'], output: { format: 'cjs', entryFileNames: output, codeSplitting: false } },
+      rolldownOptions: { external: ['electron'], output: { format: output.endsWith('.cjs') ? 'cjs' : 'es', entryFileNames: output, codeSplitting: false } },
     },
   });
 }
@@ -96,6 +112,7 @@ async function make() {
     await build({ root: home, mode: 'desktop', logLevel: 'warn', build: { outDir: join(dir, 'ui') } });
     await bundle('main.ts', 'main.cjs', dir);
     await bundle('store-worker.ts', 'store.cjs', dir);
+    await bundle('network-worker.ts', 'network.mjs', dir);
     await bundle('preload.ts', 'preload.cjs', dir);
     const manifest: TrialManifest = {
       root: digest(home),

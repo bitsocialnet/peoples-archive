@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Books, Bridge, Library, View } from '../../src/bridge.ts';
+import type { Books, Bridge, Indexing, Library, View } from '../../src/bridge.ts';
 
 const call = (...args: unknown[]) => ipcRenderer.invoke('archive:action', ...args);
 const library: Library = {
@@ -9,14 +9,25 @@ const library: Library = {
   onChange: (fn) => void ipcRenderer.on('archive:change', (_, view: View) => fn(view)),
 };
 const books: Books = {
-  fetch: (id, n, kind) => call('fetch', id, { n, kind }),
+  fetch: (id, at, kind) => call('fetch', id, { at, kind }),
   readItem: (item) => call('read-item', item, 'text'),
   seed: (id) => call('seed', id),
   stop: () => call('stop'),
 };
+const indexing: Indexing = {
+  look: (address) => call('look', address),
+  add: (key) => call('add', key),
+  drop: (key) => call('drop', key),
+  turn: (key, on) => call('turn', key, on),
+  move: (key, to) => call('move', key, to),
+  check: () => call('check'),
+  connections: () => call('connections'),
+  setConnections: (connections) => call('set-connections', connections),
+};
 const bridge: Bridge = {
   ...library,
   ...books,
+  ...indexing,
   desktop: {
     trial: () => call('trial'),
     connect: (directory, rpc) => call('connect', { directory, rpc }),

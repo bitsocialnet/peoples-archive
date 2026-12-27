@@ -268,6 +268,13 @@ function Preferences() {
           Your own theme looks the same in light and dark.
         </p>
       )}
+      <section className='more'>
+        <h3>Connections</h3>
+        <p className='hint'>The servers that help the app find indexers and other readers.</p>
+        <Act className='secondary' on='connections'>
+          Change connections
+        </Act>
+      </section>
     </>
   );
 }

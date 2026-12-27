@@ -1,9 +1,11 @@
-// Who publishes the catalogues, and what the app knows about each one.
+// Who publishes the lists, what the app knows about each one, and which ones it uses.
 import type { ReactNode } from 'react';
+import { BUILT_IN } from '../../catalogue/format.ts';
 import { day, number, short } from '../lib/format.ts';
-import { BUILT_IN, labels } from '../lib/library.ts';
-import type { Indexer, Library } from '../lib/library.ts';
-import { useApp } from '../store.ts';
+import { linkTo } from '../lib/address.ts';
+import { isList, labels } from '../lib/library.ts';
+import type { Indexer, Library, List } from '../lib/library.ts';
+import { bridge, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Dot, Icon, Mark } from './graphics.tsx';
@@ -16,8 +18,8 @@ export const Fact = ({ label, children }: { label: string; children: ReactNode }
   </>
 );
 
-const about: Record<Indexer['status'], string> = {
-  included: 'Scanned books from archive.org. The list comes with the app, so you can search it before connecting to anyone.',
+type Trial = Exclude<Indexer, List>;
+const about: Record<Trial['status'], string> = {
   verified: 'Its signed announcement matches the catalogue on IPFS. Check the publisher key before trusting an indexer.',
   unavailable: 'Its signed announcement is still on Bitsocial, but the catalogue could not be retrieved from IPFS.',
   cached: 'The last saved catalogue passed verification on this Mac. Whoever shares it may be offline.',
@@ -25,45 +27,96 @@ const about: Record<Indexer['status'], string> = {
   invalid: 'The catalogue did not pass its checks. No books were imported.',
   conflict: 'This key announced two different catalogues as the same revision. Neither was imported.',
 };
+// Only what the reader might wonder about.
+const states: Partial<Record<List['status'], string>> = {
+  network: 'Its publisher and the places it names didn’t answer. The app tries again when you open it.',
+  integrity: 'What arrived isn’t what its publisher signed, so the app didn’t use it.',
+  format: 'The app can’t read this list. A newer version of the app might.',
+  gone: 'Its publisher or the community took the post back, so its books no longer show up.',
+  broken: 'This list couldn’t be loaded. Reopen the app to try again.',
+};
 
-function Facts({ indexer: i, library: { catalogue } }: { indexer: Indexer; library: Library }) {
-  if (i.status === 'included')
-    return (
-      catalogue && (
-        <dl>
-          <Fact label='Copyright'>{catalogue.rights.basis}</Fact>
-          <Fact label='Country'>{`United States rules, books up to ${catalogue.rights.publishedUpTo}. Other countries can differ.`}</Fact>
-          <Fact label='Made on'>{catalogue.created}</Fact>
-        </dl>
-      )
-    );
+function ListFacts({ list: { key, created, rights, from } }: { list: List }) {
+  const mac = useApp((s) => s.mac);
   return (
     <dl>
-      <Fact label='Publisher key'>{i.key}</Fact>
-      <Fact label='Bitsocial post'>{i.post}</Fact>
-      <Fact label='IPFS catalogue'>{i.cid}</Fact>
-      <Fact label='Revision'>{i.revision}</Fact>
-      <Fact label='Catalogue SHA-256'>{i.sha256}</Fact>
+      {rights && (
+        <>
+          <Fact label='Copyright'>{rights.basis}</Fact>
+          <Fact label='Country'>{`United States rules, books up to ${rights.publishedUpTo}. Other countries can differ.`}</Fact>
+        </>
+      )}
+      {created && <Fact label='Made on'>{created}</Fact>}
+      {from ? (
+        <>
+          <Fact label='Posted in'>{from.title || from.community}</Fact>
+          <Fact label='Posted on'>{day(from.timestamp)}</Fact>
+          <Fact label='Publisher key'>{from.author}</Fact>
+          <Fact label='Community'>{mac ? from.community : <a href={linkTo(from.community)}>{from.community}</a>}</Fact>
+          <Fact label='Comes from'>{from.at.length ? from.at.join(', ') : 'The post itself'}</Fact>
+          <Fact label='Bitsocial post'>{from.post}</Fact>
+          {from.sha256 && <Fact label='SHA-256'>{from.sha256}</Fact>}
+        </>
+      ) : (
+        <Fact label='Comes from'>{`The app itself. Its books are on ${key}.`}</Fact>
+      )}
     </dl>
   );
 }
+const TrialFacts = ({ indexer: i }: { indexer: Trial }) => (
+  <dl>
+    <Fact label='Publisher key'>{i.key}</Fact>
+    <Fact label='Bitsocial post'>{i.post}</Fact>
+    <Fact label='IPFS catalogue'>{i.cid}</Fact>
+    <Fact label='Revision'>{i.revision}</Fact>
+    <Fact label='Catalogue SHA-256'>{i.sha256}</Fact>
+  </dl>
+);
+// Order, on or off, and remove. The list that comes with the app is no exception.
+function Manage({ list, at, of }: { list: List; at: number; of: number }) {
+  const { key, name, on } = list;
+  return (
+    <div className='manage'>
+      {of > 1 && (
+        <>
+          <Act className='icon' on='move-up' value={key} disabled={at === 0} aria-label={`Move ${name} up`} title='Move up'>
+            <Icon name='up' />
+          </Act>
+          <Act className='icon' on='move-down' value={key} disabled={at === of - 1} aria-label={`Move ${name} down`} title='Move down'>
+            <Icon name='down' />
+          </Act>
+        </>
+      )}
+      <label className='switch'>
+        <input type='checkbox' role='switch' checked={on} onChange={({ target }) => void bridge.turn(key, target.checked)} aria-label={'Use ' + name} />
+        {on ? 'On' : 'Off'}
+      </label>
+      <Act className='quiet' on='ask-drop' value={key} aria-label={'Remove ' + name}>
+        Remove
+      </Act>
+    </div>
+  );
+}
 
-function Entry({ indexer: i, library, selected }: { indexer: Indexer; library: Library; selected: boolean }) {
+function Entry({ indexer: i, selected, children }: { indexer: Indexer; selected: boolean; children?: ReactNode }) {
+  const own = isList(i);
+  const said = own ? i.about : about[i.status];
   return (
     <article className={i.available ? 'indexer' : 'indexer away'}>
       <Mark />
       <div>
         <h2>{i.name}</h2>
-        <p>{about[i.status]}</p>
+        {said && <p>{said}</p>}
+        {own && states[i.status] && <p className='state'>{states[i.status]}</p>}
         <p className='statusline'>
           <Dot status={i.status} />
-          <span>{labels[i.status]}</span>
-          <code>{i.key === BUILT_IN ? i.key : short(i.key)}</code>
+          <span>{own && i.status === 'loading' ? `${labels.loading}: ${number(i.ready)} of ${number(i.count)}` : labels[i.status]}</span>
+          {own ? i.from && <span className='origin'>{`Posted in ${i.from.title || short(i.from.community)}`}</span> : <code>{short(i.key)}</code>}
         </p>
       </div>
       <p className='tally'>
         <b>{number(i.count)}</b>
-        {i.key === BUILT_IN ? 'books' : i.count === 1 ? 'edition' : 'editions'}
+        {own ? (i.count === 1 ? 'book' : 'books') : i.count === 1 ? 'edition' : 'editions'}
       </p>
       {i.available > 0 && (
         <Act className='secondary' on='filter' value={i.key} aria-label={'Browse ' + i.name}>
@@ -74,8 +127,9 @@ function Entry({ indexer: i, library, selected }: { indexer: Indexer; library: L
         <summary>
           Details <Icon name='right' />
         </summary>
-        <Facts indexer={i} library={library} />
+        {own ? <ListFacts list={i} /> : <TrialFacts indexer={i} />}
       </details>
+      {children}
     </article>
   );
 }
@@ -114,28 +168,47 @@ function Lately({ library: { talk, rows } }: { library: Library }) {
 
 export function Indexers({ shown: { library, indexers, selection } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
-  const isAlone = library.indexes.every((i) => i.key === BUILT_IN);
+  const { lists } = library;
   return (
     <div className='indexers'>
       <header>
         <h1>Indexers</h1>
         <p>
-          An indexer is a catalogue that somebody publishes. Nobody can take one away for good. When it goes offline, anyone who has the catalogue can publish it again.
+          An indexer is a list of books that somebody publishes. Add the ones you trust, and put them in order: when two describe the same book, the first one counts. If
+          one disappears, anyone who has its list can publish it again.
         </p>
-      </header>
-      {indexers.map((i) => (
-        <Entry key={i.key} indexer={i} library={library} selected={i.key === selection} />
-      ))}
-      <Lately library={library} />
-      {isAlone && (
-        <section className='lately'>
-          <h2>Catalogues from readers</h2>
-          <p>Readers can publish catalogues of their own in a Bitsocial community, and those appear here too. The first public community isn’t open yet.</p>
-          {mac && (
-            <Act className='secondary' on='connect'>
-              Connect to Bitsocial
+        <div className='tools'>
+          <Act className='primary' on='add-indexer'>
+            <Icon name='plus' />
+            Add an indexer
+          </Act>
+          {lists.some((l) => l.from) && (
+            <Act className='quiet' on='check-lists'>
+              <Icon name='refresh' />
+              Check for new versions
             </Act>
           )}
+          {library.canRestore && (
+            <Act className='quiet' on='add-list' value={BUILT_IN}>
+              Put back the Internet Archive list
+            </Act>
+          )}
+        </div>
+      </header>
+      {indexers.map((i) => (
+        <Entry key={i.key} indexer={i} selected={i.key === selection}>
+          {isList(i) && <Manage list={i} at={lists.findIndex((l) => l.key === i.key)} of={lists.length} />}
+        </Entry>
+      ))}
+      {!indexers.length && <p>No indexer matches.</p>}
+      <Lately library={library} />
+      {mac && library.trial === 'idle' && (
+        <section className='lately'>
+          <h2>Private trial</h2>
+          <p>See how indexers work with a few that run only on this Mac.</p>
+          <Act className='secondary' on='connect'>
+            Try it
+          </Act>
         </section>
       )}
     </div>

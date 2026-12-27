@@ -20,6 +20,7 @@ const make = (n: number, title: string, author: string, year: number, language =
   year,
   language,
   btih: String(n).padStart(40, '0'),
+  formats: n === 5 ? ['text'] : ['pdf', 'text'],
 });
 const first = [
   make(1, 'Frankenstein, or, The Modern Prometheus', 'Mary Shelley', 1831),
@@ -32,7 +33,7 @@ const manifest = (withdrawn: string[] = []) =>
   JSON.stringify({
     schema: SCHEMA,
     name: 'Test',
-    source: 'archive.org',
+    about: '',
     created: '2026-12-27',
     rights: { basis: 'Test', country: 'US', publishedUpTo: 1930 },
     count: 5,
@@ -41,6 +42,7 @@ const manifest = (withdrawn: string[] = []) =>
       bytes: data.length,
       count: [first, second][i].length,
     })),
+    covers: [],
     withdrawn,
   });
 function folder(t: TestContext) {

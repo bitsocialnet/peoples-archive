@@ -97,13 +97,15 @@ async function browse(session: Session) {
   console.log('Five layouts at two sizes · French', expected, '· French before 1800', both);
 
   await page.locator('#nav [data-value=indexes]').click();
-  await page.getByText('Included with the app', { exact: true }).first().waitFor();
+  await page.locator('.indexer', { hasText: 'Internet Archive' }).getByText('Ready', { exact: true }).waitFor();
   await page.locator('.indexer summary').click();
   await page.getByText(/dated 1930 or earlier/).waitFor();
   await capture('library-source');
   // The home page leads to one period, and to one book.
   await page.getByRole('button', { name: 'People’s Archive, home' }).click();
   const [first, name] = [page.locator('.share').first(), page.locator('.card strong').first()];
+  // The first count over every book takes a few seconds. After that it is kept.
+  await first.locator('b', { hasText: /\d/ }).waitFor();
   const older = number(await first.locator('b').innerText());
   await capture('library-home');
   await first.click();

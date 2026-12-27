@@ -1,0 +1,227 @@
+// The reader's lists, together with the thread that searches them and the one
+// that reads Bitsocial. Both apps hold one of these. They differ in where things
+// are kept, and in how a thread is started.
+import { BUILT_IN, readManifest } from '../catalogue/format.ts';
+import { Questions } from '../catalogue/thread.ts';
+import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
+import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked } from '../src/bridge.ts';
+import { defaults, readConnections } from '../src/lib/network.ts';
+import type { Connections } from '../src/lib/network.ts';
+import { Following } from './following.ts';
+import type { Reading } from './network.ts';
+
+// One Bitsocial thread, for as long as the connections stay the same.
+export type NetworkThread = { ask: Questions<Reading>['ask']; close: () => void };
+type Bytes = Uint8Array<ArrayBuffer>;
+type Env = {
+  builtIn?: { manifest: string; base: string };
+  search: (message: ToSearch) => void;
+  openNetwork: (settings: Connections) => NetworkThread;
+  // Other defaults, for a mirror that names its own.
+  standard?: Connections;
+  save: (name: 'lists' | 'connections', text: string) => void | Promise<void>;
+  changed: () => void;
+  // Parts of lists from communities, kept between visits by a browser.
+  kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void> };
+};
+type Loaded = { ready: number; complete: boolean; rest?: number };
+const reasons = ['address', 'name', 'unknown', 'timeout'] as const;
+// Close the Bitsocial connection when nothing has used it for a while.
+const IDLE = 60_000;
+// An app that stays open looks for new versions this often.
+const AGAIN = 3 * 60 * 60_000;
+
+export class Lists implements Indexing {
+  readonly questions: Questions<Searching>;
+  readonly following: Following;
+  connected: Connections;
+  private readonly env: Env;
+  private readonly loaded = new Map<string, Loaded>();
+  private readonly broken = new Set<string>();
+  private network: { thread: NetworkThread; uses: number; timer?: ReturnType<typeof setTimeout> } | undefined;
+  private sent = '';
+  private checks: ReturnType<typeof setInterval> | undefined;
+
+  constructor(env: Env) {
+    this.env = env;
+    this.connected = env.standard ?? defaults;
+    this.questions = new Questions((question) => env.search(question));
+    this.following = new Following({
+      builtIn: env.builtIn,
+      network: () => ({
+        community: (address) => this.use((thread) => thread.ask('community', address)),
+        standing: (cid) => this.use((thread) => thread.ask('standing', cid)),
+        text: (cid) => this.use((thread) => thread.ask('text', cid)),
+      }),
+      save: (text) => env.save('lists', text),
+      changed: () => {
+        this.arrange();
+        env.changed();
+      },
+    });
+  }
+  start(saved: { lists?: string; connections?: string }): void {
+    try {
+      if (saved.connections) this.connected = readConnections(JSON.parse(saved.connections), this.connected);
+    } catch {}
+    this.following.load(saved.lists);
+    this.arrange();
+    const check = () => {
+      if (this.following.view().some((e) => e.source && e.on)) void this.following.check();
+    };
+    check();
+    this.checks = setInterval(check, AGAIN);
+  }
+
+  private async use<T>(work: (thread: NetworkThread) => Promise<T>): Promise<T> {
+    const network = (this.network ??= { thread: this.env.openNetwork(this.connected), uses: 0 });
+    clearTimeout(network.timer);
+    network.uses++;
+    try {
+      return await work(network.thread);
+    } finally {
+      if (!--network.uses) network.timer = setTimeout(() => this.disconnect(network), IDLE);
+    }
+  }
+  private disconnect(network = this.network): void {
+    if (!network) return;
+    clearTimeout(network.timer);
+    network.thread.close();
+    if (this.network === network) this.network = undefined;
+  }
+
+  // Tell the search thread when the lists or their order have changed.
+  private arrange(): void {
+    const lists = this.following.lists();
+    const state = JSON.stringify(lists);
+    if (state === this.sent) return;
+    this.sent = state;
+    for (const key of this.loaded.keys()) if (!lists.some((l) => l.key === key && l.on)) this.loaded.delete(key);
+    this.broken.clear();
+    this.env.search({ lists });
+  }
+  receive(message: FromSearch): void {
+    if (!('event' in message)) this.questions.receive(message);
+    else if (message.event === 'progress') {
+      const { list, ready, complete, rest } = message;
+      if (ready > (this.loaded.get(list)?.ready ?? 0)) this.following.fine(list);
+      this.loaded.set(list, { ready, complete, rest });
+      this.env.changed();
+    } else if (message.event === 'need') void this.supply(message.list, message.part);
+    else {
+      this.broken.add(message.list);
+      this.env.changed();
+    }
+  }
+  private async supply(key: string, part: number): Promise<void> {
+    const manifest = this.following.lists().find((l) => l.key === key)?.manifest;
+    const digest = manifest && readManifest(manifest).parts[part]?.sha256;
+    if (!digest) return;
+    try {
+      const kept = await this.env.kept?.get(digest);
+      const data = kept ?? (await this.following.part(key, part));
+      if (!kept) await this.env.kept?.put(digest, data).catch(() => {});
+      this.env.search({ insert: key, part, data });
+    } catch (error) {
+      this.env.search({ insert: key, part });
+      this.following.fail(key, error);
+    }
+  }
+  // The search thread stopped. A new one, if there is one, has to be told everything again.
+  stopped(again: boolean): void {
+    this.questions.stop();
+    this.loaded.clear();
+    this.sent = '';
+    if (again) this.arrange();
+    else for (const { key, on } of this.following.lists()) if (on) this.broken.add(key);
+    this.env.changed();
+  }
+
+  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; canRestore: boolean } {
+    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source }): ListInfo => {
+      const { ready = 0, complete = false, rest } = this.loaded.get(key) ?? {};
+      const post = source?.post;
+      let status: ListStatus = 'ready';
+      if (problem === 'gone') status = 'gone';
+      else if (!on) status = 'off';
+      else if (this.broken.has(key)) status = 'broken';
+      else if (checking && !ready) status = 'checking';
+      else if (problem && !complete) status = problem;
+      else if (!complete && !rest) status = 'loading';
+      const { name = post?.name ?? '', about = post?.about ?? '', created = post?.created ?? '', count = post?.count ?? 0, rights = null } = manifest ?? {};
+      return {
+        key,
+        name: key === BUILT_IN ? 'Internet Archive' : name,
+        about,
+        created,
+        count,
+        ready,
+        on,
+        status,
+        rights,
+        ...(source &&
+          post && {
+            from: {
+              community: source.community,
+              title: source.title,
+              author: source.author,
+              post: source.cid,
+              timestamp: source.timestamp,
+              sha256: post.sha256 ?? '',
+              at: post.at ?? [],
+            },
+          }),
+      };
+    });
+    const using = lists.filter((l) => l.on && l.status !== 'gone' && (l.ready || !['network', 'integrity', 'format', 'checking'].includes(l.status)));
+    const loaded = using.map((l) => this.loaded.get(l.key));
+    const rest = loaded.reduce((n, l) => n + (l?.rest ?? 0), 0);
+    return {
+      lists,
+      catalogue: using.length
+        ? {
+            count: using.reduce((n, l) => n + l.count, 0),
+            ready: using.reduce((n, l) => n + l.ready, 0),
+            complete: loaded.every((l) => l?.complete),
+            failed: using.every((l) => l.status === 'broken'),
+            ...(rest && loaded.every((l) => l?.complete || l?.rest) && { rest }),
+          }
+        : null,
+      canRestore: !!this.env.builtIn && !this.following.hasBuiltIn,
+    };
+  }
+
+  async look(address: string): Promise<Looked> {
+    try {
+      return await this.following.look(String(address).slice(0, 300));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '';
+      return { reason: reasons.find((r) => r === reason) ?? 'worker' };
+    }
+  }
+  add = (key: string): Promise<boolean> => Promise.resolve(this.following.add(key));
+  drop = (key: string): Promise<boolean> => Promise.resolve(this.following.drop(key));
+  turn = (key: string, on: boolean): Promise<boolean> => Promise.resolve(typeof on === 'boolean' && this.following.turn(key, on));
+  move = (key: string, to: number): Promise<boolean> => Promise.resolve(this.following.move(key, to));
+  check = async (): Promise<boolean> => {
+    await this.following.check();
+    this.env.search({ again: 'missing' });
+    return true;
+  };
+  connections = (): Promise<Connections> => Promise.resolve(this.connected);
+  setConnections = async (next: Connections): Promise<boolean> => {
+    const connections = readConnections(next);
+    if (JSON.stringify(connections) !== JSON.stringify(next)) return false;
+    this.connected = connections;
+    await this.env.save('connections', JSON.stringify(connections));
+    // The next question opens a new one, with these settings.
+    this.disconnect();
+    this.env.changed();
+    return true;
+  };
+  close(): void {
+    clearInterval(this.checks);
+    this.disconnect();
+    this.questions.stop();
+  }
+}

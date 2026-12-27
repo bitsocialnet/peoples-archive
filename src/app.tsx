@@ -13,7 +13,8 @@ import { Reader } from './components/reader.tsx';
 import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
 import { brief, bytes, languageName, number, plural } from './lib/format.ts';
-import { BUILT_IN, indexerFor, isBusy, labels, periodNames } from './lib/library.ts';
+import { formatNames } from './lib/formats.ts';
+import { indexerFor, isBusy, isList, labels, periodNames } from './lib/library.ts';
 import type { Choices, Library, Route, Sort } from './lib/library.ts';
 import { commit, more, useApp } from './store.ts';
 import type { Shown } from './store.ts';
@@ -30,7 +31,7 @@ function Navigation({ library }: { library: Library }) {
   const mac = useApp((s) => s.mac);
   const route = useApp((s) => s.route);
   const filter = useApp((s) => s.filter);
-  const offline = library.indexes.filter((i) => !i.available && i.status !== 'checking' && i.status !== 'included').length;
+  const offline = library.indexes.filter((i) => !i.available && !['checking', 'loading', 'off'].includes(i.status)).length;
   const entries: { to: Route; icon: IconName; label: string; count?: string | number }[] = [
     { to: 'home', icon: 'home', label: 'Home' },
     { to: 'browse', icon: 'books', label: 'Browse', count: brief(library.rows.length + (library.catalogue?.ready ?? 0)) },
@@ -42,14 +43,15 @@ function Navigation({ library }: { library: Library }) {
       <Icon name={icon} />
       <span>{label}</span>
       {count !== undefined && <small>{count}</small>}
-      {to === 'indexes' && offline > 0 && <em title={plural(offline, 'catalogue') + ' unavailable'} />}
+      {to === 'indexes' && offline > 0 && <em title={plural(offline, 'indexer') + ' unavailable'} />}
     </Act>
   ));
 }
 function Publishers({ library }: { library: Library }) {
   const filter = useApp((s) => s.filter);
-  if (!library.indexes.length) return <p>No active catalogues</p>;
-  return library.indexes.map((i) => (
+  const active = library.indexes.filter((i) => i.status !== 'off');
+  if (!active.length) return <p>No active indexers</p>;
+  return active.map((i) => (
     <Act
       key={i.key}
       className='publisher'
@@ -161,6 +163,7 @@ const choiceNames: { [K in keyof Choices]: (value: Choices[K]) => string } = {
   language: languageName,
   period: (i) => periodNames[Number(i)],
   author: (name) => name,
+  format: (name) => (name ? formatNames[name][0] : ''),
 };
 const chosen = <K extends keyof Choices>(choices: Choices, name: K) => choices[name] && choiceNames[name](choices[name]);
 function Chosen({ choices }: { choices: Choices }) {
@@ -253,7 +256,7 @@ function Status({ shown: { library, route } }: { shown: Shown }) {
     return (
       <>
         <Icon name='refresh' />
-        {` Loading the catalogue: ${plural(catalogue.ready, 'book')} of ${number(catalogue.count)}`}
+        {` Loading: ${plural(catalogue.ready, 'book')} of ${number(catalogue.count)}`}
       </>
     );
   if (status === 'syncing')
@@ -262,7 +265,7 @@ function Status({ shown: { library, route } }: { shown: Shown }) {
         <Icon name='refresh' /> Checking signed catalogues…
       </>
     );
-  const signed = indexes.filter((i) => i.key !== BUILT_IN);
+  const signed = indexes.filter((i) => !isList(i));
   const available = signed.filter((i) => i.available).length;
   if (available)
     return (
@@ -304,10 +307,10 @@ function useMoreRows() {
     return () => document.removeEventListener('scroll', onScroll, true);
   }, []);
 }
-function viewOf({ library, route, book, indexers, opened, layout }: Shown) {
+function viewOf({ library, route, book, opened, layout }: Shown) {
   if (steps[library.trial]) return 'blank';
   if (route === 'home') return 'home';
-  if (route === 'indexes') return indexers.length ? 'indexes' : 'blank';
+  if (route === 'indexes') return 'indexes';
   return book ? (opened ? 'record' : layout) : 'blank';
 }
 

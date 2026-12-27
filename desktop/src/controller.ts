@@ -1,3 +1,4 @@
+import { isFormat } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import { facetNames, isOrder } from '../../catalogue/store.ts';
 import type { FacetName, Filters } from '../../catalogue/store.ts';
@@ -20,11 +21,13 @@ type Unchecked = Record<string, unknown>;
 type Task = { abort: AbortController; done: Promise<unknown> };
 const asked = (query: unknown): Unchecked => (query !== null && typeof query === 'object' ? (query as Unchecked) : {});
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
-const filters = (query: Unchecked): Filters => ({
+const filters = (query: Unchecked): Filters & { list: string } => ({
   text: text(query.text, 160),
   language: text(query.language, 3),
   period: typeof query.period === 'number' && Number.isInteger(query.period) ? query.period : '',
   author: text(query.author, 200),
+  format: isFormat(query.format) ? query.format : '',
+  list: text(query.list, 300),
 });
 
 export class Controller {
@@ -78,11 +81,11 @@ export class Controller {
         available: books.length,
       })),
       rows: editions(this.indexes),
-      catalogue: this.shelf?.view() ?? null,
+      ...(this.shelf?.lists.view() ?? { lists: [], catalogue: null, canRestore: false }),
       talk: this.talk,
       saved: [
         ...this.library.rows().map((row) => ({ ...row, canSeed: !!this.activeSwarm(row.id) })),
-        ...this.items.rows().map(({ book, files }) => ({ ...toPublicBook(book), files, canSeed: true })),
+        ...this.items.rows().map(({ book, files, lists }) => ({ ...toPublicBook(book), lists, files, canSeed: true })),
       ],
       damaged: this.library.damaged + this.items.damaged,
       job: this.job,
@@ -97,7 +100,7 @@ export class Controller {
     if (!this.shelf) return false;
     const query = asked(request);
     const { order, offset } = query;
-    const { rows, total } = await this.shelf.ask('search', {
+    const { rows, total } = await this.shelf.lists.questions.ask('search', {
       ...filters(query),
       order: isOrder(order) ? order : 'used',
       offset: typeof offset === 'number' && Number.isSafeInteger(offset) && offset > 0 ? Math.min(offset, 5000) : 0,
@@ -108,19 +111,28 @@ export class Controller {
     const { shelf } = this;
     if (!shelf) return false;
     const chosen = filters(asked(request));
-    const groups = await Promise.all(facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await shelf.ask('facet', name, chosen)]));
-    return Object.fromEntries(groups) as Facets;
+    const groups = await Promise.all(
+      facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await shelf.lists.questions.ask('facet', name, chosen)]),
+    );
+    return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await shelf.lists.questions.ask('counts', chosen) };
   }
 
   // The renderer names a row. The book itself always comes from the catalogue.
   async fetch(id: unknown, request: unknown): Promise<boolean> {
-    const { n, kind } = asked(request);
+    const { at, kind } = asked(request);
+    const { list, n } = asked(at);
     if (typeof id !== 'string' || !id.startsWith(PUBLIC) || !isKind(kind)) return false;
-    let book: Book | undefined = this.items.saved.get(id.slice(PUBLIC.length))?.book;
-    if (!book && this.shelf && typeof n === 'number' && Number.isSafeInteger(n)) book = await this.shelf.ask('get', n);
+    const saved = this.items.saved.get(id.slice(PUBLIC.length));
+    let book: Book | undefined = saved?.book;
+    let lists = saved?.lists;
+    if (!book && this.shelf && typeof list === 'string' && Number.isSafeInteger(n)) {
+      const found = await this.shelf.lists.questions.ask('get', list, Number(n));
+      book = found;
+      lists = found?.lists;
+    }
     if (!book || book.id !== id.slice(PUBLIC.length) || this.items.saved.get(book.id)?.files[kind]) return false;
     const chosen = book;
-    return this.run({ id, action: 'download', kind, public: true }, (report, signal) => this.items.download(chosen, kind, report, signal));
+    return this.run({ id, action: 'download', kind, public: true }, (report, signal) => this.items.download(chosen, lists, kind, report, signal));
   }
 
   connect(options: unknown): boolean {

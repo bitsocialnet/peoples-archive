@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { constants, cpSync, createReadStream, existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isBtih, validBook } from '../../catalogue/format.ts';
+import { bookOnly, isBtih, validBook } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import type { Kind, SavedFile, SavedFiles } from '../../src/bridge.ts';
 import { readerTrackers } from '../../src/lib/network.ts';
@@ -16,7 +16,8 @@ import type { Report } from './library.ts';
 
 const kinds: Record<Kind, string> = { pdf: '.pdf', text: '.txt' };
 export const isKind = (v: unknown): v is Kind => typeof v === 'string' && Object.hasOwn(kinds, v);
-type Saved = { book: Book; files: SavedFiles; folder: string };
+// `lists` are the lists that had the book when it was saved.
+type Saved = { book: Book; files: SavedFiles; lists?: string[]; folder: string };
 const kindsOf = (files: SavedFiles) => Object.keys(files).filter(isKind);
 // On a Mac this shares the data on disk until either copy changes.
 const clone = (from: string, to: string) => cpSync(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE });
@@ -54,21 +55,21 @@ export class Items {
       if (!entry.isDirectory() || !isBtih(entry.name)) continue;
       const folder = join(this.root, entry.name);
       try {
-        const { book, files } = JSON.parse(regular(join(folder, 'receipt.json'), 64 * 1024).toString('utf8')) as { book: Book; files: SavedFiles };
+        const { book, files, lists } = JSON.parse(regular(join(folder, 'receipt.json'), 64 * 1024).toString('utf8')) as Omit<Saved, 'folder'>;
         if (!validBook(book) || book.btih !== entry.name || !Object.keys(files).length) throw Error('Invalid receipt');
         for (const [kind, file] of Object.entries(files)) {
           if (!isKind(kind)) throw Error('Invalid receipt');
           checkFile(folder, book, kind, file);
         }
-        this.saved.set(book.id, { book, files, folder });
+        this.saved.set(book.id, { book, files, lists, folder });
       } catch {
         this.damaged++;
       }
     }
   }
 
-  rows(): { book: Book; files: SavedFiles }[] {
-    return [...this.saved.values()].map(({ book, files }) => ({ book, files }));
+  rows(): Omit<Saved, 'folder'>[] {
+    return [...this.saved.values()].map(({ book, files, lists }) => ({ book, files, lists }));
   }
 
   // Sizes are checked when the app starts. The bytes are checked on each use.
@@ -84,7 +85,7 @@ export class Items {
     return path;
   }
 
-  async download(book: Book, kind: Kind, report: Report, signal: AbortSignal) {
+  async download(book: Book, lists: string[] | undefined, kind: Kind, report: Report, signal: AbortSignal) {
     if (!validBook(book) || !isKind(kind)) throw Error('integrity');
     const known = this.saved.get(book.id);
     if (known?.files[kind]) throw Error('Unavailable');
@@ -105,17 +106,16 @@ export class Items {
       if (typeof path !== 'string' || typeof sha256 !== 'string' || !count(bytes) || !count(archive) || !count(readers)) throw Error('integrity');
       const file: SavedFile = { path, bytes, sha256, archive, readers };
       checkFile(folder, book, kind, file);
-      const { id, title, author, volume, year, language, btih } = book;
-      const record: Book = { id, title, author, volume, year, language, btih };
+      const record = bookOnly(book);
       const files: SavedFiles = { ...same?.files, [kind]: file };
       const receipt = join(folder, 'receipt.json');
       rmSync(receipt, { force: true });
-      writeFileSync(receipt, JSON.stringify({ book: record, files }), { mode: 0o600, flag: 'wx' });
+      writeFileSync(receipt, JSON.stringify({ book: record, files, lists }), { mode: 0o600, flag: 'wx' });
       const destination = join(ensure(this.root), book.btih);
       // Whatever was there stays until the new folder is complete.
       if (existsSync(destination)) renameSync(destination, join(stage, 'previous'));
       renameSync(folder, destination);
-      this.saved.set(book.id, { book: record, files, folder: destination });
+      this.saved.set(book.id, { book: record, files, lists, folder: destination });
       return { bytes, archive, readers };
     } finally {
       rmSync(stage, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 # Public-domain catalogue
 
-A list of 1,394,827 scanned books at the Internet Archive that may be shared, made on December 27, 2026. It is a list only. The books come from other readers over BitTorrent, or from archive.org when no reader has them.
+A list of 1,394,226 scanned books at the Internet Archive that may be shared, made on December 27, 2026. It is a list only. The books come from other readers over BitTorrent, or from archive.org when no reader has them.
 
 ```sh
 corepack yarn catalogue:fetch   # Fetch the metadata. 15 minutes, 115 MB. Finished ranges are kept.
@@ -24,20 +24,21 @@ The third rule matters. The archive's year is sometimes that of the first volume
 
 ## Format
 
-`peoples-archive/catalogue/2` is made for lists of millions of books. `peoples-archive/index/1`, which the private trial uses, stops at 256.
+`peoples-archive/catalogue/3` suits a list of three books or of millions. The built-in catalogue uses it, and so does every list that an [indexer](../indexers/README.md) posts. `peoples-archive/index/1`, which the private trial uses, is older and stops at 256.
 
 **The manifest** is a small JSON file that names the parts.
 
 | Field | Meaning |
 | --- | --- |
-| `schema`, `name`, `source`, `created` | `source` is always `archive.org` in this version |
-| `rights` | Why these books may be shared, in which country, and up to which year |
+| `schema`, `name`, `about`, `created` | What the list is, in the publisher's words |
+| `rights` | Why these books may be shared, in which country, and up to which year. Empty when the publisher says nothing |
 | `count` | Total books in all parts |
-| `parts` | `sha256`, `bytes` and `count` of each part, in order |
+| `parts` | `sha256`, `bytes` and `count` of each part, in order, and an IPFS address if it has one |
+| `covers` | Packs of small covers, for the first books in the list |
 | `withdrawn` | Torrent IDs the publisher has taken back. A reader hides them |
 
-**A part** is a gzip file of up to 20,000 books, stored as one array per column: `id`, `title`, `author`, `volume`, `year`, `language` and `btih`. The torrent ID is base64url. Books are ordered by how often the archive has served them, so the first part holds the most used ones and can be searched while the others load.
+**A part** is a gzip file of up to 20,000 books, stored as one array per column: `id`, `title`, `author`, `volume`, `year`, `language`, `btih` and `files`. The torrent ID is base64url, and a year of 0 is unknown. For a book at archive.org, `files` holds the formats, because the archive names every file after its item. For any other torrent it holds the format, path and size of each file. Books are in the publisher's order, so the first part can be searched while the others load.
 
 Each part is named by its own digest. It can come from anyone, and a reader can keep every part that a new manifest reuses. [`format.ts`](format.ts) runs in Node and in browsers and refuses anything outside this description.
 
-**Not built yet:** publishing a manifest as a signed post, and sending the parts over BitTorrent. For now the catalogue travels inside the Mac app, and the web app gets the same parts from its own site.
+**Several lists at once.** The apps search the reader's lists as one. A book that is in two of them appears once, as the first list describes it. [`shelves.ts`](shelves.ts) does this on the reader's own device.

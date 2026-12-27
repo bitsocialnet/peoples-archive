@@ -1,32 +1,74 @@
-// The web app's side of the bridge. It searches the built-in catalogue inside
-// the browser, so nobody else learns what is searched for. It also gets, keeps
-// and shares the plain text of books. Bitsocial connections need the Mac app for now.
-import { validBook } from '../../catalogue/format.ts';
-import type { Book, Manifest } from '../../catalogue/format.ts';
+// The web app's side of the bridge. It searches the reader's lists inside the
+// browser, so nobody else learns what is searched for. It also gets, keeps and
+// shares books, and reads the communities where other people post their lists.
+import { bookOnly, readManifest } from '../../catalogue/format.ts';
+import type { Book } from '../../catalogue/format.ts';
 import { facetNames } from '../../catalogue/store.ts';
 import type { FacetName } from '../../catalogue/store.ts';
 import { Questions } from '../../catalogue/thread.ts';
-import type { Answer, Progress } from '../../catalogue/thread.ts';
-import type { Bridge, CatalogueInfo, Facets, Job, View } from '../bridge.ts';
+import type { Answer, FromSearch } from '../../catalogue/thread.ts';
+import { Lists } from '../../indexers/lists.ts';
+import type { NetworkThread } from '../../indexers/lists.ts';
+import type { Reading } from '../../indexers/network.ts';
+import type { Bridge, Facets, Job, View } from '../bridge.ts';
+import { defaults } from '../lib/network.ts';
+import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
-import { contents, entries, forget, keep } from './saved.ts';
+import { contents, entries, forget, keep, keepSetting, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
-export type FromWorker = Answer | Progress | { event: 'opened'; manifest: Manifest } | { event: 'missing' } | { event: 'failed' };
-
 const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format', 'size', 'disk', 'browser'];
 const itemOf = (id: string) => id.slice(PUBLIC.length);
 
-export function openLibrary(): Bridge {
-  const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
-  const questions = new Questions((question) => worker.postMessage(question));
-  let catalogue: CatalogueInfo | null = null;
-  let saved = new Map<string, Entry>();
+function openNetwork(settings: Connections): NetworkThread {
+  const worker = new Worker(new URL('bitsocial.ts', import.meta.url), { type: 'module' });
+  const questions = new Questions<Reading>((question) => worker.postMessage(question));
+  worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => questions.receive(data));
+  worker.addEventListener('error', () => questions.stop());
+  worker.postMessage({ open: settings });
+  return {
+    ask: (method, ...args) => questions.ask(method, ...args),
+    close: () => {
+      questions.stop();
+      worker.terminate();
+    },
+  };
+}
+// Relative to the page, so the site also works from a folder.
+const catalogue = new URL('catalogue/', document.baseURI).href;
+async function builtIn(): Promise<{ manifest: string; base: string } | undefined> {
+  try {
+    const response = await fetch(catalogue + 'manifest.json');
+    if (!response.ok) return undefined;
+    const manifest = await response.text();
+    readManifest(manifest);
+    return { manifest, base: catalogue };
+  } catch {
+    return undefined;
+  }
+}
+
+export async function openLibrary(): Promise<Bridge> {
+  const { VITE_TRACKERS: named } = import.meta.env;
+  const [included, all, saveds, connections] = await Promise.all([builtIn(), entries(), setting('lists'), setting('connections')]);
+  const saved = new Map<string, Entry>(all.map((entry) => [entry.book.id, entry]));
   let job: Job | null = null;
   let transfer: AbortController | null = null;
   let listener: (view: View) => void = () => {};
+  const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
+  const update = () => listener(view());
+  const lists = new Lists({
+    builtIn: included,
+    search: (message) => worker.postMessage(message),
+    openNetwork,
+    ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
+    save: keepSetting,
+    kept: parts,
+    changed: update,
+  });
+  const { questions } = lists;
   const view = (): View => ({
     trial: 'hidden',
     status: 'offline',
@@ -37,41 +79,16 @@ export function openLibrary(): Bridge {
     rejected: 0,
     indexes: [],
     rows: [],
-    catalogue,
+    ...lists.view(),
     talk: [],
-    saved: [...saved.values()].map(({ book, file }) => ({ ...toPublicBook(book), files: { text: file }, canSeed: true })),
+    saved: [...saved.values()].map(({ book, file, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files: { text: file }, canSeed: true })),
     damaged: 0,
     job: job && { ...job },
     problem: '',
   });
-  const update = () => listener(view());
-
-  const opened = Promise.withResolvers<void>();
-  const change = (next: Partial<CatalogueInfo>) => {
-    if (!catalogue) return;
-    catalogue = { ...catalogue, ...next };
-    update();
-  };
-  const fail = () => {
-    questions.stop();
-    change({ failed: true, rest: undefined });
-    opened.resolve();
-  };
-  worker.addEventListener('error', fail);
-  worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
-    if (!('event' in data)) questions.receive(data);
-    else if (data.event === 'progress') change({ ready: data.ready, complete: data.complete, rest: data.rest });
-    else if (data.event === 'opened') {
-      const { name, created, count, rights } = data.manifest;
-      catalogue = { name, created, count, rights, ready: 0, complete: false, failed: false };
-      opened.resolve();
-    } else fail();
-  });
-  // Relative to the page, so the site also works from a folder.
-  worker.postMessage({ open: new URL('catalogue/', document.baseURI).href });
-  const shelf = entries().then((all) => {
-    saved = new Map(all.map((entry) => [entry.book.id, entry]));
-  });
+  worker.addEventListener('error', () => lists.stopped(false));
+  worker.addEventListener('message', ({ data }: MessageEvent<FromSearch>) => lists.receive(data));
+  lists.start({ lists: saveds, connections });
 
   // One transfer at a time, as in the Mac app.
   const run = (details: Omit<Job, 'phase'>, task: (report: Report, signal: AbortSignal) => Promise<Partial<Job>>): boolean => {
@@ -112,34 +129,38 @@ export function openLibrary(): Bridge {
   };
 
   return {
-    view: async () => {
-      await Promise.all([opened.promise, shelf]);
-      return view();
-    },
+    view: () => Promise.resolve(view()),
+    look: (address) => lists.look(address),
+    add: lists.add,
+    drop: lists.drop,
+    turn: lists.turn,
+    move: lists.move,
+    check: lists.check,
+    connections: lists.connections,
+    setConnections: lists.setConnections,
     search: async (query) => {
       const { rows, total } = await questions.ask('search', query);
       return { total, rows: rows.map(toPublicBook) };
     },
     facets: async (query) => {
       const groups = await Promise.all(facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await questions.ask('facet', name, query)]));
-      return Object.fromEntries(groups) as Facets;
+      return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await questions.ask('counts', query) };
     },
     onChange: (fn) => {
       listener = fn;
     },
-    fetch: async (id, n, kind) => {
-      const found: unknown = n === undefined || kind !== 'text' ? undefined : await questions.ask('get', n);
-      if (!found || !validBook(found as Book) || (found as Book).id !== itemOf(id) || saved.has(itemOf(id))) return false;
-      const { id: item, title, author, volume, year, language, btih } = found as Book;
-      const book: Book = { id: item, title, author, volume, year, language, btih };
+    fetch: async (id, at, kind) => {
+      const found = at && kind === 'text' ? await questions.ask('get', at.list, at.n) : undefined;
+      if (found?.id !== itemOf(id) || saved.has(found.id)) return false;
+      const book: Book = bookOnly(found);
       return run({ id, action: 'download', kind, public: true }, async (report, signal) => {
-        const { file, contents: data } = await download(book, report, signal);
+        const { file, contents: data } = await download(book, lists.connected.trackers, report, signal);
         signal.throwIfAborted();
-        const entry = { book, file };
+        const entry = { book, file, lists: found.lists };
         await keep(entry, data).catch(() => {
           throw Error('disk');
         });
-        saved.set(item, entry);
+        saved.set(book.id, entry);
         // Ask the browser not to clear books when space runs low.
         void navigator.storage?.persist?.().catch(() => false);
         return { bytes: file.bytes, archive: file.archive, readers: file.readers };
@@ -156,7 +177,7 @@ export function openLibrary(): Bridge {
         const copy = await open(item);
         if (!copy) throw Error('integrity');
         const { entry, data } = copy;
-        return share(entry.book, data, report, signal);
+        return share(entry.book, data, lists.connected.trackers, report, signal);
       });
     },
     stop: async () => {
@@ -192,10 +213,7 @@ export function openLibrary(): Bridge {
         update();
         return removed;
       },
-      loadRest: () => {
-        change({ rest: undefined });
-        worker.postMessage('rest');
-      },
+      loadRest: () => worker.postMessage({ again: 'rest' }),
     },
   };
 }

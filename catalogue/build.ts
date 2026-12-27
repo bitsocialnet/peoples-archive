@@ -1,17 +1,18 @@
-// Turn the Internet Archive metadata into a catalogue/2 manifest and parts.
+// Turn the Internet Archive metadata into a catalogue/3 manifest and parts.
 //
 //   node catalogue/build.ts [indir] [outdir] [created]
 //
 // The same input and date give the same bytes, so anyone can check a build.
+// Covers are optional and come from covers-archive-org.ts, which runs first.
 import { createHash } from 'node:crypto';
 import { createReadStream, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
-import { createGunzip, gzipSync } from 'node:zlib';
+import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { CUTOFF } from './archive-org.ts';
-import type { Item } from './archive-org.ts';
-import { PART_ROWS, SCHEMA, encodePart, readManifest, validBook } from './format.ts';
-import type { Book, Part } from './format.ts';
+import type { Exceptions, Item } from './archive-org.ts';
+import { PART_ROWS, SCHEMA, encodePart, formatNames, readManifest, validBook } from './format.ts';
+import type { Book, Format, Part } from './format.ts';
 
 type Field = string | number | readonly (string | number)[] | undefined;
 const first = (v: Field): string | number => (typeof v === 'object' ? v[0] : v) ?? '';
@@ -115,7 +116,20 @@ export function misdated({ identifier, title, volume, creator, year }: Item): bo
   );
 }
 
-export function book(item: Item): Book {
+// Which formats the torrent of an item holds, from the lists of exceptions.
+export function formatsOf(lists: Exceptions): (id: string) => Format[] {
+  const sets = Object.fromEntries(Object.entries(lists).map(([name, ids]) => [name, new Set(ids)])) as Record<keyof Exceptions, Set<string>>;
+  const has: Partial<Record<Format, (id: string) => boolean>> = {
+    epub: (id) => sets.epub.has(id),
+    pdf: (id) => !sets.noPdf.has(id),
+    text: (id) => !sets.noText.has(id),
+    djvu: (id) => !sets.noDjvu.has(id),
+    daisy: (id) => sets.daisy.has(id),
+  };
+  return (id) => formatNames.filter((name) => has[name]?.(id));
+}
+
+export function book(item: Item, formats: Format[]): Book {
   const year = Number(first(item.year));
   return {
     id: item.identifier,
@@ -125,6 +139,7 @@ export function book(item: Item): Book {
     year,
     language: language(item.language),
     btih: String(first(item.btih)).toLowerCase(),
+    formats,
   };
 }
 
@@ -139,12 +154,13 @@ if (import.meta.main) {
   const seen = new Set<string>();
   let skipped = 0;
   let doubtful = 0;
-  for (const file of files)
+  for (const file of files) {
+    const formats = formatsOf(JSON.parse(gunzipSync(readFileSync(join(input, file.replace('.ndjson.gz', '.formats.json.gz')))).toString()) as Exceptions);
     for await (const line of createInterface({
       input: createReadStream(join(input, file)).pipe(createGunzip()),
     })) {
       const item = JSON.parse(line) as Item;
-      const row = book(item);
+      const row = book(item, formats(item.identifier));
       if (row.year > CUTOFF || !validBook(row) || seen.has(row.btih)) {
         skipped++;
         continue;
@@ -156,6 +172,7 @@ if (import.meta.main) {
       seen.add(row.btih);
       books.push({ row, used: Number(first(item.downloads)) || 0 });
     }
+  }
   books.sort((a, b) => b.used - a.used || (a.row.id < b.row.id ? -1 : 1));
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -171,7 +188,7 @@ if (import.meta.main) {
   const manifest = JSON.stringify({
     schema: SCHEMA,
     name: 'Internet Archive, up to ' + CUTOFF,
-    source: 'archive.org',
+    about: 'Scanned books from archive.org.',
     created,
     rights: {
       basis: `Marked as not in copyright by the Internet Archive and dated ${CUTOFF} or earlier, with nothing in the record that contradicts the date.`,
@@ -180,6 +197,7 @@ if (import.meta.main) {
     },
     count: books.length,
     parts,
+    covers: [],
     withdrawn: [],
   });
   readManifest(manifest);

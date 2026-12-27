@@ -8,6 +8,7 @@ import { bridge, commit, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
 import { Act } from './act.tsx';
 import { formats } from './details.tsx';
+import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
 import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
 
@@ -179,6 +180,9 @@ function Connection({ library }: { library: Library }) {
 function describe(content: Content, library: Library): { title: string; body: ReactNode } {
   if (content.kind === 'proof') return { title: 'File details', body: <Proof {...content} library={library} /> };
   if (content.kind === 'share') return { title: isPublic(content.book) ? 'Share this book?' : 'Seed this book?', body: <Share {...content} /> };
+  if (content.kind === 'add') return { title: 'Add an indexer', body: <AddIndexer address={content.address} library={library} /> };
+  if (content.kind === 'drop') return { title: 'Remove this indexer?', body: <DropList list={content.list} /> };
+  if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
   if (content.kind === 'remove') return { title: 'Remove this book?', body: <Remove book={content.book} /> };
   if (content.kind === 'connection')
     return library.trial === 'ready'

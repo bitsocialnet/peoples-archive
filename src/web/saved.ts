@@ -1,12 +1,14 @@
-// Books saved in this browser. What the lists show is kept apart from the
-// books themselves, so opening the app does not load every text.
+// Books saved in this browser, and the reader's lists. What the app shows is kept
+// apart from the books themselves, so opening it does not load every text.
 import { validBook } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import type { SavedFile } from '../bridge.ts';
 import type { Contents } from './transfer.ts';
 
-export type Entry = { book: Book; file: SavedFile };
-type Name = 'books' | 'contents';
+// `lists` are the lists that had the book when it was saved.
+export type Entry = { book: Book; file: SavedFile; lists?: string[] };
+type Name = 'books' | 'contents' | 'settings';
+const names: Name[] = ['books', 'contents', 'settings'];
 
 const finished = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -16,17 +18,16 @@ const finished = <T>(request: IDBRequest<T>) =>
 let opened: Promise<IDBDatabase> | undefined;
 function database(): Promise<IDBDatabase> {
   opened ??= (async () => {
-    const request = indexedDB.open('library', 1);
+    const request = indexedDB.open('library', 2);
     request.addEventListener('upgradeneeded', () => {
-      request.result.createObjectStore('books');
-      request.result.createObjectStore('contents');
+      for (const name of names) if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
     });
     return finished(request);
   })();
   return opened;
 }
 async function change(steps: (store: (name: Name) => IDBObjectStore) => void): Promise<void> {
-  const transaction = (await database()).transaction(['books', 'contents'], 'readwrite');
+  const transaction = (await database()).transaction(names, 'readwrite');
   const done = new Promise<void>((resolve, reject) => {
     transaction.addEventListener('complete', () => resolve());
     for (const event of ['abort', 'error']) transaction.addEventListener(event, () => reject(Error('disk')));
@@ -56,3 +57,23 @@ export const forget = (id: string): Promise<void> =>
     store('books').delete(id);
     store('contents').delete(id);
   });
+
+export async function setting(name: string): Promise<string | undefined> {
+  try {
+    const value = await finished((await database()).transaction('settings').objectStore('settings').get(name) as IDBRequest<unknown>);
+    return typeof value === 'string' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export const keepSetting = (name: string, value: string): Promise<void> => change((store) => void store('settings').put(value, name));
+
+// Parts of lists from communities. They are named by their digest, so an old one is never wrong.
+const partName = (sha256: string) => new URL(`lists/${sha256}`, document.baseURI).href;
+export const parts = {
+  get: async (sha256: string): Promise<Uint8Array<ArrayBuffer> | undefined> => {
+    const kept = await caches.match(partName(sha256), { cacheName: 'lists' }).catch(() => undefined);
+    return kept && new Uint8Array(await kept.arrayBuffer());
+  },
+  put: async (sha256: string, data: Uint8Array<ArrayBuffer>): Promise<void> => (await caches.open('lists')).put(partName(sha256), new Response(data)),
+};

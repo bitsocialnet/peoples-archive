@@ -1,8 +1,8 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
 import type { Browser, Desktop } from './bridge.ts';
-import { addressOf, routeAt } from './lib/address.ts';
-import { indexerFor, isPublic, noChoices, savedCopy } from './lib/library.ts';
+import { addressOf, communityAt, routeAt } from './lib/address.ts';
+import { indexerFor, isList, isPublic, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
 import { app, bridge, commit, withoutCounts } from './store.ts';
 import type { App } from './store.ts';
@@ -86,7 +86,13 @@ async function read(book: Book) {
   commitNow({ reading: { book, text, digest: digest ?? book.id }, finding: false });
 }
 
-const fetchBook = (book: Book, kind = app().format) => (isPublic(book) ? bridge.fetch(book.id, book.n, kind) : mac().download(book.id, app().source));
+async function moveList(key: string, by: number) {
+  const { lists } = app().library ?? { lists: [] };
+  await bridge.move(key, lists.findIndex((l) => l.key === key) + by);
+}
+
+const fetchBook = (book: Book, kind = app().format) =>
+  isPublic(book) ? bridge.fetch(book.id, book.list && book.n ? { list: book.list, n: book.n } : undefined, kind) : mac().download(book.id, app().source);
 const actions = {
   route: (value) => go(value as Route),
   browse: () => go('browse'),
@@ -183,6 +189,26 @@ const actions = {
     search();
   },
   connect: () => commit({ dialog: { kind: 'connection' } }),
+  // The reader's lists.
+  'add-indexer': (address) => commit({ dialog: { kind: 'add', address } }),
+  'add-list': async (key) => {
+    await bridge.add(key);
+  },
+  'ask-drop': (key) => {
+    const { library } = app();
+    const list = library ? indexerFor(library, key) : undefined;
+    if (isList(list)) commit({ dialog: { kind: 'drop', list } });
+  },
+  'drop-list': async (key) => {
+    commit({ dialog: null });
+    await bridge.drop(key);
+  },
+  'move-up': (key) => moveList(key, -1),
+  'move-down': (key) => moveList(key, 1),
+  'check-lists': async () => {
+    await bridge.check();
+  },
+  connections: () => commit({ settings: false, dialog: { kind: 'connections' } }),
   trial: async () => {
     commit({ dialog: null });
     if (await mac().trial()) go('browse');
@@ -242,7 +268,12 @@ function onKey(event: KeyboardEvent): void {
 
 export function listen(): void {
   document.addEventListener('keydown', onKey);
-  if (!app().mac) window.addEventListener('popstate', () => go(routeAt(location.hash)));
+  if (!app().mac) {
+    window.addEventListener('popstate', () => go(routeAt(location.hash)));
+    // A link to an indexer opens the dialog. Nobody is contacted before the reader agrees.
+    const address = communityAt(location.hash);
+    if (address) commit({ dialog: { kind: 'add', address } });
+  }
   bridge.desktop?.onSearch(search);
   bridge.desktop?.onSettings(() => {
     if (!app().dialog) commit({ settings: true });

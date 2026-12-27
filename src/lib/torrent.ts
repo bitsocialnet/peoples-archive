@@ -1,13 +1,25 @@
-// Reads the torrent that archive.org makes for each item. The catalogue names a
-// torrent by its v1 ID, the SHA-1 of the part called "info". That part lists
-// every file with its size and SHA-1, and the SHA-1 of every piece. So once the
-// ID matches, any file or piece can be checked, whoever sent it.
-import { toHex } from '../../catalogue/format.ts';
+// Reads a torrent. A list names each one by its v1 ID, the SHA-1 of the part
+// called "info". That part lists every file with its size, and the SHA-1 of
+// every piece. So once the ID matches, any piece can be checked, whoever sent it.
+// The torrents that archive.org makes also have the SHA-1 of every file.
+import { endings, toHex } from '../../catalogue/format.ts';
+import type { Book, Format } from '../../catalogue/format.ts';
 
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type TorrentFile = { path: string; offset: number; bytes: number; sha1: string };
-export type Torrent = { info: Bytes; pieceLength: number; pieces: Bytes; total: number; files: TorrentFile[] };
-type Named = { id: string; btih: string };
+// Padding between files is left out of `files`, but counts in `total`.
+export type Torrent = {
+  name: string;
+  btih: string;
+  single: boolean;
+  closed: boolean;
+  info: Bytes;
+  pieceLength: number;
+  pieces: Bytes;
+  total: number;
+  files: TorrentFile[];
+};
+type Named = Pick<Book, 'id' | 'btih' | 'files'>;
 
 export const MAX_TORRENT = 4 * 1024 * 1024;
 const MAX_TEXT = 64 * 1024 * 1024;
@@ -65,39 +77,61 @@ export const sha1 = async (data: Bytes): Promise<string> => toHex(new Uint8Array
 const isCount = (v: Value | undefined): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isBytes = (v: Value | undefined): v is Bytes => v instanceof Uint8Array;
 
-export async function readTorrent(raw: Bytes, book: Named): Promise<Torrent> {
+const isName = (part: string) => part !== '' && part !== '.' && part !== '..' && !/[/\\\p{Cc}]/u.test(part);
+export async function openTorrent(raw: Bytes): Promise<Torrent> {
   const decoder = new Decoder(raw);
   const outer = raw.length > MAX_TORRENT ? undefined : decoder.value();
   const info = outer instanceof Map ? outer.get('info') : undefined;
   const span = decoder.spans.get('info');
   if (!(info instanceof Map) || !span) throw Error('integrity');
   const exact = raw.slice(...span);
-  if ((await sha1(exact)) !== book.btih) throw Error('changed');
-  const [name, pieceLength, pieces, listed] = ['name', 'piece length', 'pieces', 'files'].map((key) => info.get(key));
-  if (!isBytes(name) || text.decode(name) !== book.id || !isCount(pieceLength) || !pieceLength || !isBytes(pieces) || !Array.isArray(listed)) throw Error('integrity');
+  const [title, pieceLength, pieces, length] = ['name', 'piece length', 'pieces', 'length'].map((key) => info.get(key));
+  if (!isBytes(title) || !isCount(pieceLength) || !pieceLength || !isBytes(pieces)) throw Error('integrity');
+  const name = text.decode(title);
+  const single = isCount(length);
+  const listed = single ? [new Map<string, Value>([...info, ['path', [title]]])] : info.get('files');
+  if (!Array.isArray(listed) || !isName(name)) throw Error('integrity');
   let total = 0;
-  const files = listed.map((entry): TorrentFile => {
-    const [path, bytes, digest] = entry instanceof Map ? ['path', 'length', 'sha1'].map((key) => entry.get(key)) : [];
+  const files = listed.flatMap((entry): TorrentFile[] => {
+    const [path, bytes, digest, attributes] = entry instanceof Map ? ['path', 'length', 'sha1', 'attr'].map((key) => entry.get(key)) : [];
     if (!Array.isArray(path) || !path.length || !path.every(isBytes) || !isCount(bytes)) throw Error('integrity');
     const parts = path.map((part) => text.decode(part));
-    if (parts.some((part) => !part || part === '.' || part === '..' || /[/\\\p{Cc}]/u.test(part))) throw Error('integrity');
+    if (!parts.every(isName)) throw Error('integrity');
     const offset = total;
     total += bytes;
-    return { path: parts.join('/'), offset, bytes, sha1: isBytes(digest) ? text.decode(digest).toLowerCase() : '' };
+    if (isBytes(attributes) && text.decode(attributes).includes('p')) return [];
+    return [{ path: parts.join('/'), offset, bytes, sha1: isBytes(digest) ? text.decode(digest).toLowerCase() : '' }];
   });
   if (pieces.length !== Math.ceil(total / pieceLength) * 20) throw Error('integrity');
-  return { info: exact, pieceLength, pieces, total, files };
+  return { name, btih: await sha1(exact), single, closed: info.get('private') === 1, info: exact, pieceLength, pieces, total, files };
+}
+// The torrent of one book, and no other.
+export async function readTorrent(raw: Bytes, { id, btih, files }: Named): Promise<Torrent> {
+  const torrent = await openTorrent(raw);
+  if (torrent.btih !== btih) throw Error('changed');
+  if (!files && torrent.name !== id) throw Error('integrity');
+  return torrent;
 }
 
-// The same choice as in desktop/python/public.py.
-export function textFile({ files }: Torrent, { id }: Named): TorrentFile {
-  const exact = `${id}_djvu.txt`;
-  const texts = files.filter((f) => f.path.toLowerCase().endsWith('_djvu.txt') && f.bytes);
-  texts.sort((a, b) => Number(b.path === exact) - Number(a.path === exact) || b.bytes - a.bytes);
-  if (!texts.length) throw Error('format');
-  if (texts[0].bytes > MAX_TEXT) throw Error('size');
-  return texts[0];
+// How archive.org ends the names of its files. The rest are the usual endings.
+const archiveEndings: Partial<Record<Format, string>> = { text: '_djvu.txt' };
+const largest: Partial<Record<Format, number>> = { text: MAX_TEXT };
+// The file that holds a format. A list names it, unless archive.org made the torrent.
+// Then it is the one named after the item. The same choice as in desktop/python/public.py.
+export function fileOf(torrent: Torrent, { id, files }: Named, format: Format): TorrentFile {
+  const listed = files?.find((f) => f.format === format);
+  const ending = archiveEndings[format] ?? endings[format];
+  const poor = (path: string) => /_(?:bw|text)\.pdf$/.test(path);
+  const found = files
+    ? torrent.files.filter((f) => pathIn(torrent, f) === listed?.path && f.bytes === listed.bytes)
+    : torrent.files.filter((f) => f.path.toLowerCase().endsWith(ending) && !/_(?:encrypted|lcp)\.\w+$/.test(f.path) && f.bytes);
+  found.sort((a, b) => Number(b.path === id + ending) - Number(a.path === id + ending) || Number(poor(a.path)) - Number(poor(b.path)) || b.bytes - a.bytes);
+  if (!found.length) throw Error('format');
+  if (found[0].bytes > (largest[format] ?? Infinity)) throw Error('size');
+  return found[0];
 }
+// Where BitTorrent programs save a file, which is how lists name it.
+export const pathIn = ({ name, single }: Torrent, { path }: TorrentFile): string => (single ? path : `${name}/${path}`);
 
 // The torrent alone, without the trackers and web addresses that came with it.
 export function bare({ info }: Torrent): Bytes {

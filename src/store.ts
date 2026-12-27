@@ -16,7 +16,7 @@ import {
   savedCopy,
   wantsCatalogue,
 } from './lib/library.ts';
-import type { Book, Choices, Found, Indexer, Library, Route, Scope, Sort } from './lib/library.ts';
+import type { Book, Choices, Found, Indexer, Library, List, Route, Scope, Sort } from './lib/library.ts';
 import { routeAt } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
@@ -26,6 +26,9 @@ export const ROW_LIMIT = 1200;
 
 export type Dialog =
   | { kind: 'connection' }
+  | { kind: 'add'; address: string }
+  | { kind: 'drop'; list: List }
+  | { kind: 'connections' }
   | { kind: 'failure' }
   | { kind: 'proof'; book: Book; source: string }
   | { kind: 'share'; book: Book }
@@ -116,8 +119,10 @@ function show(state: App, scope: Scope): App {
   const searched = wantsCatalogue(scope);
   const matched = route === 'indexes' ? [] : matchedBooks(scope);
   const indexers = route === 'indexes' ? matchedIndexers(scope) : [];
-  const everything = !query.trim() && !choices.language && choices.period === '' && !choices.author;
-  const catalogue = !searched ? 0 : everything ? (library.catalogue?.ready ?? 0) : found.total;
+  const everything = !query.trim() && !choices.language && !choices.format && choices.period === '' && !choices.author;
+  // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
+  const only = library.lists.filter((l) => l.on && l.ready);
+  const catalogue = !searched ? 0 : everything && only.length === 1 ? only[0].ready : found.total;
   const books = searched ? [...matched, ...found.rows] : matched;
   const book = books.find((b) => b.id === state.selection) ?? books[0];
   const selection = (route === 'indexes' ? indexers.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
@@ -158,22 +163,26 @@ export function commit(patch: Partial<App>): void {
   const next = pending && found.key ? { ...state, filter: scope.filter } : show(state, scope);
   useApp.setState(next);
   if (pending) void ask(scope);
-  else if (next.shown?.searched && (next.shown.filters || next.shown.route === 'home')) void count(scope);
+  else if (next.shown?.searched && isCounting(next.shown)) void count(scope);
 }
 
+const isCounting = ({ filters, route }: Shown) => filters || route === 'home';
 let asking = '';
 let counted = '';
 async function ask(scope: Scope) {
   const key = questionKey(scope, app().found);
   if (asking === key) return;
   asking = key;
-  const { catalogue } = scope.library;
+  const { catalogue, lists } = scope.library;
   const asked = question(scope);
   const result = await bridge.search({ ...asked, offset: 0 }).catch(() => false as const);
   if (asking !== key || !catalogue) return;
   asking = '';
-  const found = answer(asked, catalogue, result ? result.rows : [], result ? result.total : 0, app().found);
-  commit({ found: { ...found, failed: !result } });
+  const { shown, found: before } = app();
+  const found = answer(asked, lists, catalogue, result ? result.rows : [], result ? result.total : 0, before);
+  // Counts stay until the next ones arrive, but only while they are kept up to date.
+  const groups = shown && isCounting(shown) ? found.groups : undefined;
+  commit({ found: { ...found, failed: !result, groups } });
 }
 // The counts by period, language and author can take longer than the books, so they follow separately.
 async function count(scope: Scope) {
@@ -200,7 +209,7 @@ export async function more(): Promise<void> {
   if (asking !== key) return;
   asking = '';
   if (!result || !result.rows.length) return;
-  commit({ found: { ...app().found, rows: [...rows, ...result.rows.map(publicRow)], total: result.total } });
+  commit({ found: { ...app().found, rows: [...rows, ...result.rows.map((book) => publicRow(book, shown.library.lists))], total: result.total } });
 }
 
 export function restyle(change: Partial<Look>): void {

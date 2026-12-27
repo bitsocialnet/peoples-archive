@@ -16,7 +16,7 @@ const item = {
 };
 
 test('library records become readable books', () => {
-  assert.deepEqual(book(item), {
+  assert.deepEqual(book(item, ['pdf', 'text']), {
     id: item.identifier,
     title: 'Rays from the eastern star',
     author: 'H. J. Parmelee',
@@ -24,6 +24,7 @@ test('library records become readable books', () => {
     year: 1901,
     language: 'eng',
     btih: item.btih,
+    formats: ['pdf', 'text'],
   });
   assert.equal(author('Shelley, Mary Wollstonecraft, 1797-1851'), 'Mary Wollstonecraft Shelley');
   assert.equal(author('Wells, H. G. (Herbert George), 1866-1946'), 'H. G. Wells');
@@ -61,7 +62,7 @@ test('a book whose record contradicts its year is left out', () => {
 });
 
 test('parts survive a round trip and refuse anything malformed', () => {
-  const rows = [book(item), { ...book(item), id: 'b22011950', title: 'Emma', btih: 'f'.repeat(40) }];
+  const rows = [book(item, ['pdf', 'text']), { ...book(item, ['pdf', 'text']), id: 'b22011950', title: 'Emma', btih: 'f'.repeat(40) }];
   const text = encodePart(rows);
   assert.deepEqual(decodePart(text, 2), rows);
   assert.throws(() => decodePart(text, 3));
@@ -99,16 +100,17 @@ test('parts survive a round trip and refuse anything malformed', () => {
 });
 
 test('a manifest must account for every part', () => {
-  const data = gzipSync(encodePart([book(item)]));
+  const data = gzipSync(encodePart([book(item, ['pdf', 'text'])]));
   const part = { sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length, count: 1 };
   const manifest = {
     schema: SCHEMA,
     name: 'Test',
-    source: 'archive.org',
+    about: '',
     created: '2026-12-27',
     rights: { basis: 'Test', country: 'US', publishedUpTo: 1930 },
     count: 1,
     parts: [part],
+    covers: [],
     withdrawn: [],
   };
   assert.equal(readManifest(JSON.stringify(manifest)).count, 1);
@@ -117,7 +119,9 @@ test('a manifest must account for every part', () => {
     { parts: [] },
     { parts: [part, part], count: 2 },
     { parts: [{ ...part, path: '/etc/passwd' }] },
-    { source: 'elsewhere' },
+    { rights: { basis: 'Only this' } },
+    { covers: [{ sha256: part.sha256, bytes: 10, first: 0, count: 1 }] },
+    { parts: [{ ...part, cid: 'https://example.org' }] },
     { withdrawn: ['x'] },
     { schema: 'peoples-archive/index/1' },
   ])

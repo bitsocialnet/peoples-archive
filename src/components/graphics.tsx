@@ -10,6 +10,7 @@ const paths = {
   refresh: 'M21 5v6h-6m6 0a9 9 0 0 0-17-3M3 19v-6h6m-6 0a9 9 0 0 0 17 3',
   sort: 'M4 6h16M4 12h11M4 18h6',
   down: 'm6 9 6 6 6-6',
+  up: 'm6 15 6-6 6 6',
   right: 'm9 6 6 6-6 6',
   back: 'm14 6-6 6 6 6',
   close: 'm6 6 12 12M6 18 18 6',

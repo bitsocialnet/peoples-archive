@@ -1,14 +1,14 @@
 import { cpSync, createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
-import { readerTrackers } from './src/lib/network.ts';
 
 // The Mac app reads its catalogue and everything else through its own bridge,
 // so its interface may not connect to anything at all.
-// The web app may also ask archive.org for a book, and trackers for other readers.
-const policy = (desktop: boolean, trackers: string) =>
+// The web app talks to whoever has a book or a list: archive.org, the servers that
+// an indexer or the reader named, and other people's computers.
+const policy = (desktop: boolean) =>
   [
     "default-src 'none'",
     "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval'"),
@@ -16,7 +16,7 @@ const policy = (desktop: boolean, trackers: string) =>
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",
-    desktop ? "connect-src 'none'" : `connect-src 'self' https://archive.org https://*.archive.org ${trackers}`.trim(),
+    desktop ? "connect-src 'none'" : "connect-src 'self' https: wss: ws://127.0.0.1:* ws://localhost:*",
     desktop ? "worker-src 'none'" : "worker-src 'self'",
     ...(desktop ? [] : ["manifest-src 'self'"]),
     "object-src 'none'",
@@ -24,7 +24,7 @@ const policy = (desktop: boolean, trackers: string) =>
     "form-action 'none'",
   ].join('; ');
 
-const page = (desktop: boolean, trackers: string): Plugin => ({
+const page = (desktop: boolean): Plugin => ({
   name: 'page',
   apply: 'build',
   transformIndexHtml: {
@@ -32,7 +32,7 @@ const page = (desktop: boolean, trackers: string): Plugin => ({
     handler: (html) => ({
       // Vite drops this attribute. It keeps the first frame until the theme is known.
       html: html.replace('<script type="module"', '<script type="module" blocking="render"'),
-      tags: [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy(desktop, trackers) }, injectTo: 'head-prepend' }],
+      tags: [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy(desktop) }, injectTo: 'head-prepend' }],
     }),
   },
 });
@@ -80,11 +80,13 @@ const catalogue = (): Plugin => {
 
 export default defineConfig(({ mode, command }) => {
   const desktop = mode === 'desktop';
-  const trackers = loadEnv(mode, import.meta.dirname, 'VITE_').VITE_TRACKERS ?? readerTrackers.join(' ');
   return {
     // Relative paths, so the build works from a folder, an IPFS gateway or the Mac app.
     base: './',
-    plugins: [react(), page(desktop, trackers), !desktop && catalogue()],
+    plugins: [react(), page(desktop), !desktop && catalogue()],
+    // pkc-js uses a few of Node's modules in the browser.
+    resolve: desktop ? {} : { alias: { assert: 'assert/', buffer: 'buffer/', events: 'events/' } },
+    define: desktop ? {} : { global: 'globalThis', 'process.version': '""', __dirname: '""' },
     server: { port: 5193 },
     worker: { format: 'es' as const },
     optimizeDeps: {

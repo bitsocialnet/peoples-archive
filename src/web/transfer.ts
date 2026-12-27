@@ -12,8 +12,8 @@ import type { PieceStore, Swarm } from 'webtorrent/dist/webtorrent.min.js';
 import { toHex } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import type { SavedFile } from '../bridge.ts';
-import { addressServer, readerTrackers } from '../lib/network.ts';
-import { MAX_TORRENT, bare, isShared, piecesOf, readTorrent, sha1, textFile } from '../lib/torrent.ts';
+import { addressServer } from '../lib/network.ts';
+import { MAX_TORRENT, bare, fileOf, isShared, piecesOf, readTorrent, sha1 } from '../lib/torrent.ts';
 import type { Bytes, Span, Torrent, TorrentFile } from '../lib/torrent.ts';
 import { Exchange } from './exchange.ts';
 import type { Holder } from './exchange.ts';
@@ -28,7 +28,6 @@ export type Report = (news: { event: string; bytes?: number; done?: number; tota
 // had them. The Mac app can only take whole pieces, so they are worth passing on.
 export type Contents = { text: Bytes; torrent: Bytes; ends: Map<number, Bytes> };
 
-const trackers = (import.meta.env.VITE_TRACKERS ?? readerTrackers.join(' ')).split(' ').filter(Boolean);
 const stun = import.meta.env.VITE_STUN ?? addressServer;
 
 const pause = (ms: number, signal: AbortSignal) =>
@@ -114,7 +113,7 @@ const storeFor = (have: Map<number, Bytes>) =>
     destroy: PieceStore['destroy'] = this.close;
   };
 // It loads the first time somebody gets or shares a book. Some browsers turn WebRTC off.
-async function connect(): Promise<WebTorrent | null> {
+async function connect(trackers: string[]): Promise<WebTorrent | null> {
   if (!trackers.length || !('RTCPeerConnection' in window)) return null;
   const { default: Client } = await import('webtorrent/dist/webtorrent.min.js');
   return new Client({
@@ -127,7 +126,7 @@ async function connect(): Promise<WebTorrent | null> {
     tracker: { rtcConfig: { iceServers: stun ? [{ urls: stun }] : [] } },
   });
 }
-function join(client: WebTorrent, torrent: string | Bytes, have: Map<number, Bytes>, onError: () => void): Swarm {
+function join(client: WebTorrent, trackers: string[], torrent: string | Bytes, have: Map<number, Bytes>, onError: () => void): Swarm {
   client.on('error', onError);
   const swarm = client.add(torrent, { announce: trackers, deselect: true, store: storeFor(have), storeCacheSlots: 0 });
   swarm.on('error', onError);
@@ -150,12 +149,12 @@ async function checked(text: Bytes, file: TorrentFile): Promise<Bytes> {
 // The part of the text that one piece holds.
 const within = ({ start, end }: Span, { offset, bytes }: TorrentFile) => ({ from: Math.max(0, start - offset), to: Math.min(bytes, end - offset) });
 
-export async function download(book: Named, report: Report, signal: AbortSignal): Promise<{ file: SavedFile; contents: Contents }> {
+export async function download(book: Named, trackers: string[], report: Report, signal: AbortSignal): Promise<{ file: SavedFile; contents: Contents }> {
   report({ event: 'connecting' });
   // Whoever is first ends the other attempt.
   const own = new AbortController();
   const both = AbortSignal.any([signal, own.signal]);
-  const client = await connect().catch(() => null);
+  const client = await connect(trackers).catch(() => null);
   const have = new Map<number, Bytes>();
   let broken = false;
   let problem = 'timeout';
@@ -166,13 +165,13 @@ export async function download(book: Named, report: Report, signal: AbortSignal)
     });
     signal.throwIfAborted();
     if (!client && !listed) throw Error(problem);
-    const swarm = client ? join(client, listed ? bare(listed) : book.btih, have, () => (broken = true)) : undefined;
+    const swarm = client ? join(client, trackers, listed ? bare(listed) : book.btih, have, () => (broken = true)) : undefined;
     // Before anybody connects: the first reader may already be sending the file list.
     const exchange = swarm && new Exchange(swarm);
     // Without the archive, a reader who has the book also has its file list.
     if (!listed && !(await until(() => broken || !!swarm?.ready, GRACE, both))) throw Error(problem);
     const torrent = listed ?? (await readTorrent(swarm?.torrentFile ?? new Uint8Array(), book));
-    const file = textFile(torrent, book);
+    const file = fileOf(torrent, book, 'text');
     if (!file.sha1) throw Error('integrity');
     const spans = piecesOf(torrent, file);
 
@@ -260,12 +259,12 @@ export async function download(book: Named, report: Report, signal: AbortSignal)
   }
 }
 
-export async function share(book: Named, { text, torrent: raw, ends }: Contents, report: Report, signal: AbortSignal): Promise<{ uploaded: number }> {
+export async function share(book: Named, { text, torrent: raw, ends }: Contents, trackers: string[], report: Report, signal: AbortSignal): Promise<{ uploaded: number }> {
   report({ event: 'connecting' });
   const torrent = await readTorrent(raw, book);
-  const file = textFile(torrent, book);
+  const file = fileOf(torrent, book, 'text');
   await checked(text, file);
-  const client = await connect().catch(() => null);
+  const client = await connect(trackers).catch(() => null);
   if (!client) throw Error('browser');
   try {
     const have = new Map(ends);
@@ -274,7 +273,7 @@ export async function share(book: Named, { text, torrent: raw, ends }: Contents,
     }
     signal.throwIfAborted();
     let broken = false;
-    const swarm = join(client, bare(torrent), have, () => (broken = true));
+    const swarm = join(client, trackers, bare(torrent), have, () => (broken = true));
     const exchange = new Exchange(swarm, text);
     if (!(await until(() => broken || swarm.ready, GRACE, signal)) || broken) throw Error('worker');
     report({ event: 'seeding' });

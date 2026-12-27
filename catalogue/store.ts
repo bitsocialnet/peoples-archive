@@ -1,4 +1,4 @@
-// A searchable copy of one large catalogue, in SQLite. It is only a cache:
+// A searchable copy of one list, in SQLite. It is only a cache:
 // deleting it costs nothing but the time to read the parts again.
 //
 // The Mac app runs this on Node's SQLite and the web app on SQLite compiled for
@@ -7,15 +7,15 @@
 // Books keep the catalogue's order, most used first, as their row number. The
 // word index returns rows in that order, so the first page of a search never
 // has to look at, or sort, every match.
-import { PART_ROWS, fromHex, readManifest, toHex } from './format.ts';
-import type { Book, Manifest, Part } from './format.ts';
+import { PART_ROWS, formatNames, fromHex, readManifest, toHex } from './format.ts';
+import type { Book, Format, ListedFile, Manifest, Part } from './format.ts';
 
 export type Value = string | number | Uint8Array;
 export type Row = Record<string, unknown>;
 export type Statement = { run: (...values: Value[]) => unknown; get: (...values: Value[]) => Row | undefined; all: (...values: Value[]) => Row[] };
 export type Database = { exec: (sql: string) => unknown; prepare: (sql: string) => Statement; close: () => void };
 
-const PAGE = 60;
+export const PAGE = 60;
 const periods: readonly (readonly [number, number])[] = [
   [1450, 1799],
   [1800, 1849],
@@ -33,18 +33,23 @@ export type Order = keyof typeof orders;
 export const isOrder = (v: unknown): v is Order => typeof v === 'string' && Object.hasOwn(orders, v);
 
 // `text` is what someone typed. An empty value leaves a filter out.
-export type Filters = { text: string; language: string; period: number | ''; author: string };
+export type Filters = { text: string; language: string; period: number | ''; author: string; format: Format | '' };
 export type Query = Filters & { order: Order; offset: number };
-export const facetNames = ['language', 'period', 'author'] as const;
+export const facetNames = ['language', 'period', 'author', 'format'] as const;
 export type FacetName = (typeof facetNames)[number];
 export type Facet = [value: string | number, books: number][];
+export const facetLimits: Record<FacetName, number> = { language: 8, period: 5, author: 13, format: formatNames.length };
 export type StoredBook = Book & { n: number };
 export type Found = { rows: StoredBook[]; total: number };
+// `whole` also counts the books that another list already shows.
+type Asked = Partial<Query> & { limit?: number; whole?: boolean };
+const bit = (format: Format) => 1 << formatNames.indexOf(format);
 
 export class Store {
   readonly manifest: Manifest;
   parts: number;
   ready: number;
+  private hidden = 0;
   private readonly db: Database;
   private readonly withdrawn: Set<string>;
   private readonly statements = new Map<string, Statement>();
@@ -55,10 +60,13 @@ export class Store {
     this.db.exec(`CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS part (i INTEGER PRIMARY KEY, sha256 TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS book (n INTEGER PRIMARY KEY, id TEXT NOT NULL, title TEXT NOT NULL,
-        author TEXT NOT NULL, volume TEXT NOT NULL, year INTEGER NOT NULL, language TEXT NOT NULL, btih BLOB NOT NULL);
+        author TEXT NOT NULL, volume TEXT NOT NULL, year INTEGER NOT NULL, language TEXT NOT NULL, btih BLOB NOT NULL,
+        formats INTEGER NOT NULL, files TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS by_year ON book (year, n);
       CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(line, content='', detail=none, columnsize=0,
-        prefix='1 2 3', tokenize='unicode61 remove_diacritics 2');`);
+        prefix='1 2 3', tokenize='unicode61 remove_diacritics 2');
+      CREATE TEMP TABLE hidden (n INTEGER PRIMARY KEY);
+      CREATE TEMP TABLE other (id TEXT PRIMARY KEY) WITHOUT ROWID;`);
     this.withdrawn = new Set(this.manifest.withdrawn);
     // The parts already here must be the ones this manifest starts with.
     const known = this.db.prepare('SELECT sha256 FROM part ORDER BY i').all();
@@ -78,15 +86,16 @@ export class Store {
   insert(books: readonly Book[]): void {
     const part = this.next;
     if (!part || books.length !== part.count) throw Error('Part integrity');
-    const book = this.prepare('INSERT INTO book VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const book = this.prepare('INSERT INTO book VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const words = this.prepare('INSERT INTO words (rowid, line) VALUES (?, ?)');
     this.db.exec('BEGIN');
     try {
       books.forEach((b, i) => {
         if (this.withdrawn.has(b.btih)) return;
         const n = this.parts * PART_ROWS + i + 1;
-        book.run(n, b.id, b.title, b.author, b.volume, b.year, b.language, fromHex(b.btih));
-        words.run(n, `${b.title} ${b.author} ${b.volume} ${b.year}`);
+        const formats = b.formats.reduce((all, format) => all | bit(format), 0);
+        book.run(n, b.id, b.title, b.author, b.volume, b.year, b.language, fromHex(b.btih), formats, b.files ? JSON.stringify(b.files) : '');
+        words.run(n, `${b.title} ${b.author} ${b.volume} ${b.year || ''}`);
       });
       this.prepare('INSERT INTO part VALUES (?, ?)').run(this.parts, part.sha256);
       this.db.exec('COMMIT');
@@ -111,12 +120,54 @@ export class Store {
     const row = this.prepare('SELECT * FROM book WHERE n = ?').get(n);
     return row && this.row(row);
   }
-  private row(row: Row): StoredBook {
-    return { ...(row as StoredBook), btih: toHex(row.btih as Uint8Array) };
+  rows(after: number): StoredBook[] {
+    return this.prepare('SELECT * FROM book WHERE n > ? ORDER BY n LIMIT 5000')
+      .all(after)
+      .map((row) => this.row(row));
+  }
+  private row({ formats, files, ...row }: Row): StoredBook {
+    return {
+      ...(row as StoredBook),
+      btih: toHex(row.btih as Uint8Array),
+      formats: formatNames.filter((name) => Number(formats) & bit(name)),
+      ...(files ? { files: JSON.parse(String(files)) as ListedFile[] } : {}),
+    };
+  }
+
+  // What another list needs to know to find the books that are in both.
+  *ids(): Generator<string> {
+    let last = 0;
+    for (;;) {
+      const rows = this.prepare('SELECT n, id FROM book WHERE n > ? ORDER BY n LIMIT 20000').all(last);
+      if (!rows.length) return;
+      for (const row of rows) yield String(row.id);
+      last = Number(rows[rows.length - 1].n);
+    }
+  }
+  // The rows after `since` whose book is one of these.
+  matches(ids: Iterable<string>, since = 0): { n: number; id: string }[] {
+    this.db.exec('BEGIN; DELETE FROM other;');
+    const insert = this.prepare('INSERT OR IGNORE INTO other VALUES (?)');
+    for (const id of ids) insert.run(id);
+    this.db.exec('COMMIT');
+    const rows = this.prepare('SELECT b.n, b.id FROM book b CROSS JOIN other o ON o.id = b.id WHERE b.n > ?').all(since);
+    this.db.exec('DELETE FROM other');
+    return rows.map(({ n, id }) => ({ n: Number(n), id: String(id) }));
+  }
+  // Books that a list before this one already shows.
+  hide(rows: Iterable<number>): void {
+    this.db.exec('BEGIN; DELETE FROM hidden;');
+    const insert = this.prepare('INSERT OR IGNORE INTO hidden VALUES (?)');
+    for (const n of rows) insert.run(n);
+    this.db.exec('COMMIT');
+    this.hidden = this.count('SELECT count(*) AS n FROM hidden');
+  }
+  get size(): number {
+    return this.count('SELECT count(*) AS n FROM book');
   }
 
   // Every word must match; the last may be unfinished.
-  private where({ text = '', language = '', period = '', author = '' }: Partial<Filters>, skip?: FacetName) {
+  private where({ text = '', language = '', period = '', author = '', format = '', whole = false }: Partial<Filters> & { whole?: boolean }, skip?: FacetName) {
     const terms =
       text
         .normalize('NFC')
@@ -130,51 +181,66 @@ export class Store {
     if (language && skip !== 'language') conditions.push({ sql: 'b.language = ?', values: [language] });
     if (between && skip !== 'period') conditions.push({ sql: 'b.year BETWEEN ? AND ?', values: [...between] });
     if (author && skip !== 'author') conditions.push({ sql: 'b.author = ?', values: [author] });
+    if (format && skip !== 'format') conditions.push({ sql: `b.formats & ${bit(format)}`, values: [] });
+    const narrowed = conditions.length > (match ? 1 : 0);
+    const hiding = this.hidden > 0 && !whole;
+    if (hiding) conditions.push({ sql: `${match ? 'w.rowid' : 'b.n'} NOT IN (SELECT n FROM hidden)`, values: [] });
     const from = match ? 'words w CROSS JOIN book b ON b.n = w.rowid' : 'book b';
     return {
       match,
-      narrowed: conditions.length > (match ? 1 : 0),
+      narrowed,
+      hiding,
       sql: 'FROM ' + from + (conditions.length ? ' WHERE ' + conditions.map((c) => c.sql).join(' AND ') : ''),
       values: conditions.flatMap((c) => c.values),
     };
   }
 
-  search({ order = 'used', offset = 0, ...query }: Partial<Query>): Found {
-    const { match, narrowed, sql, values } = this.where(query);
+  search({ order = 'used', offset = 0, limit = PAGE, ...query }: Asked): Found {
+    const { match, narrowed, hiding, sql, values } = this.where(query);
     const by = match && order === 'used' ? 'w.rowid' : orders[order];
-    const rows = this.prepare(`SELECT b.* ${sql} ORDER BY ${by} LIMIT ${PAGE} OFFSET ?`)
-      .all(...values, offset)
+    const rows = this.prepare(`SELECT b.* ${sql} ORDER BY ${by} LIMIT ? OFFSET ?`)
+      .all(...values, limit, offset)
       .map((row) => this.row(row));
     // Counting matches in the word index alone is much faster than visiting the books.
     const total = narrowed
       ? this.count(`SELECT count(*) AS n ${sql}`, ...values)
       : match
-        ? this.count('SELECT count(*) AS n FROM words WHERE words MATCH ?', match)
-        : this.count('SELECT count(*) AS n FROM book');
+        ? this.count('SELECT count(*) AS n FROM words WHERE words MATCH ?' + (hiding ? ' AND rowid NOT IN (SELECT n FROM hidden)' : ''), match)
+        : this.size - (hiding ? this.hidden : 0);
     return { rows, total };
   }
 
-  // How many books each language, period or author would leave. A group ignores
-  // its own choice, so another value can be picked directly.
-  facet(name: FacetName, query: Partial<Filters>): Facet {
-    const columns: Record<FacetName, [string, number]> = {
-      language: ['b.language', 8],
-      period: [`CASE ${periods.map(([, to], i) => `WHEN b.year <= ${to} THEN ${i}`).join(' ')} END`, periods.length],
-      author: ['b.author', 13],
+  // How many books each language, period, author or format would leave. A group
+  // ignores its own choice, so another value can be picked directly. `values`
+  // asks for these ones alone, however few books they have.
+  facet(name: FacetName, query: Partial<Filters> & { whole?: boolean }, values?: readonly (string | number)[]): Facet {
+    const { match, narrowed, hiding, sql, values: asked } = this.where(query, name);
+    // Over the whole list this takes a moment, so the answer is kept.
+    if (match || narrowed || !this.complete || values) return this.groups(name, sql, asked, values);
+    const kept = this.prepare('SELECT value FROM kept WHERE name = ?').get(name);
+    const result = kept ? (JSON.parse(String(kept.value)) as Facet) : this.groups(name, 'FROM book b', []);
+    if (!kept) this.prepare('INSERT INTO kept VALUES (?, ?)').run(name, JSON.stringify(result));
+    if (!hiding) return result;
+    const less = new Map(this.groups(name, 'FROM hidden h CROSS JOIN book b ON b.n = h.n', [], name === 'format' ? undefined : result.map(([value]) => value)));
+    return result.map(([value, n]): Facet[number] => [value, n - (less.get(value) ?? 0)]).filter(([, n]) => n > 0);
+  }
+  private groups(name: FacetName, sql: string, asked: readonly Value[], only?: readonly (string | number)[]): Facet {
+    if (name === 'format') {
+      const sums = this.prepare(`SELECT ${formatNames.map((f) => `sum((b.formats & ${bit(f)}) > 0) AS ${f}`).join(', ')} ${sql}`).get(...asked) ?? {};
+      return formatNames.map((f): Facet[number] => [f, Number(sums[f])]).filter(([value, n]) => n > 0 && (!only || only.includes(value)));
+    }
+    const columns = {
+      language: 'b.language',
+      period: `CASE WHEN b.year = 0 THEN '' ${periods.map(([, to], i) => `WHEN b.year <= ${to} THEN ${i}`).join(' ')} END`,
+      author: 'b.author',
     };
-    const [column, limit] = columns[name];
-    const { match, narrowed, sql, values } = this.where(query, name);
-    // Over the whole catalogue this takes a moment, so the answer is kept.
-    const whole = !match && !narrowed && this.complete;
-    const kept = whole ? this.prepare('SELECT value FROM kept WHERE name = ?').get(name) : undefined;
-    if (kept) return JSON.parse(String(kept.value)) as Facet;
-    const result = this.prepare(`SELECT ${column} AS value, count(*) AS n ${sql} GROUP BY 1 ORDER BY 2 DESC LIMIT ${limit}`)
-      .all(...values)
+    const column = columns[name];
+    const picked = only ? `${sql.includes(' WHERE ') ? ' AND' : ' WHERE'} ${column} IN (${only.map(() => '?').join(', ')})` : '';
+    const result = this.prepare(`SELECT ${column} AS value, count(*) AS n ${sql}${picked} GROUP BY 1 ORDER BY 2 DESC LIMIT ${only ? only.length : facetLimits[name]}`)
+      .all(...asked, ...(only ?? []))
       .map((r): Facet[number] => [r.value as string | number, Number(r.n)])
       .filter(([value]) => value !== '');
-    if (name === 'period') result.sort((a, b) => Number(a[0]) - Number(b[0]));
-    if (whole) this.prepare('INSERT INTO kept VALUES (?, ?)').run(name, JSON.stringify(result));
-    return result;
+    return name === 'period' ? result.sort((x, y) => Number(x[0]) - Number(y[0])) : result;
   }
 
   close(): void {

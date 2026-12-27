@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { View } from '../../src/bridge.ts';
+import { readConnections } from '../../src/lib/network.ts';
 import { Controller } from './controller.ts';
 import { isKind } from './items.ts';
 import { Shelf } from './shelf.ts';
@@ -35,9 +36,18 @@ async function start() {
   controller = archive;
   const trial = new Trial(process.resourcesPath, archive);
   archive.trial = trial;
-  const catalogue = otherCatalogue ?? join(process.resourcesPath, 'catalogue');
-  if (catalogue && existsSync(join(catalogue, 'manifest.json')))
-    archive.shelf = new Shelf(catalogue, join(profile, 'search'), join(app.getAppPath(), 'store.cjs'), () => archive.update());
+  const folder = otherCatalogue ?? join(process.resourcesPath, 'catalogue');
+  const code = (name: string) => join(app.getAppPath(), name);
+  const { lists } = (archive.shelf = new Shelf(
+    {
+      ...(folder && existsSync(join(folder, 'manifest.json')) && { catalogue: folder }),
+      search: join(profile, 'search'),
+      settings: join(profile, 'library'),
+      store: code('store.cjs'),
+      network: code('network.mjs'),
+    },
+    () => archive.update(),
+  ));
   await archive.load();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
@@ -66,6 +76,22 @@ async function start() {
         return archive.fetch(arg, key).catch(() => false);
       case 'stop':
         return archive.stop();
+      case 'look':
+        return lists.look(String(arg));
+      case 'add':
+        return lists.add(String(arg));
+      case 'drop':
+        return lists.drop(String(arg));
+      case 'turn':
+        return lists.turn(String(arg), key === true);
+      case 'move':
+        return lists.move(String(arg), Number(key));
+      case 'check':
+        return lists.check();
+      case 'connections':
+        return lists.connections();
+      case 'set-connections':
+        return lists.setConnections(readConnections(arg));
       case 'read-item':
       case 'open-item':
       case 'reveal-item': {

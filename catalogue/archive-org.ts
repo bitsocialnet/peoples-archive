@@ -4,13 +4,14 @@
 //
 //   node catalogue/archive-org.ts [outdir]
 //
-// One compressed file per range of years. A finished range is skipped, so an
-// interrupted run continues where it stopped.
-import { createWriteStream, existsSync, mkdirSync, renameSync } from 'node:fs';
+// Two compressed files per range of years: the books, and which file formats
+// they come in. A finished file is skipped, so an interrupted run continues
+// where it stopped.
+import { createWriteStream, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createGzip } from 'node:zlib';
+import { createGzip, gzipSync } from 'node:zlib';
 
 // United States: works published before January 1, 1931 are in the public domain in 2026.
 export const CUTOFF = 1930;
@@ -69,6 +70,44 @@ async function page(params: Record<string, string>): Promise<Page> {
   }
 }
 
+// Asking for the formats of every book takes hours. Asking which books have a
+// rare format, or lack a common one, takes minutes and says the same. Plain
+// `format` would match single words, so "DjVu" would also find "Djvu XML".
+const pdf = ['Text PDF', 'Image Container PDF', 'Additional Text PDF', 'Grayscale PDF'].map((name) => `format.raw:"${name}"`).join(' OR ');
+const exceptions = {
+  epub: 'format.raw:"EPUB"',
+  daisy: 'format.raw:"Daisy"',
+  noText: 'NOT format.raw:"DjVuTXT"',
+  noPdf: `NOT (${pdf})`,
+  noDjvu: 'NOT format.raw:"DjVu"',
+};
+export type Exceptions = Record<keyof typeof exceptions, string[]>;
+async function formats([from, to]: [number, number], out: string) {
+  const file = join(out, `${from}-${to}.formats.json.gz`);
+  if (existsSync(file)) return;
+  const result: Partial<Exceptions> = {};
+  for (const [name, test] of Object.entries(exceptions)) {
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    let total: number | undefined;
+    do {
+      const data = await page({ q: `${query(from, to)} AND ${test}`, fields: 'identifier', count: '10000', ...(cursor && { cursor }) });
+      total ??= data.total;
+      for (const { identifier } of data.items) ids.push(identifier);
+      cursor = data.cursor;
+    } while (cursor);
+    if (ids.length < total * 0.99) throw Error(`${from}-${to} ${name}: only ${ids.length} of ${total}`);
+    result[name as keyof Exceptions] = ids;
+  }
+  writeFileSync(file, gzipSync(JSON.stringify(result)));
+  console.log(
+    `${from}-${to}  ` +
+      Object.entries(result)
+        .map(([name, ids]) => `${name} ${ids.length.toLocaleString('en-US')}`)
+        .join(', '),
+  );
+}
+
 async function range([from, to]: [number, number], out: string) {
   const file = join(out, `${from}-${to}.ndjson.gz`);
   if (existsSync(file)) return;
@@ -99,7 +138,10 @@ if (import.meta.main) {
   const queue = [...RANGES];
   await Promise.all(
     Array.from({ length: WORKERS }, async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) await range(next, out);
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        await range(next, out);
+        await formats(next, out);
+      }
     }),
   );
 }

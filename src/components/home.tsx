@@ -80,11 +80,26 @@ function Safety({ library: { rows } }: { library: Library }) {
 }
 
 function Size({ library }: { library: Library }) {
-  const { catalogue, rows, indexes } = library;
-  if (catalogue?.count && !catalogue.failed)
-    return <p className='hint'>{`${plural(catalogue.count, 'book')} published up to ${catalogue.rights.publishedUpTo}, out of copyright in the United States.`}</p>;
+  const { catalogue, lists, rows, indexes } = library;
+  const on = lists.filter((l) => l.on && l.ready);
+  if (catalogue?.count && !catalogue.failed) {
+    const [{ rights } = { rights: null }] = on;
+    const what =
+      on.length === 1 && rights
+        ? ` published up to ${rights.publishedUpTo}, out of copyright in the United States`
+        : on.length > 1
+          ? ` in ${plural(on.length, 'list')}`
+          : '';
+    return <p className='hint'>{`${plural(catalogue.count, 'book')}${what}.`}</p>;
+  }
   if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} from ${plural(indexes.length, 'indexer')}.`}</p>;
-  return <p className='hint'>The catalogue couldn’t be loaded. Reload the page to try again.</p>;
+  return (
+    <p className='hint'>
+      {lists.some((l) => l.on)
+        ? 'No books could be loaded. Check your connection, then try again.'
+        : 'Every indexer is turned off. Turn one on, or add one, to see books.'}
+    </p>
+  );
 }
 function Start() {
   return (
