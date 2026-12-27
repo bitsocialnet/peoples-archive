@@ -4621,7 +4621,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"events@npm:^3.3.0":
+"events@npm:3.3.0, events@npm:^3.3.0":
   version: 3.3.0
   resolution: "events@npm:3.3.0"
   checksum: 10c0/d6b6f2adbccbcda74ddbab52ed07db727ef52e31a61ed26db9feb7dc62af7fc8e060defa65e5f8af9449b86b52cc1a1f6a79f2eafcf4e62add2b7a1fa4a432f6
@@ -7727,11 +7727,13 @@ __metadata:
     "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.1.2"
     agentation: "npm:3.1.2"
+    assert: "npm:2.1.0"
     bittorrent-tracker: "npm:11.2.3"
     buffer: "npm:6.0.3"
     cborg: "npm:4.5.8"
     electron: "npm:44.10.1"
     element-source: "npm:0.0.5"
+    events: "npm:3.3.0"
     knip: "npm:6.42.1"
     multiformats: "npm:14.0.7"
     oxfmt: "npm:0.74.0"
