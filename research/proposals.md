@@ -1,6 +1,6 @@
 # Proposals: posting from the web, email sign-up and the pass
 
-December 27, 2026. Parts 1 and 2 and the name in part 3 wait for Tom's decision. Nothing here is built into the apps, and nothing is deployed.
+December 27, 2026. Parts 1 and 2, and the pass's symbol and price, wait for Tom's decision. Nothing here is built into the apps, and nothing is deployed.
 
 ## 1. How people post from the web app
 
@@ -35,8 +35,8 @@ This is not a temporary profile: the person makes it, names it and holds the onl
 
 | | Proposal | Why |
 | --- | --- | --- |
-| Name | Open. See below | It can never be changed after deployment |
-| Symbol | `CPASS`, or `PAGOLD` with the Gold name | Short, and in the style of the other clients' passes |
+| Name | **People's Archive Curator Pass**, with a plain apostrophe | Decided. See below |
+| Symbol | **`CPASS`** | Short, and in the style of the other clients' passes |
 | Price | **$30 for a year, $60 for three** | The contract's standard plans. A vote has to cost enough that buying a hundred of them hurts |
 | Paid in | ETH, at the Chainlink price | Built into the contract |
 
@@ -44,13 +44,9 @@ This is not a temporary profile: the person makes it, names it and holds the onl
 
 **The contract** is [MintPass](https://github.com/bitsocialnet/mintpass), unchanged, as a deployment of its own. A pass cannot be sold or moved, and it ends by itself. Name, symbol, prices and price feed can never be changed after deployment.
 
-### The name (open)
+### The name (decided)
 
-| | For | Against |
-| --- | --- | --- |
-| People's Archive Gold | Matches Seedit Gold. A wallet shows whose pass it is | Sounds like a better library for those who pay, and it gives readers nothing |
-| Curator Pass | Says what it is for | Doesn't say whose it is |
-| **People's Archive Curator Pass** | Does both | Long |
+Tom chose **People's Archive Curator Pass** on December 27, 2026. It says whose pass it is and what it is for. "People's Archive Gold" would have sounded like a better library for those who pay, and the pass gives readers nothing.
 
 ### Where the money goes (decided)
 
@@ -66,6 +62,7 @@ Two things to settle before deployment:
 On December 27, 2026, on a copy of MintPass at `38181a4`, on chains that existed only on one Mac:
 
 - Deployment as "Curator Pass" passes every check of the repository's own script. On a copy of Ethereum's current state it used 2,345,278 gas, about 0.0026 ETH that day. Buying a pass used 145,025.
+- Under its full name, on a plain local chain, the contract returned the right name, symbol and token details.
 - With the burn address as recipient, all of the price arrived there and nothing stayed in the contract.
 - [`@bitsocial/pubsub-voting`](https://github.com/bitsocialnet/pubsub-voting) 0.8.3 accepted the buyer's vote and refused everyone else's.
 - In a test community that asks a question, the buyer posted without being asked, through [`@bitsocial/evm-contract-challenge`](https://github.com/bitsocialnet/evm-contract-challenge) 0.4.0. Someone without a pass was asked.

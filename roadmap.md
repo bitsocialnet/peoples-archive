@@ -76,7 +76,7 @@ Last reviewed December 27, 2026.
 ## Decisions still open
 
 1. **Which slots?** `/fiction/` and `/papers/` are the examples so far. The first catalogue covers every subject, so it needs a general slot such as `/books/`, or has to be split.
-2. **What is the pass called?** [Between](research/proposals.md#3-the-peoples-archive-pass) "People's Archive Gold", "Curator Pass" and "People's Archive Curator Pass". The price is proposed at $30 a year or $60 for three. Name, symbol and price can never change after deployment.
+2. **What does the pass cost?** It is called People's Archive Curator Pass. [Proposed](research/proposals.md#3-the-peoples-archive-pass): symbol `CPASS`, and $30 a year or $60 for three. None of this can change after deployment.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
 5. **How do people post from the web app, and do we need email sign-up?** [Proposed](research/proposals.md#1-how-people-post-from-the-web-app): a key that the person makes and saves in the browser. No email sign-up ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) at launch. If we add it later, someone independent of Forge runs it. Nothing is built until this is decided.
