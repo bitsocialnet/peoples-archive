@@ -156,8 +156,8 @@ export type Library = {
   search: (query: Question) => Promise<FoundBooks | false>;
   facets: (query: Omit<Question, 'order' | 'offset'>) => Promise<Facets | false>;
   onChange: (fn: (view: View) => void) => void;
-  // A picture of the cover. archive.org is only asked if `archive` allows it.
-  cover: (id: string, at: Place | undefined, archive: boolean) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+  // The cover of the book in row `n` of a list, if one came with the list.
+  cover: (list: string, n: number) => Promise<Uint8Array<ArrayBuffer> | undefined>;
   // Somebody's profile, from wherever a copy is.
   person: (address: string) => Promise<Seen>;
 };

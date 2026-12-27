@@ -21,7 +21,7 @@ const btih = '91e127c5341f6ca17909ac475f40533782edf335';
 const folder = join(profile, 'library/items', btih);
 const number = (text: string) => Number(text.replace(/\D/g, ''));
 
-async function covers(page: Page, which: 'All' | 'Built in') {
+async function covers(page: Page, which: 'Show' | 'Hide') {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('#set-covers label', { hasText: which }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
@@ -36,9 +36,8 @@ async function browse(session: Session) {
   // The app opens on the home page. A search there leads to the list.
   await page.locator('.card').first().waitFor();
   console.log('Home page after', Date.now() - started, 'ms');
-  // Covers that came with the app. Nothing asks archive.org for more until the last part.
-  await covers(page, 'Built in');
-  if (manifest.covers.length) await page.locator('.card .cover img').first().waitFor();
+  // Nothing asks archive.org for covers until the last part.
+  await covers(page, 'Hide');
   await page.locator('#home-query').fill('dictionary');
   await page.keyboard.press('Enter');
   await books.first().waitFor();
@@ -122,7 +121,7 @@ async function browse(session: Session) {
   await capture('library-keep');
   const site = join(profile, 'peoples-archive');
   const { files } = JSON.parse(readFileSync(join(site, 'files.json'), 'utf8')) as { files: string[] };
-  const listed = [...manifest.parts.map((p) => p.sha256 + '.part'), ...manifest.covers.map((c) => c.sha256 + '.covers'), 'manifest.json'];
+  const listed = [...manifest.parts.map((p) => p.sha256 + '.part'), 'manifest.json'];
   assert.deepEqual(readdirSync(join(site, 'catalogue')).sort(), listed.sort());
   for (const file of files) assert.ok(readFileSync(join(site, file)).length, file);
   console.log('Saved the website ·', files.length, 'files and the list of books');
@@ -145,15 +144,14 @@ async function browse(session: Session) {
 
 async function download({ page, capture }: Session) {
   const button = buttons(page);
-  // These books are too far down the list for the covers that came with the app.
   await page.locator('#query').fill('huckleberry');
   await page
     .locator('#results .book', { hasText: /huckleberry/i })
     .first()
     .waitFor();
-  const pictures = await page.locator('#results .cover img').count();
-  await covers(page, 'All');
-  await page.waitForFunction((n) => document.querySelectorAll('#results .cover img').length > n, pictures, { timeout: 30000 });
+  assert.equal(await page.locator('.cover img').count(), 0);
+  await covers(page, 'Show');
+  await page.locator('#results .pictured img').first().waitFor({ timeout: 30000 });
   await capture('library-covers');
   await page.locator('#query').fill('rays of the eastern star');
   await page

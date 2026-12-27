@@ -34,7 +34,7 @@ The app comes with a [catalogue](catalogue/README.md) of scanned books from the 
 
 Choose a format: every book has a PDF and plain text, about two in three have DjVu, and some have EPUB. Lists from other indexers can also have MOBI, comics and more. The app asks other readers first, then archive.org for the pieces nobody else has. Every piece is checked against the torrent in the catalogue, so it does not matter who sent it. If the archive changes or removes a book, readers who kept the listed version can still pass it on.
 
-Covers come from the book list, from your own computer or from archive.org, in that order. Books without a useful picture get a cloth cover drawn by the app. In **Settings** you can stop the app from asking archive.org for them.
+Covers are links to archive.org's own pictures, like images on any website. None are stored in this project. Books without a useful picture get a cloth cover drawn by the app, and so does every book if you hide covers in **Settings** or archive.org is down.
 
 ## When an Indexer Goes Offline
 
@@ -194,7 +194,7 @@ Parts of it can. A website or its domain can be taken, a community can remove a 
 
 ### Can other people see what I read?
 
-Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for books and covers, which shows it which books you look at. You can turn covers from archive.org off. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add an indexer or open a profile, the servers that look it up see your IP address and what you asked for. In the trial, every peer is on your own Mac.
+Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for books and covers, which shows it which books you look at. You can hide covers. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add an indexer or open a profile, the servers that look it up see your IP address and what you asked for. In the trial, every peer is on your own Mac.
 
 ## Development
 

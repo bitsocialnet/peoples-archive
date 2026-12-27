@@ -752,12 +752,10 @@ h1 {
   border-radius: 3px;
   outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
   outline-offset: -1px;
-  animation: arrive 0.2s;
 }
-@keyframes arrive {
-  from {
-    opacity: 0;
-  }
+/* On its way, or an empty page after all. */
+.cover:not(.pictured) img {
+  opacity: 0;
 }
 .cloth-0 {
   background: var(--cloth-0);
@@ -859,7 +857,7 @@ h1 {
   transform: translateY(-3px);
 }
 .tile[aria-pressed='true'] .cover:not(.pictured),
-.tile[aria-pressed='true'] .cover img {
+.tile[aria-pressed='true'] .pictured img {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

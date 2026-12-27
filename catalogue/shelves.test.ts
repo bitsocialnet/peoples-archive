@@ -8,7 +8,7 @@ import { SCHEMA, decodePart, encodePart, validBook } from './format.ts';
 import type { Book, Format } from './format.ts';
 import { Shelves } from './shelves.ts';
 import type { FoundBook } from './shelves.ts';
-import { decodePack, encodePack, imageType, packFor } from './covers.ts';
+import { decodePack, encodePack, imageType, packFor, pictureAt } from './covers.ts';
 
 const make = (id: string, title: string, year: number, formats: Format[] = ['pdf', 'text'], author = 'Ann Author'): Book => ({
   id,
@@ -134,6 +134,10 @@ test('files of other torrents survive a round trip, and unsafe ones are refused'
   assert.equal(validBook({ ...large[0], id: btih }), false);
 });
 
+test('links to the archive’s picture only for books it scanned, and not for a notice', () => {
+  assert.equal(pictureAt('emma00aust'), 'https://archive.org/cors/emma00aust/__ia_thumb.jpg');
+  for (const id of ['', 'a..b', '../x', 'a/b', 'a?b', 'a'.repeat(40), 'a'.repeat(40) + '.12', 'emma00austgoog']) assert.equal(pictureAt(id), undefined, id);
+});
 test('covers are packed in order, and only pictures come out', () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]);
   const pack = encodePack([jpeg, undefined, new TextEncoder().encode('<svg onload="x">'), jpeg]);

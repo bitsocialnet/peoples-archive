@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
-    "catalogue/{archive-org,build,covers-archive-org}.ts",
+    "catalogue/{archive-org,build}.ts",
     "cross-app/{actor,check,collect,identity,indexer,infinipedia,relay,snapshot}.ts",
     "desktop/src/{main,preload,store-worker,network-worker,host-worker}.ts",
     "desktop/lab/*.ts",

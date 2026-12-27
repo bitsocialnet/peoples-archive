@@ -3,17 +3,16 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { pictureAt } from '../../catalogue/covers.ts';
 import { isFormat } from '../../catalogue/format.ts';
 import { optionNames } from '../../src/bridge.ts';
 import type { View } from '../../src/bridge.ts';
 import { FileLists } from '../../src/lib/formats.ts';
 import { readConnections } from '../../src/lib/network.ts';
 import { indexerGuide } from '../../src/lib/project.ts';
-import { Covers } from '../../indexers/covers.ts';
 import { Controller } from './controller.ts';
 import type { Private } from './kubo.ts';
 import { People, readAbout } from './people.ts';
-import { pictures } from './pictures.ts';
 import { Shelf } from './shelf.ts';
 import { saveSite } from './site.ts';
 import { Trial } from './trial.ts';
@@ -174,13 +173,8 @@ async function start() {
     },
     () => archive.update(),
   ));
-  // The interface may not reach the network, and neither may its session. Covers and file sizes have one of their own.
-  const outside = session.fromPartition('covers');
-  const covers = new Covers({
-    ...pictures(join(profile, 'covers')),
-    packed: (list, n) => lists.cover(list, n),
-    fetch: (url, init) => outside.fetch(url, init),
-  });
+  // File sizes have a session of their own, because the interface's may only show pictures.
+  const outside = session.fromPartition('sizes');
   archive.fileLists = new FileLists((url, init) => outside.fetch(url, init));
   const people = (archive.people = new People({
     program: join(process.resourcesPath, 'native/ipfs'),
@@ -194,7 +188,10 @@ async function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on('will-download', (event) => event.preventDefault());
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_details, callback) => callback({ cancel: true }));
+  // The interface may not reach the network, except to show the archive's covers.
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, ({ url, resourceType }, callback) =>
+    callback({ cancel: resourceType !== 'image' || url !== pictureAt(url.split('/')[4] ?? '') }),
+  );
 
   ipcMain.handle('archive:action', async ({ sender, senderFrame }, action: unknown, arg: unknown, key: unknown) => {
     if (!window || window.isDestroyed() || sender !== window.webContents || senderFrame !== window.webContents.mainFrame || senderFrame.url !== origin) return false;
@@ -214,11 +211,8 @@ async function start() {
         return archive.search(arg).catch(() => false);
       case 'facets':
         return archive.facets(arg).catch(() => false);
-      case 'cover': {
-        const { at, archive: mayAsk } = (key ?? {}) as { at?: { list?: unknown; n?: unknown }; archive?: unknown };
-        const place = typeof at?.list === 'string' && Number.isSafeInteger(at.n) ? { list: at.list, n: Number(at.n) } : undefined;
-        return typeof arg === 'string' ? covers.get(arg, place, mayAsk === true) : undefined;
-      }
+      case 'cover':
+        return typeof arg === 'string' && Number.isSafeInteger(key) ? lists.cover(arg, Number(key)).catch(() => undefined) : undefined;
       case 'sizes':
         return archive.sizes(arg, key).catch(() => false);
       case 'fetch':

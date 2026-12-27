@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 
 // The Mac app reads its catalogue and everything else through its own bridge,
-// so its interface may not connect to anything at all.
+// so its interface may not connect to anything. It only shows the archive's covers.
 // The web app talks to whoever has a book or a list: archive.org, the servers that
 // an indexer or the reader named, and other people's computers.
 const policy = (desktop: boolean) =>
@@ -15,7 +15,8 @@ const policy = (desktop: boolean) =>
     "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval'"),
     // React sets a few sizes and the theme's colours through the DOM, which this allows.
     "style-src 'self'",
-    "img-src 'self' data: blob:",
+    // Covers of the books that the Internet Archive scanned.
+    "img-src 'self' data: blob: https://archive.org",
     "font-src 'self'",
     desktop ? "connect-src 'none'" : "connect-src 'self' https: wss: ws://127.0.0.1:* ws://localhost:*",
     desktop ? "worker-src 'none'" : "worker-src 'self'",

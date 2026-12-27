@@ -1,4 +1,8 @@
-// Small covers for books that stand next to each other in a list, in one file.
+// Pictures of covers. A book that the Internet Archive scanned shows the archive's
+// own picture, straight from its address. No picture is copied into this project.
+//
+// An indexer can add pictures for books from other torrents: small covers for
+// books that stand next to each other in the list, in one file.
 // A page of results then needs one request, to a place that serves the list
 // anyway, and nobody else learns which books are on the screen.
 //
@@ -25,8 +29,11 @@ export function isWhitePage(pixels: Uint8ClampedArray): boolean {
   for (let i = 0; i < pixels.length; i += 4) if (Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) > 225) white++;
   return white > (pixels.length / 4) * 0.75;
 }
-// Google's own scans have names like "emma00austgoog", and always start with the notice.
-export const hasNotice = (id: string): boolean => id.endsWith('goog');
+// Where the archive has a picture of the first page of a book it scanned. Google's
+// own scans have names like "emma00austgoog", and always start with the notice.
+// Books from other torrents are named by the torrent's ID.
+export const pictureAt = (id: string): string | undefined =>
+  /^[A-Za-z0-9][\w.-]{0,99}$/.test(id) && !id.includes('..') && !/^[a-f0-9]{40}(?:\.|$)|goog$/.test(id) ? `https://archive.org/cors/${id}/__ia_thumb.jpg` : undefined;
 
 export function encodePack(covers: readonly (Uint8Array | undefined)[]): Bytes {
   const sizes = new TextEncoder().encode(JSON.stringify(covers.map((c) => c?.length ?? 0)));

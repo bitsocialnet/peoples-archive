@@ -11,8 +11,8 @@ export type Look = {
   nav: NavName;
   mode: 'system' | 'light' | 'dark';
   size: 'small' | 'medium' | 'large';
-  // Which pictures of covers to show: any, only those that came with a list, or none.
-  covers: 'all' | 'packed' | 'none';
+  // Whether to show pictures of covers.
+  covers: 'all' | 'none';
   theme: string;
   custom: CustomTheme[];
 };
@@ -81,7 +81,7 @@ export const options = {
   nav: ['rail', 'sidebar', 'top'],
   mode: ['system', 'light', 'dark'],
   size: ['small', 'medium', 'large'],
-  covers: ['all', 'packed', 'none'],
+  covers: ['all', 'none'],
 } as const;
 export const MAX_CUSTOM = 24;
 

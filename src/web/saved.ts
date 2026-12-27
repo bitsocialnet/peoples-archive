@@ -82,20 +82,3 @@ export const parts = {
   },
   put: async (sha256: string, data: Uint8Array<ArrayBuffer>): Promise<void> => (await caches.open('lists')).put(partName(sha256), new Response(data)),
 };
-
-// Covers that were shown before, the oldest first.
-const MAX_PICTURES = 3000;
-const pictureName = (id: string) => new URL('covers/' + encodeURIComponent(id), document.baseURI).href;
-export const pictures = {
-  get: async (id: string): Promise<Uint8Array<ArrayBuffer> | undefined> => {
-    const kept = await caches.match(pictureName(id), { cacheName: 'covers' }).catch(() => undefined);
-    return kept && new Uint8Array(await kept.arrayBuffer());
-  },
-  put: async (id: string, data: Uint8Array<ArrayBuffer>): Promise<void> => {
-    const cache = await caches.open('covers');
-    await cache.put(pictureName(id), new Response(data));
-    if (Math.random() > 0.02) return;
-    const all = await cache.keys();
-    for (const old of all.slice(0, Math.max(0, all.length - MAX_PICTURES))) await cache.delete(old);
-  },
-};

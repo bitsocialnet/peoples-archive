@@ -51,7 +51,8 @@ export async function desktop(
     page.setDefaultTimeout(35000);
     page.on('pageerror', (error) => errors.push(error.message.slice(0, 200)));
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text().slice(0, 200));
+      // Covers are links to archive.org, which most tests can't reach.
+      if (message.type() === 'error' && !message.location().url.startsWith('https://archive.org/cors/')) errors.push(message.text().slice(0, 200));
     });
     await page.waitForLoadState('domcontentloaded');
     assert.equal(await page.evaluate(() => typeof (window as { require?: unknown }).require), 'undefined');

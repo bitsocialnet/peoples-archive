@@ -5,7 +5,6 @@ A list of 1,394,226 scanned books at the Internet Archive that may be shared, ma
 ```sh
 corepack yarn catalogue:fetch   # Fetch the metadata. 15 minutes, 115 MB. Finished ranges are kept.
 corepack yarn catalogue:build   # Build the catalogue. Under a minute, 100 MB.
-corepack yarn catalogue:covers  # Add covers of the 3,000 most used books. Optional, and slow the first time.
 corepack yarn electron:build     # Package it inside the Mac app.
 ```
 
@@ -35,13 +34,13 @@ The third rule matters. The archive's year is sometimes that of the first volume
 | `rights` | Why these books may be shared, in which country, and up to which year. Empty when the publisher says nothing |
 | `count` | Total books in all parts |
 | `parts` | `sha256`, `bytes` and `count` of each part, in order, and an IPFS address if it has one |
-| `covers` | Packs of small covers, for the first books in the list |
+| `covers` | Packs of small covers for books from other torrents, if the publisher adds any. The built-in list has none |
 | `withdrawn` | Torrent IDs the publisher has taken back. A reader hides them |
 
 **A part** is a gzip file of up to 20,000 books, stored as one array per column: `id`, `title`, `author`, `volume`, `year`, `language`, `btih` and `files`. The torrent ID is base64url, and a year of 0 is unknown. For a book at archive.org, `files` holds the formats, because the archive names every file after its item. For any other torrent it holds the format, path and size of each file. Books are in the publisher's order, so the first part can be searched while the others load.
 
 Each part is named by its own digest. It can come from anyone, and a reader can keep every part that a new manifest reuses. [`format.ts`](format.ts) runs in Node and in browsers and refuses anything outside this description.
 
-**Covers.** A pack is a file of about 60 small pictures for books that stand next to each other, described in [`covers.ts`](covers.ts). It is served from the same place as the list, so nobody else learns which books are on the screen. For other archive.org books the apps ask archive.org, unless the reader turned that off, and keep what they get. Most books have no useful picture there: 885,311 of them are scans by Google, which start with Google's own notice. They get a plain cloth cover, drawn by the app.
+**Covers.** For a book at archive.org the apps show the archive's own picture, straight from its address. Nothing is copied into the catalogue. Most books have no useful picture there: 885,311 of them are scans by Google, which start with Google's own notice. They get a plain cloth cover, drawn by the app. An [indexer](../indexers/README.md) can add covers for books from other torrents. They come in packs of about 60 small pictures, described in [`covers.ts`](covers.ts) and served from the same place as the list.
 
 **Several lists at once.** The apps search the reader's lists as one. A book that is in two of them appears once, as the first list describes it. [`shelves.ts`](shelves.ts) does this on the reader's own device.

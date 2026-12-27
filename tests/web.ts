@@ -49,7 +49,8 @@ for (const { book, files } of books) {
   for (const [name, data] of files) writeFileSync(join(temp, 'archive', book.id, name), data);
 }
 const picture = readFileSync(join(home, 'public/apple-touch-icon.png'));
-const catalogue = catalogueOf([...books.map(({ book }) => book), ...comics.books], [undefined, picture]);
+// One comic has a cover that came with the list.
+const catalogue = catalogueOf([...books.map(({ book }) => book), ...comics.books], [...books.map(() => undefined), picture]);
 
 const tracker = new Tracker({ udp: false, http: false, ws: true, stats: false });
 await new Promise<void>((done) => tracker.listen(0, '127.0.0.1', done));
@@ -237,30 +238,29 @@ async function refused(archive: Archive, message: RegExp) {
   await page.getByText('Your books live here').waitFor();
   console.log(`Refused · archive.org ${archive} · nothing saved`);
 }
-// Covers come from the catalogue, then from this browser, then from the archive.
+// Covers are links to the archive's own pictures. Other books can have one in their list.
 async function covered() {
-  const pictures = (page: Page) => page.locator('#results .cover img');
+  const pictures = (page: Page) => page.locator('#results .pictured img');
   const { page, covers } = await reader('online');
   await pictures(page).nth(3).waitFor();
   // Never for books that the archive doesn’t have.
-  assert.deepEqual(covers.toSorted(), [lone.book.id, long.book.id, rich.book.id]);
-  await page.reload();
-  await pictures(page).nth(3).waitFor();
-  assert.equal(covers.length, 3, 'kept in this browser');
+  assert.deepEqual([...new Set(covers)].toSorted(), books.map(({ book }) => book.id).toSorted());
+  const links = await pictures(page).evaluateAll((all) => (all as HTMLImageElement[]).map((image) => new URL(image.src).protocol));
+  assert.deepEqual(links.toSorted(), ['blob:', ...books.map(() => 'https:')]);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.locator('#set-covers label', { hasText: 'None' }).click();
+  await page.locator('#set-covers label', { hasText: 'Hide' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
   assert.equal(await pictures(page).count(), 0);
-  // Someone who doesn’t want the archive to know sees only what came with the catalogue.
-  const shy = await reader('online', () => localStorage.setItem('look', '{"covers":"packed"}'));
-  await pictures(shy.page).first().waitFor();
+  // Someone who doesn’t want the archive to know.
+  const shy = await reader('online', () => localStorage.setItem('look', '{"covers":"none"}'));
+  await shy.page.locator('#results .cover').first().waitFor();
   await shy.page.waitForTimeout(500);
-  assert.deepEqual([await pictures(shy.page).count(), shy.covers], [1, []]);
-  // And without the archive, the others keep their cloth covers.
+  assert.deepEqual([await shy.page.locator('.cover img').count(), shy.covers], [0, []]);
+  // Without the archive, its books keep their cloth covers.
   const cut = await reader('offline');
   await pictures(cut.page).first().waitFor();
   assert.deepEqual([await pictures(cut.page).count(), await cut.page.locator('#results .cover > span').count()], [1, 5]);
-  console.log('Covers · from the catalogue, the archive and this browser, or none');
+  console.log('Covers · linked from the archive, from a list, or none');
 }
 async function story() {
   // One reader gets a book from the archive, reads it, and finds it again later.

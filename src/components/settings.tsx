@@ -246,17 +246,14 @@ function Preferences() {
         name='covers'
         legend='Pictures of covers'
         entries={[
-          ['all', 'All'],
-          ['packed', 'Built in'],
-          ['none', 'None'],
+          ['all', 'Show'],
+          ['none', 'Hide'],
         ]}
       />
       <p className='hint'>
         {look.covers === 'all'
-          ? 'Covers that didn’t come with a list, and file sizes, are fetched from archive.org. It sees your IP address and which books you look at.'
-          : look.covers === 'packed'
-            ? 'Only covers that came with a list, or that you have seen before. Nobody learns which books you look at.'
-            : 'Every book gets a plain cloth cover.'}
+          ? 'Covers and file sizes come straight from archive.org, which sees your IP address and which books you look at.'
+          : 'Every book gets a plain cloth cover, and archive.org isn’t asked about the books you look at.'}
       </p>
       <fieldset className='three'>
         <legend>Navigation</legend>
