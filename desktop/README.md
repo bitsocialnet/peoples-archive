@@ -1,6 +1,6 @@
 # People’s Archive for macOS
 
-The app has two parts. The [built-in library](#built-in-library) searches 1,394,827 public-domain books and downloads them from the public internet. The [private trial](#try-the-private-trial) shows how independent catalogues survive the loss of their publishers, with three Gutenberg texts, real network processes and one physical Mac.
+The app searches a [built-in library](#built-in-library) of 1,394,226 public-domain books and downloads them from the public internet. It reads [other people's book lists](../indexers/README.md) and can host [your profile](#profiles). The [private trial](#try-the-private-trial) shows how independent catalogues survive the loss of their publishers, with three Gutenberg texts, real network processes and one physical Mac.
 
 [Recorded run](example/acceptance.txt) · [Test code](tests/acceptance.py) · [Discovery code](src/bitsocial.ts) · [Torrent worker](python/torrent.py)
 
@@ -13,17 +13,23 @@ The [catalogue](../catalogue/README.md) ships inside the app. On first launch a 
 **Downloads** run in a [Python and libtorrent worker](python/public.py) that is given only an archive.org item name and a torrent ID.
 
 1. It asks archive.org and the public DHT for the torrent’s file list. A list whose ID differs from the catalogue’s is refused.
-2. It picks one file: the scanned pages (PDF) or the plain text. Only the pieces of that file are fetched.
+2. It picks the one file you chose. Only the pieces of that file are fetched.
 3. Readers get a three-second head start. They are found through the DHT, the archive’s trackers and the [WebSocket trackers](../src/lib/network.ts) that browsers use. After that, missing pieces come from archive.org over HTTPS, four requests at a time. Redirects outside archive.org are refused.
-4. Each piece is checked against the torrent, then again as it sits on disk. A PDF must also look like one.
+4. Each piece is checked against the torrent, then again as it sits on disk. The file must also look like its format.
 
-Books are saved in `library/items/<torrent ID>/` with a receipt that says how many bytes came from readers and how many from the archive. **Read text** opens the text in the app and **Open PDF** uses the Mac’s default app. Both check the file’s SHA-256 first.
+Books are saved in `library/items/<torrent ID>/` with a receipt that says how many bytes came from readers and how many from the archive. **Read text** opens the text in the app. Everything else opens in the Mac’s default app for it. Both check the file’s SHA-256 first.
 
 **Share book** offers the saved files to anyone on the public network until you stop it or quit, for at most 24 hours. It works on a copy, so it cannot change your files. While a book downloads, readers can already get pieces from you.
 
 Other readers and archive.org see your IP address. Search terms stay on the Mac. The plain text is machine-read from the scans, so it contains errors.
 
 Set `PA_CATALOGUE` to another folder made by `catalogue/build.ts` to use that one, or to nothing to start without a catalogue.
+
+## Profiles
+
+**People** makes and opens [profiles that people host themselves](../profiles/README.md). [`people.ts`](src/people.ts) starts the Kubo 0.43.2 that ships inside the app, only while you have a profile or follow one. Everything is in `~/Library/Application Support/People’s Archive/people/`. The profile's key is a file there that only your account on the Mac can read. macOS does not encrypt it separately, so use FileVault.
+
+**Settings** has two choices, both off at first: keep running when the window is closed and, with that on, open at login.
 
 ## Try the private trial
 
@@ -69,24 +75,26 @@ The most demanding steps run in the automated test. The interactive trial leaves
 
 ## Rebuild and verify
 
-Building needs Apple silicon, macOS 15 or newer, Node 24.2 or newer and [uv](https://docs.astral.sh/uv/). Run everything from the repository root.
+Building needs Apple silicon, macOS 15 or newer, Node 24.2 or newer, [uv](https://docs.astral.sh/uv/) and Kubo 0.43.2 on PATH as `ipfs`, which is copied into the app. Run everything from the repository root.
 
 ```sh
 corepack yarn install
 corepack yarn electron:build
 ```
 
-The [builder](build.ts) packages the shared [interface](../src), the TypeScript in [src](src) and the [Python workers](python) with Electron 44.10.1. It checks the Electron archive’s SHA-256, adds the fonts and licences, and signs the app ad hoc. It never submits to Apple. The [runtime step](runtime.ts) has uv install CPython 3.11.15 and libtorrent 2.1.1 into `local/`, with the [expected digests](python/requirements.txt). This development build depends on a trusted checkout. Rebuild after changing the code or moving the repo.
+The [builder](build.ts) packages the shared [interface](../src), the TypeScript in [src](src) and the [Python workers](python) with Electron 44.10.1 and Kubo 0.43.2. The app is 565 MB: Electron takes about 300, the catalogue 101 and Kubo 71. It checks the Electron archive’s SHA-256, adds the fonts and licences, and signs the app ad hoc. It never submits to Apple. The [runtime step](runtime.ts) has uv install CPython 3.11.15 and libtorrent 2.1.1 into `local/`, with the [expected digests](python/requirements.txt). This development build depends on a trusted checkout. Rebuild after changing the code or moving the repo.
 
 ### Set up the private trial
 
-The trial and the tests that start private nodes also need Kubo 0.43.2 on PATH as `ipfs`, and the [handoff setup](../handoff/README.md#prepare-and-check-the-existing-projects) for `local/lab-env` and the three pinned texts in `local/readers-sources`. Only the explicit edition setup fetches missing texts.
+The trial and the tests that start private nodes also need the [handoff setup](../handoff/README.md#prepare-and-check-the-existing-projects) for `local/lab-env` and the three pinned texts in `local/readers-sources`. Only the explicit edition setup fetches missing texts.
 
 ### Tests
 
 ```sh
 corepack yarn test
 node desktop/tests/library.ts --network
+node desktop/tests/people.ts
+local/lab-env/bin/python -Bu tests/indexers.py
 local/lab-env/bin/python -Bu desktop/tests/late.py
 local/lab-env/bin/python -Bu desktop/tests/acceptance.py
 node desktop/tests/trial.ts
@@ -95,12 +103,12 @@ local/lab-env/bin/python -Bu desktop/tests/discovery.py "$NATIVE"
 "$NATIVE/python/bin/python3.11" -IBS desktop/tests/public.py "$NATIVE"
 ```
 
-[library.ts](tests/library.ts) drives the built-in library. With `--network` it also downloads one 1901 book of about 300 KB and compares both formats with known digests. It never shares. [public.py](tests/public.py) runs the download worker against a stand-in archive on this Mac: readers only, archive only, a rebuilt item, altered files, missing files, redirects elsewhere and cancellation. [tests/web.ts](../tests/web.ts) runs the same worker against real browsers, in both directions. The other tests run without the catalogue.
+[library.ts](tests/library.ts) drives the built-in library. With `--network` it also downloads one 1901 book of about 300 KB and compares both formats with known digests. It never shares. [public.py](tests/public.py) runs the download worker against a stand-in archive on this Mac: readers only, archive only, a rebuilt item, altered files, missing files, redirects elsewhere and cancellation. [people.ts](tests/people.ts) makes, follows and deletes a profile in the built app, closes its window and opens the profile in a browser. [tests/indexers.py](../tests/indexers.py) posts lists in a private community and adds them in both apps. [tests/web.ts](../tests/web.ts) runs the same worker against real browsers, in both directions. The other tests run without the catalogue.
 
 The tests create private nodes, open real app windows and use separately stored texts. Screenshots go to `local/desktop/screens/`. The [appearance checks](tests/appearance.ts) run inside the one-click trial. They go through every layout and navigation style at two window sizes, then a custom theme and a restart. The [late-seed regression](tests/late.py) launches a replacement only after the first DHT response names a dead seed. The worker checks include swapped catalogues, altered posts, malformed torrents, wrong hashes, cancellation, a corrupted local file and cleanup. The signed posts, keys and CIDs change with each run.
 
 ## Boundaries
 
-The built-in library lists one source, downloads one book at a time and does not resume a cancelled download. Its PDFs may be up to 2 GB. Sharing with people outside this Mac has not been tested, and neither has a download that public readers supplied.
+The app downloads one book at a time and does not resume a cancelled download. A file may be up to 2 GB. Sharing with people outside this Mac has not been tested, and neither has a download that public readers supplied.
 
-The signed catalogues are still a small, local trial. Current limits there are one known directory, three pages, 96 candidate posts, 24 indexers, 192 KiB per snapshot, 256 rows per snapshot, one transfer at a time and 16 MiB per Gutenberg text. Messages are limited to 64 posts and 200 direct replies. The app reads messages but cannot post, and it cannot restart an indexer that went offline. The development trial uses separate keys, processes and stores under one operator. It demonstrates loss of publishers while the directory, routing infrastructure, catalogue replicas and a seed survive. It does not establish independent adoption, public reachability, redundancy across machines, directory succession, permanent availability or Anna’s Archive scale. The earlier [cross-app citation demonstration](../cross-app/README.md) remains separate. No public service, registry update or public swarm is involved.
+The trial’s signed catalogues are small and local. Its limits are one known directory, three pages, 96 candidate posts, 24 indexers, 192 KiB per snapshot, 256 rows per snapshot, one transfer at a time and 16 MiB per Gutenberg text. Messages are limited to 64 posts and 200 direct replies. The app reads messages but cannot post in a community, and it cannot restart an indexer that went offline. The development trial uses separate keys, processes and stores under one operator. It demonstrates loss of publishers while the directory, routing infrastructure, catalogue replicas and a seed survive. It does not establish independent adoption, public reachability, redundancy across machines, directory succession, permanent availability or Anna’s Archive scale. The earlier [cross-app citation demonstration](../cross-app/README.md) remains separate. No public service, registry update or public swarm is involved.

@@ -24,15 +24,17 @@
 
 People’s Archive is a desktop app for finding, checking and keeping books. Independent indexers publish the catalogues. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. Readers talk about the books in ordinary [Bitsocial](https://bitsocial.net) communities.
 
-**Early preview.** The Mac app can search 1.39 million public-domain books and download them. The part that makes it ownerless, independent indexers and the social layer, still runs only on a private network the app starts for itself. A web app searches the same catalogue and downloads plain text, but it is not online yet. There is no installer.
+**Early preview.** The Mac app and the web app search 1.39 million public-domain books and download them. Both can add book lists from any Bitsocial community, and the Mac app can host your profile. Those parts are tested on private networks only: there is no public community of ours yet, the web app is not online, and there is no installer.
 
 ## 1.39 Million Books to Start With
 
-[![A search for Jane Austen showing 241 books. Sense and Sensibility is selected, with a choice of scanned pages or plain text and a Download button.](docs/readme/library.webp)](#try-it-on-a-mac)
+[![A search for Jane Austen showing 241 books with their covers. The 1894 Pride and Prejudice with the peacock binding is selected, with its formats and file sizes and a Download button.](docs/readme/library.webp)](#try-it-on-a-mac)
 
 The app comes with a [catalogue](catalogue/README.md) of scanned books from the Internet Archive that are out of copyright in the United States. Results appear as you type, and your searches never leave your computer.
 
-Choose the scanned pages or the plain text. The app asks other readers first, then archive.org for the pieces nobody else has. Every piece is checked against the torrent in the catalogue, so it does not matter who sent it. If the archive changes or removes a book, readers who kept the listed version can still pass it on.
+Choose a format: every book has a PDF and plain text, about two in three have DjVu, and some have EPUB. Lists from other indexers can also have MOBI, comics and more. The app asks other readers first, then archive.org for the pieces nobody else has. Every piece is checked against the torrent in the catalogue, so it does not matter who sent it. If the archive changes or removes a book, readers who kept the listed version can still pass it on.
+
+Covers come from the book list, from your own computer or from archive.org, in that order. Books without a useful picture get a cloth cover drawn by the app. In **Settings** you can stop the app from asking archive.org for them.
 
 ## When an Indexer Goes Offline
 
@@ -44,6 +46,8 @@ Here First Editions is gone. Its signed announcement is still on Bitsocial, but 
 
 Your last verified copy of each catalogue stays searchable offline. **Seed book** shares a book you have downloaded, for up to 24 hours, so the next reader can get it from you.
 
+**Add an indexer** takes the address of any Bitsocial community and shows the book lists posted there. The app says whether the community is made for book lists, judging by its own settings and posts, and leaves the choice to you. You decide which lists to search and in what order. You can turn off or remove any of them, including the built-in one. **To publish a list of your own, follow the [indexer guide](indexers/README.md).**
+
 ## What Readers Say
 
 **Is this the right *Frankenstein*?** Mary Shelley published it in 1818 and revised it in 1831. Many listings do not say which text you are getting. A reader who knows can answer once, and the answer stays with the edition.
@@ -53,6 +57,20 @@ Your last verified copy of each catalogue stays searchable offline. **Seed book*
 A post that links to an exact edition appears beside that book, even if the thread began under another one. The posts are normal Bitsocial posts, so nobody needs this app to write one. In a [separate experiment](cross-app/README.md), corrections written in Seedit and 5chan reached the right edition this way.
 
 Every message is signed. The app checks the signature and shows part of the author’s key next to the name they chose.
+
+## A Profile Nobody Can Take Away
+
+![The People page. A test profile called Ada has two notes, a box to write another, and buttons to copy the address and save the key.](docs/readme/people.webp)
+
+In the Mac app, **People** makes a profile that runs on your own computer: a name, a few lines and short notes. There is no email, no account and no company behind it. Searching, downloading and reading never need one.
+
+You don't have to stay online. People who follow you keep your last version and pass it on, and every profile shows when it was last online. Before you make one, the app explains what others can see, including your IP address, and how to show less. The [profile guide](profiles/README.md) covers what the node uses, running it on your own server, and what does not work yet.
+
+## Keep It Alive
+
+- **Install the web app.** It opens without a connection, and also after its website is gone.
+- **Host a mirror.** The site is a folder of plain files, about 110 MB with the list of books. The app can save it for you, and the [mirror guide](MIRROR.md) says where to put it.
+- **Publish a list,** or share the books you have.
 
 ## Make It Yours
 
@@ -71,9 +89,10 @@ Open **Settings** (**⌘,**) to choose how you browse. Changes show at once.
 
 ## Try It on a Mac
 
-You need Apple silicon, macOS 15 or newer, Node 24.2 or newer and [uv](https://docs.astral.sh/uv/). There is no installer, so the app is built from this checkout.
+You need Apple silicon, macOS 15 or newer, Node 24.2 or newer, [uv](https://docs.astral.sh/uv/) and [Kubo](https://github.com/ipfs/kubo#readme) 0.43.2. There is no installer, so the app is built from this checkout.
 
 ```sh
+brew install uv kubo
 corepack yarn install
 corepack yarn electron
 ```
@@ -102,11 +121,19 @@ corepack yarn start
 
 This opens `https://peoples-archive.localhost`. The 100,000 most used books load first, about 7 MB, and you can load the rest from the bottom of the page. The search runs inside the browser, so nobody else sees it.
 
-It has the same layouts, themes and settings as the Mac app, but no trial or messages.
+It has the same layouts, themes and settings as the Mac app, but it cannot host a profile and has no trial.
 
-**Download plain text** gets a book from other readers over [WebTorrent](https://webtorrent.io), or from archive.org when none of them has it. The text is checked against the torrent in the catalogue, then kept in the browser. You can read it offline while the page is open, save it as a file, or share it for as long as the page stays open. Scanned pages need the Mac app.
+**Download** gets a book from other readers over [WebTorrent](https://webtorrent.io), or from archive.org when none of them has it. The file is checked against the torrent in the catalogue, then kept in the browser. You can read text and PDF there, also offline, and save any format as a file. You share it for as long as the page stays open, if you choose to.
 
-Browsers and the Mac app can give each other books. They find each other through two public WebTorrent trackers that other people run. Those trackers, archive.org and the readers you connect to can see your IP address and which book it is about.
+| | Browser | Mac app |
+| --- | --- | --- |
+| Formats | All, up to 256 MB a file | All, up to 2 GB a file |
+| Opens by itself | Plain text, PDF | Plain text. Other programs open the rest |
+| PDF from archive.org | Slow, minutes for a large one | Fast |
+| Books from other indexers | Only from people whose program supports WebTorrent | From any BitTorrent program |
+| Communities and profiles on a home computer | [Only with help from a seeder](profiles/README.md#in-a-browser) | More often |
+
+Browsers and the Mac app can give each other books. They find each other through two public WebTorrent trackers that other people run. Those trackers, archive.org and the readers you connect to can see your IP address and which book it is about. [Who runs what](profiles/README.md#who-helps-computers-find-each-other), and you can change it.
 
 ## How It Works
 
@@ -138,12 +165,12 @@ You can replay two of them in a browser without installing anything. Download [c
 
 ## What Is Missing
 
-- **Public indexers.** The large catalogue ships inside the app. Someone has to run the first public community and indexers, so that new lists arrive without an app update and nobody controls them.
+- **A public community.** Someone has to run the first one, and at least two people should publish lists in it. Everything about indexers and profiles is tested on private networks only.
+- **Seeders.** Browsers can't connect to most home computers. A few people with servers have to run a [seeder](profiles/README.md#in-a-browser).
 - **More readers sharing.** In our tests every public book came from archive.org, because no reader was sharing it. **Share book** changes that one book at a time.
-- **Writing from the app.** It reads messages but cannot post yet. Use another Bitsocial app to write one.
-- **Restarting an indexer in one click.** Anyone may take over, but today that means running a node and the [publishing script](desktop/lab/publish.ts).
-- **Our own meeting point for browsers.** Readers in browsers find each other through two trackers we do not run. If both go down, browsers can only get books from archive.org.
-- **Scanned pages in the browser.** archive.org lets a web page read a book’s plain text quickly, but not its PDF.
+- **Replying from the app.** You can write notes on your own profile, but not yet post in a community.
+- **Restarting an indexer in one click.** Anyone may take over with the [indexer tool](indexers/README.md), but not yet from the app.
+- **Routers and trackers that don't share a company.** All five routers and one of the two trackers are behind Cloudflare.
 - **Other platforms.** Windows and Linux are not built.
 - **Independent people.** No one outside the project has run an indexer, and [no study with readers](research/field-study.md) has taken place.
 
@@ -159,21 +186,23 @@ People’s Archive is software, like a BitTorrent client. Whether you may share 
 
 ### Do I need an account, a wallet or a token?
 
-No. Searching, downloading and reading need none of them.
+No. Searching, downloading and reading need none of them. A profile needs no account either: it is a key that you keep.
 
 ### Can it be taken down?
 
-A host can go offline, a community can remove a post and an indexer can stop. The others carry on. The app and the catalogues you already have keep working offline. New downloads need at least one person who still shares the book.
+Parts of it can. A website or its domain can be taken, a community can remove a post and an indexer can stop. The others carry on, and the app and the lists you already have keep working offline. New downloads need archive.org or at least one person who still shares the book. If all routers and trackers disappeared at once, readers would need new ones to find each other, and you can enter those in **Settings**.
 
 ### Can other people see what I read?
 
-Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org when it downloads a book from the built-in catalogue. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. In the trial, every peer is on your own Mac.
+Search stays on your computer. Downloading or seeding over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for books and covers, which shows it which books you look at. You can turn covers from archive.org off. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add an indexer or open a profile, the servers that look it up see your IP address and what you asked for. In the trial, every peer is on your own Mac.
 
 ## Development
 
 | Folder | What is in it |
 | --- | --- |
 | [catalogue](catalogue/README.md) | The public-domain catalogue: where it comes from, its rules and its format |
+| [indexers](indexers/README.md) | The tool and guide for publishing a book list, and how the apps read one |
+| [profiles](profiles/README.md) | Profiles that people host themselves |
 | [src](src/) | The interface, shared by the Mac app and the web app |
 | [desktop](desktop/README.md) | The Mac app: Bitsocial discovery, BitTorrent workers, private trial and tests |
 | [protocol](protocol/) | Signature checks for Bitsocial records, and publishing for the tests |
@@ -191,6 +220,9 @@ The interface uses React, Vite and strict TypeScript, like the other Bitsocial a
 | `corepack yarn build` | Writes the web app to `build/` |
 | `corepack yarn test` | Runs the tests that need no network |
 | `corepack yarn test:web` | Downloads and shares books between real browsers and the Mac app’s worker, all on this Mac. Needs `electron:build` first |
+| `corepack yarn test:offline` | Turns the website off and checks that the installed app and a mirror still work |
+| `corepack yarn test:profiles` | Runs profiles on several nodes on this Mac, with their owners going offline |
+| `corepack yarn indexer` | Makes and posts a book list |
 | `corepack yarn icons` | Draws the web app’s icons again from `public/mark.svg` |
 | `corepack yarn type-check`, `lint`, `format`, `knip` | Checks and formats the code |
 
@@ -208,12 +240,14 @@ The [desktop guide](desktop/README.md#rebuild-and-verify) lists the full tests, 
 
 - [Discussion that outlives its communities](research/cross-app.md)
 - [Recovery across Bitsocial, BitTorrent, IPFS and existing readers](research/handoff.md)
+- [What Soulseek, eMule, RetroShare and Direct Connect teach us](research/file-sharing-apps.md)
 - [What Zhicang can already do after its founder disappears](research/zhicang.md)
 - [Offline search, signed corrections and rollback, measured](research/experiment.md)
 
 **What comes next**
 
 - [Roadmap: what the first public version contains](roadmap.md)
+- [Proposals: posting from the web, email sign-up and the pass](research/proposals.md)
 - [Architecture, failure cases and rights decisions](research/design.md)
 - [The Bitsocial client design](research/client.md) and [a 20-question test with readers](research/field-study.md)
 - [The name, `peoplesarchive.bso` and distribution](research/name-and-distribution.md)
