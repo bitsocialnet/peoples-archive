@@ -1,6 +1,6 @@
 # Proposals: posting from the web, email sign-up and the pass
 
-December 27, 2026. These wait for Tom's decision. Nothing here is built into the apps, and nothing is deployed.
+December 27, 2026. Parts 1 and 2 and the name in part 3 wait for Tom's decision. Nothing here is built into the apps, and nothing is deployed.
 
 ## 1. How people post from the web app
 
@@ -35,8 +35,8 @@ This is not a temporary profile: the person makes it, names it and holds the onl
 
 | | Proposal | Why |
 | --- | --- | --- |
-| Name | **Curator Pass** | It says what the pass is for. "Archive Pass" or "Library Card" would suggest that reading needs one |
-| Symbol | **CPASS** | Short, and in the style of the other clients' passes |
+| Name | Open. See below | It can never be changed after deployment |
+| Symbol | `CPASS`, or `PAGOLD` with the Gold name | Short, and in the style of the other clients' passes |
 | Price | **$30 for a year, $60 for three** | The contract's standard plans. A vote has to cost enough that buying a hundred of them hurts |
 | Paid in | ETH, at the Chainlink price | Built into the contract |
 
@@ -44,16 +44,22 @@ This is not a temporary profile: the person makes it, names it and holds the onl
 
 **The contract** is [MintPass](https://github.com/bitsocialnet/mintpass), unchanged, as a deployment of its own. A pass cannot be sold or moved, and it ends by itself. Name, symbol, prices and price feed can never be changed after deployment.
 
-### Where the money goes (open)
+### The name (open)
 
-| | Burn it | A Safe run by people independent of Forge |
+| | For | Against |
 | --- | --- | --- |
-| Who profits | Nobody | The project, for hosting, seeders and legal help |
-| Who can be pressured | Nobody holds anything | The signers |
-| What it needs | Nothing | At least three to five named people outside Forge, and rules for spending |
-| Can it change later | **Never** | Yes. The Safe can hand over to another address |
+| People's Archive Gold | Matches Seedit Gold. A wallet shows whose pass it is | Sounds like a better library for those who pay, and it gives readers nothing |
+| Curator Pass | Says what it is for | Doesn't say whose it is |
+| **People's Archive Curator Pass** | Does both | Long |
 
-**Recommendation: burn it.** A pass that pays nobody is the easiest to defend, to users and in court. The cost is real: the project then has no income from passes, and this cannot be undone for that contract. If we want funding, the Safe has to be a new one, not the Safe planned for 5chan Pass and .bso fees. Ask the lawyer about both before choosing.
+### Where the money goes (decided)
+
+Tom decided on December 27, 2026 that the pass funds him and Rinse, through the Safe they already use for .bso fees. The Safe belongs to them and not to Forge, so the project still doesn't depend on the company. The payout address can be moved later, by that Safe alone.
+
+Two things to settle before deployment:
+
+- **Legal advice.** Whoever earns from a library is an easier target than a library that nobody earns from. Courts in the United States look at that when they decide who answers for other people's infringement. Our own list has only public-domain books, but anyone can publish another list.
+- **A Safe of its own, with the same signers.** It costs one small transaction. If anyone ever goes after this project's income, the money from .bso names and the other passes is not in the same place.
 
 ### What we rehearsed
 

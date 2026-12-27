@@ -16,7 +16,7 @@ Last reviewed December 27, 2026.
 | Public indexers | Add, order, turn off and remove book lists from any Bitsocial community, including the built-in one | **Built** in both apps, with [a tool and a guide](indexers/README.md) for publishers. Tested on a private network | The first public community, which needs Tom's approval |
 | Whether a community fits | Say if it is made for book lists, before anyone adds or posts one | **Built** in both apps and the tool. It never blocks one | |
 | Downloads and sharing | PDF, plain text, EPUB, DjVu, MOBI, comics and more, from readers or from archive.org | **Built** in both apps. Not yet tested with outside readers | |
-| Covers | Real covers, with a designed one when there is none | **Built.** 120 come with the app | Approval to fetch the 3,000 most used, once |
+| Covers | Linked from archive.org, with a designed one when there is none | **Built.** No picture is stored in this project | |
 | Works offline, and can be copied | Install the web app, save the whole site, host a mirror | **Built.** [Mirror guide](MIRROR.md) | A domain, and publishing |
 | Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | A page that runs on its owner's Mac or server. Followers keep it online | **Built** in the Mac app, and [readable in browsers](profiles/README.md). Tested on a private network | A first test on the public network, which needs Tom's approval |
 | Background use | Start at login and keep running, only if the reader turns it on | **Built** | |
@@ -44,6 +44,7 @@ Last reviewed December 27, 2026.
 
 - **Each Bitsocial client has its own default communities, directories and pass**, so that groups of users don't mix too much. Any community can still be opened by its address from any client.
 - **Only the People's Archive pass counts in our directories.** It is for voting, and for posting without a captcha in communities that accept it. It never changes searching, downloading, reading, speed or the order of results.
+- **The pass pays for the work of Tom and Rinse**, through the Safe they already use for .bso fees. That Safe is theirs and not Forge's. A lawyer looks at this before anything is deployed.
 - The namespace uses [format 1 of BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md#format-1). Rankings live in `bitsocialnet/lists` and a copy ships inside the app, so slots open when GitHub does not.
 - **The app reads lists from the first three communities in a slot, in rank order, and merges them.** Losing the winner then costs no books. A community that cannot be reached is skipped for new lists, and its last verified lists stay searchable.
 - The slot still opens one community, the winner, for reading and writing posts. Links and subscriptions name a community by its address.
@@ -75,7 +76,7 @@ Last reviewed December 27, 2026.
 ## Decisions still open
 
 1. **Which slots?** `/fiction/` and `/papers/` are the examples so far. The first catalogue covers every subject, so it needs a general slot such as `/books/`, or has to be split.
-2. **What is the pass called, what does it cost, and where does the money go?** [Proposed](research/proposals.md#3-the-peoples-archive-pass): Curator Pass, `CPASS`, $30 a year or $60 for three. The money is either burned, which we recommend, or goes to a new Safe run by people independent of Forge. It never goes to the Safe planned for 5chan Pass and .bso fees.
+2. **What is the pass called?** [Between](research/proposals.md#3-the-peoples-archive-pass) "People's Archive Gold", "Curator Pass" and "People's Archive Curator Pass". The price is proposed at $30 a year or $60 for three. Name, symbol and price can never change after deployment.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
 5. **How do people post from the web app, and do we need email sign-up?** [Proposed](research/proposals.md#1-how-people-post-from-the-web-app): a key that the person makes and saves in the browser. No email sign-up ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) at launch. If we add it later, someone independent of Forge runs it. Nothing is built until this is decided.
