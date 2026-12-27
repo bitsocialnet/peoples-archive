@@ -14,7 +14,7 @@ import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
 import { Fact } from './indexers.tsx';
 import { Icon } from './graphics.tsx';
 import { DeleteProfile } from './people.tsx';
-import { ContinueListDialog, PublishListDialog, ReportListingDialog } from './publishing.tsx';
+import { CollectionDialog, ContinueListDialog, PublishListDialog, ReportListingDialog } from './publishing.tsx';
 import { Forget, MakeName, Questions, TakeBack } from './talk.tsx';
 
 // `page` tells one content from the next, which starts at the top.
@@ -214,6 +214,7 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'drop') return { title: 'Remove this indexer?', body: <DropList list={content.list} /> };
   if (content.kind === 'continue') return { title: 'Continue this indexer', body: <ContinueListDialog list={content.list} library={library} /> };
   if (content.kind === 'publish') return { title: 'Publish a list', body: <PublishListDialog library={library} /> };
+  if (content.kind === 'collection') return { title: 'Browse sharded collection', body: <CollectionDialog /> };
   if (content.kind === 'report-listing') return { title: 'Report this listing', body: <ReportListingDialog book={content.book} library={library} /> };
   if (content.kind === 'directory-source') return { title: 'Add directory source', body: <AddDirectorySourceDialog /> };
   if (content.kind === 'import-snapshot') return { title: 'Import BSIP-19 snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };

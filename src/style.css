@@ -3415,6 +3415,15 @@ fieldset.three:not(:has(> div)) {
   justify-content: space-between;
   gap: 10px;
 }
+.shard-list {
+  display: grid;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+.shard-list .checkline {
+  margin: 0 !important;
+}
 .detail-links {
   display: flex;
   flex-wrap: wrap;

@@ -30,6 +30,8 @@ const indexing: Indexing = {
   continueList: (request) => call('continue-list', request),
   publishList: (request) => call('publish-list', request),
   reportListing: (request) => call('report-listing', request),
+  inspectCollection: (url) => call('inspect-collection', url),
+  addDirectShard: (url, sha256) => call('add-direct-shard', url, sha256),
 };
 const directories: DirectoriesBridge = {
   refresh: (force) => call('directories', 'refresh', [force]),

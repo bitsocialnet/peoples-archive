@@ -1,6 +1,8 @@
 // The reader's lists, together with the thread that searches them and the one
 // that reads Bitsocial. Both apps hold one of these. They differ in where things
 // are kept, and in how a thread is started.
+import { readCollection } from '../catalogue/collection.ts';
+import type { CollectionManifest } from '../catalogue/collection.ts';
 import { decodePack } from '../catalogue/covers.ts';
 import { BUILT_IN, readManifest, validBook } from '../catalogue/format.ts';
 import type { Book, Pack, Part, Rights } from '../catalogue/format.ts';
@@ -41,7 +43,14 @@ type Env = {
   readPart?: (base: string, part: Part) => Promise<Bytes>;
   // Optional IPFS pinning hook (Mac app's Kubo node) for publishing large lists without a web server.
   pinIpfs?: (text: string) => Promise<string>;
+  // Optional isolated fetch (used by Electron main process for HTTPS shard/collection fetches).
+  fetch?: typeof fetch;
 };
+
+export type InspectedCollection =
+  | { kind: 'collection'; baseUrl: string; collection: CollectionManifest; added: string[] }
+  | { kind: 'manifest'; baseUrl: string; name: string; about: string; count: number; bytes: number; sha256: string; added: boolean }
+  | { kind: 'error'; reason: string };
 
 export type MirrorBundle = { name: string; count: number; files: { path: string; data: Bytes }[]; missingParts: number };
 export type ContinueRequest = { key: string; community: string; name?: string; about?: string; at?: string[]; pinIpfs?: boolean };
@@ -97,6 +106,7 @@ export class Lists implements Indexing {
         standing: (cid) => this.use((network) => network.standing(cid)),
         text: (cid) => this.use((network) => network.text(cid)),
       }),
+      fetch: env.fetch,
       save: (text) => env.save('lists', text),
       changed: () => {
         this.arrange();
@@ -254,7 +264,7 @@ export class Lists implements Indexing {
   }
 
   view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; canRestore: boolean; talk: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
-    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source }): ListInfo => {
+    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct }): ListInfo => {
       const { ready = 0, complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;
       let status: ListStatus = 'ready';
@@ -275,6 +285,7 @@ export class Lists implements Indexing {
         on,
         status,
         rights,
+        ...(direct && { directUrl: direct.url }),
         ...(source &&
           post && {
             from: {
@@ -504,6 +515,79 @@ export class Lists implements Indexing {
   votePrepare = (criteria: CriteriaDocument, rpcUrl: string, votes: VoteEntry[]) => this.use((network) => network.votePrepare(criteria, rpcUrl, votes));
   votePublish = (criteria: CriteriaDocument, rpcUrl: string, payload: { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string }) =>
     this.use((network) => network.votePublish(criteria, rpcUrl, payload));
+
+  async inspectCollection(rawUrl: string): Promise<InspectedCollection> {
+    const typed = rawUrl.trim();
+    if (!typed || !URL.canParse(typed)) return { kind: 'error', reason: 'Enter a valid https:// URL to a collection.json or catalogue folder.' };
+    const parsed = new URL(typed);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+      return { kind: 'error', reason: 'Collection URLs must use plain https://.' };
+    }
+    const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
+    const getText = async (url: string): Promise<string | undefined> => {
+      const reply = await fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
+      return reply?.ok ? reply.text() : undefined;
+    };
+    const isCollectionFile = parsed.pathname.endsWith('/collection.json');
+    const isManifestFile = parsed.pathname.endsWith('/manifest.json');
+    const baseUrl = isCollectionFile
+      ? typed.slice(0, -'collection.json'.length)
+      : isManifestFile
+        ? typed.slice(0, -'manifest.json'.length)
+        : typed.endsWith('/')
+          ? typed
+          : typed + '/';
+    if (!isManifestFile) {
+      const colText = await getText(baseUrl + 'collection.json');
+      if (colText) {
+        try {
+          const collection = readCollection(colText);
+          const added = collection.shards.filter((s) => this.following.hasDirect(baseUrl + s.folder)).map((s) => s.folder);
+          return { kind: 'collection', baseUrl, collection, added };
+        } catch (error) {
+          return { kind: 'error', reason: error instanceof Error ? error.message : 'Invalid collection.json' };
+        }
+      }
+    }
+    const manifestText = await getText(baseUrl + 'manifest.json');
+    if (manifestText) {
+      try {
+        const m = readManifest(manifestText);
+        const bytes = new TextEncoder().encode(manifestText);
+        const digest = await sha256(bytes);
+        return {
+          kind: 'manifest',
+          baseUrl,
+          name: m.name,
+          about: m.about,
+          count: m.count,
+          bytes: m.parts.reduce((n, p) => n + p.bytes, bytes.length),
+          sha256: digest,
+          added: this.following.hasDirect(baseUrl),
+        };
+      } catch (error) {
+        return { kind: 'error', reason: error instanceof Error ? error.message : 'Invalid manifest.json' };
+      }
+    }
+    return { kind: 'error', reason: 'No collection.json or manifest.json found at that address.' };
+  }
+
+  async addDirectShard(shardUrl: string, expectedSha256?: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const clean = shardUrl.trim().endsWith('/') ? shardUrl.trim() : shardUrl.trim() + '/';
+    const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
+    try {
+      const reply = await fetcher(clean + 'manifest.json', { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) });
+      if (!reply.ok) return { ok: false, reason: `Host answered ${reply.status}.` };
+      const text = await reply.text();
+      const digest = await sha256(new TextEncoder().encode(text));
+      if (expectedSha256 && digest !== expectedSha256) return { ok: false, reason: 'Manifest SHA-256 did not match collection.json.' };
+      readManifest(text);
+      if (!this.following.addDirect(clean, text, digest)) return { ok: false, reason: 'This shard is already added (or list limit reached).' };
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : 'Could not fetch shard manifest.' };
+    }
+  }
 
   followCommunity = (address: string, limit = 8) => this.following.followCommunity(address, limit);
 

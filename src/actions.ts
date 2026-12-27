@@ -206,6 +206,7 @@ const actions = {
   // The reader's lists.
   'add-indexer': (address) => commit({ dialog: { kind: 'add', address } }),
   'publish-indexer': () => commit({ dialog: { kind: 'publish' } }),
+  'browse-collection': () => commit({ dialog: { kind: 'collection' } }),
   'continue-list': (key) => {
     const { library } = app();
     const list = library ? indexerFor(library, key) : undefined;

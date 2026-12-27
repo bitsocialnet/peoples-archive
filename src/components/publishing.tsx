@@ -10,8 +10,9 @@ import { importArxivAtom, importOpenAlex } from '../../catalogue/importers/opena
 import { importOpds } from '../../catalogue/importers/opds.ts';
 import { language as normalizeLanguage, title as normalizeTitle } from '../../catalogue/text.ts';
 import { isPlace } from '../../indexers/post.ts';
-import { plural, short } from '../lib/format.ts';
+import { bytes, plural, short } from '../lib/format.ts';
 import { formatNames } from '../lib/formats.ts';
+import type { InspectedCollection } from '../../indexers/lists.ts';
 import type { Library, List, PublicRow } from '../lib/library.ts';
 import { openTorrent, pathIn } from '../lib/torrent.ts';
 import type { Torrent } from '../lib/torrent.ts';
@@ -675,6 +676,170 @@ export function ReportListingDialog({ book, library }: { book: PublicRow; librar
             </button>
           </div>
         </form>
+      )}
+    </>
+  );
+}
+
+// In-app picker for sharded `collection.json` bundles (e.g. Gutenberg / OpenAlex / DOAB shards)
+// or single direct HTTPS catalogue mirror folders (`manifest.json`).
+export function CollectionDialog() {
+  const [url, setUrl] = useState('');
+  const [looking, setLooking] = useState(false);
+  const [found, setFound] = useState<InspectedCollection>();
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  const inspect = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!bridge.inspectCollection || !url.trim()) return;
+    setLooking(true);
+    setError('');
+    setStatus('');
+    const result = await bridge.inspectCollection(url.trim()).catch((): InspectedCollection => ({ kind: 'error', reason: 'Could not reach that URL.' }));
+    setLooking(false);
+    setFound(result);
+    if (result.kind === 'collection') {
+      const added = new Set(result.added);
+      setPicked(
+        new Set(
+          result.collection.shards
+            .filter((s) => !added.has(s.folder))
+            .slice(0, 4)
+            .map((s) => s.folder),
+        ),
+      );
+    } else if (result.kind === 'error') {
+      setError(result.reason);
+    }
+  };
+
+  const toggle = (folder: string) => {
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(folder)) next.delete(folder);
+      else next.add(folder);
+      return next;
+    });
+  };
+
+  const addSelected = async () => {
+    if (!bridge.addDirectShard || !found || found.kind === 'error') return;
+    setBusy(true);
+    setError('');
+    setStatus('');
+    let okCount = 0;
+    const failures: string[] = [];
+    if (found.kind === 'manifest') {
+      const res = await bridge.addDirectShard(found.baseUrl, found.sha256);
+      if (res.ok) okCount++;
+      else failures.push(res.reason);
+    } else {
+      for (const shard of found.collection.shards) {
+        if (!picked.has(shard.folder)) continue;
+        const res = await bridge.addDirectShard(found.baseUrl + shard.folder, shard.sha256);
+        if (res.ok) okCount++;
+        else failures.push(`${shard.name}: ${res.reason}`);
+      }
+    }
+    setBusy(false);
+    if (okCount > 0) {
+      setStatus(`Added ${plural(okCount, 'catalogue shard')}. Searching begins immediately.`);
+      if (!failures.length) setTimeout(() => commit({ dialog: null }), 500);
+    }
+    if (failures.length) setError(failures[0]);
+  };
+
+  return (
+    <>
+      <p>
+        Open any hosted sharded collection (<code>collection.json</code>) or mirrored catalogue folder (<code>manifest.json</code>) over HTTPS. Every manifest and part is
+        verified by SHA-256 before indexing.
+      </p>
+      <form className='look' onSubmit={(e) => void inspect(e)}>
+        <label>
+          Collection or mirror URL
+          <input
+            required
+            spellCheck={false}
+            maxLength={300}
+            value={url}
+            onChange={({ target }) => setUrl(target.value)}
+            placeholder='https://example.org/gutenberg/collection.json'
+          />
+        </label>
+        <button className='primary' disabled={looking || !url.trim()}>
+          {looking ? 'Inspecting…' : 'Inspect shards'}
+        </button>
+      </form>
+      {error && (
+        <p className='error' role='alert'>
+          {error}
+        </p>
+      )}
+      {status && (
+        <p className='verified-line' role='status'>
+          <Icon name='verified' />
+          {status}
+        </p>
+      )}
+      {found?.kind === 'manifest' && (
+        <section className='subpanel'>
+          <strong>{found.name}</strong>
+          {found.about && <p className='hint'>{found.about}</p>}
+          <p className='hint'>{`${plural(found.count, 'book')} · ${bytes(found.bytes)} · SHA-256 ${short(found.sha256)}`}</p>
+          {found.added ? (
+            <span className='hint'>Already added.</span>
+          ) : (
+            <button type='button' className='primary' disabled={busy} onClick={() => void addSelected()}>
+              {busy ? 'Adding…' : 'Add this catalogue'}
+            </button>
+          )}
+        </section>
+      )}
+      {found?.kind === 'collection' && (
+        <section className='subpanel'>
+          <div>
+            <strong>{found.collection.name}</strong>
+            {found.collection.about && <p className='hint'>{found.collection.about}</p>}
+            <p className='hint'>
+              {`${plural(found.collection.total, 'work')} across ${plural(found.collection.shards.length, 'shard')} (split by ${found.collection.strategy})`}
+            </p>
+          </div>
+          <div className='inline-tools'>
+            <button
+              type='button'
+              className='quiet'
+              onClick={() => setPicked(new Set(found.collection.shards.filter((s) => !found.added.includes(s.folder)).map((s) => s.folder)))}
+            >
+              Select all
+            </button>
+            <button type='button' className='quiet' onClick={() => setPicked(new Set())}>
+              Clear
+            </button>
+          </div>
+          <ul className='shard-list'>
+            {found.collection.shards.map((shard) => {
+              const already = found.added.includes(shard.folder);
+              return (
+                <li key={shard.folder}>
+                  <label className='checkline'>
+                    <input type='checkbox' disabled={already} checked={already || picked.has(shard.folder)} onChange={() => toggle(shard.folder)} />
+                    <span>
+                      <b>{shard.name}</b>
+                      <small>{` · ${plural(shard.count, 'work')} · ${bytes(shard.bytes)}${already ? ' · already added' : ''}`}</small>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <button type='button' className='primary' disabled={busy || picked.size === 0} onClick={() => void addSelected()}>
+            {busy ? 'Verifying & adding…' : `Add ${plural(picked.size, 'selected shard')}`}
+          </button>
+        </section>
       )}
     </>
   );

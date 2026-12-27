@@ -187,6 +187,8 @@ export async function openLibrary(): Promise<Bridge> {
     continueList: (request) => lists.continueList({ ...request, pinIpfs: false }),
     publishList: (request) => lists.publishList({ ...request, pinIpfs: false }),
     reportListing: (request) => lists.reportListing(request),
+    inspectCollection: (url) => lists.inspectCollection(url),
+    addDirectShard: (url, expectedSha256) => lists.addDirectShard(url, expectedSha256),
     directories: {
       refresh: async (force) => {
         await directories.refresh(force);

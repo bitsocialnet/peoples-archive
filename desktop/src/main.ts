@@ -335,6 +335,10 @@ async function start() {
           }),
         );
       }
+      case 'inspect-collection':
+        return lists.inspectCollection(String(arg ?? ''));
+      case 'add-direct-shard':
+        return lists.addDirectShard(String(arg ?? ''), typeof key === 'string' ? key : undefined);
       case 'pick-publish-source': {
         if (!window) return false;
         const kind = arg === 'folder' || arg === 'torrent' || arg === 'import' ? arg : 'torrent';

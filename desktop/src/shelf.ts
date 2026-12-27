@@ -73,6 +73,7 @@ export class Shelf {
         const raw = await readFile(join(base, sha256 + '.json.gz'));
         return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice();
       },
+      fetch: extras.fetch,
       pinIpfs: extras.pinIpfs,
       changed,
     });

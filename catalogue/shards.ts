@@ -4,33 +4,13 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { COLLECTION_SCHEMA, readCollection } from './collection.ts';
+import type { CollectionManifest, ShardEntry, ShardStrategy } from './collection.ts';
 import { PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, needsV4, readManifest } from './format.ts';
 import type { Book, Manifest, Part, Rights } from './format.ts';
 
-const COLLECTION_SCHEMA = 'peoples-archive/collection/1';
-export type ShardStrategy = 'none' | 'size' | 'language' | 'year';
-
-type ShardEntry = {
-  id: string;
-  name: string;
-  about: string;
-  count: number;
-  bytes: number;
-  sha256: string;
-  // Relative folder name (e.g. "eng/") containing manifest.json and <sha256>.part.
-  folder: string;
-};
-
-export type CollectionManifest = {
-  schema: typeof COLLECTION_SCHEMA;
-  name: string;
-  about: string;
-  created: string;
-  rights: Rights | null;
-  strategy: Exclude<ShardStrategy, 'none'>;
-  total: number;
-  shards: ShardEntry[];
-};
+export { readCollection };
+export type { CollectionManifest, ShardStrategy };
 
 export type BuiltCatalogue = {
   manifest: string;
@@ -172,18 +152,4 @@ export function writeShardedCollection(
   };
   writeFileSync(join(outDir, 'collection.json'), JSON.stringify(collection, null, 2));
   return collection;
-}
-
-export function readCollection(text: string): CollectionManifest {
-  const parsed = JSON.parse(text) as Partial<CollectionManifest>;
-  if (
-    parsed.schema !== COLLECTION_SCHEMA ||
-    typeof parsed.name !== 'string' ||
-    !parsed.name.trim() ||
-    typeof parsed.created !== 'string' ||
-    !Array.isArray(parsed.shards) ||
-    !parsed.shards.length
-  )
-    throw Error('Invalid sharded collection manifest.');
-  return parsed as CollectionManifest;
 }

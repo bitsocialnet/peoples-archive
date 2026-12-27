@@ -38,7 +38,7 @@ const states: Partial<Record<List['status'], string>> = {
   broken: 'This list couldn’t be loaded. Reopen the app to try again.',
 };
 
-function ListFacts({ list: { key, created, rights, from } }: { list: List }) {
+function ListFacts({ list: { key, created, rights, from, directUrl } }: { list: List }) {
   const mac = useApp((s) => s.mac);
   return (
     <dl>
@@ -59,6 +59,8 @@ function ListFacts({ list: { key, created, rights, from } }: { list: List }) {
           <Fact label='Bitsocial post'>{from.post}</Fact>
           {from.sha256 && <Fact label='SHA-256'>{from.sha256}</Fact>}
         </>
+      ) : directUrl ? (
+        <Fact label='Direct mirror / shard'>{directUrl}</Fact>
       ) : (
         <Fact label='Comes from'>{`The app itself. Its books are on ${key}.`}</Fact>
       )}
@@ -233,6 +235,12 @@ export function Indexers({ shown: { library, indexers, selection } }: { shown: S
             <Act className='secondary' on='publish-indexer'>
               <Icon name='upload' />
               Publish a list
+            </Act>
+          )}
+          {bridge.inspectCollection && (
+            <Act className='secondary' on='browse-collection'>
+              <Icon name='books' />
+              Browse collection
             </Act>
           )}
           <Act className='quiet' on='directories'>

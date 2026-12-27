@@ -10,24 +10,26 @@ import type { Manifest, Pack } from '../catalogue/format.ts';
 import type { Listed } from '../catalogue/thread.ts';
 import type { Fit } from './fit.ts';
 import type { Asking, Community, Posted } from './network.ts';
-import { agree, getManifest, getPack, getPart, readPost } from './post.ts';
+import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from './post.ts';
 import type { Post } from './post.ts';
 
 const MAX_LISTS = 64;
 
 type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string };
-type Entry = { key: string; on: boolean; source?: Source; manifest?: string; gone?: boolean };
+type Direct = { url: string; sha256: string };
+type Entry = { key: string; on: boolean; source?: Source; direct?: Direct; manifest?: string; gone?: boolean };
 export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
 // What the interface shows about a list that was found in a community.
 type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean };
 // `messages` is how many people wrote about a book there.
 export type Offer = { key: string; title: string; complete: boolean; fit: Fit; messages: number; lists: Found[] };
-export type Followed = { key: string; on: boolean; problem: Problem; checking: boolean; manifest?: Manifest; source?: Source & { post: Post } };
+export type Followed = { key: string; on: boolean; problem: Problem; checking: boolean; manifest?: Manifest; source?: Source & { post: Post }; direct?: Direct };
 
 type Env = {
   // The manifest of the list that comes with the app, if there is one.
   builtIn?: { manifest: string; base: string };
   network: () => Pick<Asking, 'community' | 'standing' | 'text'>;
+  fetch?: typeof fetch;
   save: (saved: string) => void | Promise<void>;
   changed: () => void;
 };
@@ -71,6 +73,7 @@ export class Following {
       const entries = JSON.parse(saved) as Entry[];
       this.entries = entries.filter((e) => {
         if (e.key === BUILT_IN) return !!this.env.builtIn;
+        if (e.direct && isPlace(e.direct.url) && e.direct.url.startsWith('https:') && e.key === 'direct:' + e.direct.url) return true;
         return !!e.source && keyOf(e.source.author, readPost(e.source.content).name) === e.key;
       });
     } catch {
@@ -86,7 +89,7 @@ export class Following {
   }
 
   view(): Followed[] {
-    return this.entries.map(({ key, on, source, manifest, gone }) => ({
+    return this.entries.map(({ key, on, source, direct, manifest, gone }) => ({
       key,
       on,
       problem: gone ? 'gone' : (this.problems.get(key) ?? ''),
@@ -94,6 +97,7 @@ export class Following {
       ...(manifest && { manifest: this.read(manifest) }),
       ...(key === BUILT_IN && this.env.builtIn && { manifest: this.read(this.env.builtIn.manifest) }),
       ...(source && { source: { ...source, post: readPost(source.content) } }),
+      ...(direct && { direct }),
     }));
   }
   // What the search thread should hold now.
@@ -122,7 +126,20 @@ export class Following {
   builtInBase(): string | undefined {
     return this.env.builtIn?.base;
   }
-  // Add every list posted in a community (up to `limit`), returning how many were newly added.
+  // Follow a direct HTTPS catalogue or shard folder (verified by SHA-256).
+  addDirect(url: string, manifestText: string, digest: string): boolean {
+    const clean = url.endsWith('/') ? url : url + '/';
+    const key = 'direct:' + clean;
+    if (!isPlace(clean) || !clean.startsWith('https:') || this.entry(key) || this.entries.length >= MAX_LISTS) return false;
+    readManifest(manifestText);
+    this.entries.push({ key, on: true, direct: { url: clean, sha256: digest }, manifest: manifestText });
+    this.commit();
+    return true;
+  }
+  hasDirect(url: string): boolean {
+    const clean = url.endsWith('/') ? url : url + '/';
+    return !!this.entry('direct:' + clean);
+  }
   async followCommunity(address: string, limit = 8): Promise<{ added: number; total: number; community: string; title: string }> {
     const offer = await this.look(address);
     let added = 0;
@@ -269,8 +286,24 @@ export class Following {
 
   async part(key: string, index: number): Promise<Uint8Array<ArrayBuffer>> {
     const entry = this.entry(key);
-    if (!entry?.source || !entry.manifest) throw Error('format');
-    return getPart(readPost(entry.source.content), readManifest(entry.manifest), index, { text: (cid) => this.env.network().text(cid) });
+    if (!entry?.manifest) throw Error('format');
+    const manifest = readManifest(entry.manifest);
+    if (entry.direct) {
+      const part = manifest.parts.at(index);
+      if (!part) throw Error('format');
+      const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
+      const reply = await fetcher(`${entry.direct.url}${part.sha256}.part`, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!reply.ok) throw Error('network');
+      const data = new Uint8Array(await reply.arrayBuffer());
+      if (data.length !== part.bytes || (await sha256(data)) !== part.sha256) throw Error('integrity');
+      return data;
+    }
+    if (!entry.source) throw Error('format');
+    return getPart(readPost(entry.source.content), manifest, index, { text: (cid) => this.env.network().text(cid) });
   }
 
   // The pack of covers that has the book in row `n`, and a way to get it.
@@ -278,7 +311,23 @@ export class Following {
     const list = this.lists().find((l) => l.key === key);
     const pack = list && packFor(this.read(list.manifest).covers, n);
     if (!pack) return undefined;
-    const post = this.entry(key)?.source?.content;
+    const entry = this.entry(key);
+    if (entry?.direct) {
+      const url = `${entry.direct.url}${pack.sha256}.covers`;
+      return {
+        pack,
+        base: list.base,
+        get: async () => {
+          const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
+          const reply = await fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(60_000) });
+          if (!reply.ok) throw Error('network');
+          const data = new Uint8Array(await reply.arrayBuffer());
+          if (data.length !== pack.bytes || (await sha256(data)) !== pack.sha256) throw Error('integrity');
+          return data;
+        },
+      };
+    }
+    const post = entry?.source?.content;
     return { pack, base: list.base, get: () => (post ? getPack(readPost(post), pack) : Promise.reject(Error('network'))) };
   }
   // Manifests are read for every change on the screen, so each is only parsed once.

@@ -34,6 +34,7 @@ export type Dialog =
   | { kind: 'drop'; list: List }
   | { kind: 'continue'; list: List }
   | { kind: 'publish' }
+  | { kind: 'collection' }
   | { kind: 'report-listing'; book: PublicRow }
   | { kind: 'directory-source' }
   | { kind: 'import-snapshot'; sourceId: string }

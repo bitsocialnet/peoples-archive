@@ -7,7 +7,7 @@ import type { DirectoriesView } from '../directories/registry.ts';
 import type { SignedVoteBundle, VoteEntry } from '../directories/voting.ts';
 import type { LiveContestResult, LivePublishResult, PreparedBallot } from '../indexers/voting-node.ts';
 import type { Offer } from '../indexers/following.ts';
-import type { ContinueRequest, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
+import type { ContinueRequest, InspectedCollection, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
@@ -102,6 +102,7 @@ export type ListInfo = {
   on: boolean;
   status: ListStatus;
   rights: Rights | null;
+  directUrl?: string;
   from?: { community: string; title: string; author: string; post: string; timestamp: number; sha256: string; at: string[] };
 };
 // All the lists that are on, taken together.
@@ -233,6 +234,8 @@ export type Indexing = {
   continueList?: (request: ContinueRequest) => Promise<PublishOutcome>;
   publishList?: (request: PublishListRequest) => Promise<PublishOutcome>;
   reportListing?: (request: ReportListingRequest) => Promise<Said>;
+  inspectCollection?: (url: string) => Promise<InspectedCollection>;
+  addDirectShard?: (url: string, expectedSha256?: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
 };
 
 export type DirectoriesBridge = {
