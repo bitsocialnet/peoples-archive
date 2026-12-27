@@ -1,6 +1,6 @@
 // BSIP-19 Format 1 directory snapshots, defaults files, deterministic total
 // ranking, revision monotonicity checks, and top-3 slot merging.
-import { isKey, isName } from '../indexers/network.ts';
+import { isKey, isName } from '../indexers/address.ts';
 
 export type DirectoryCandidate = {
   address: string;

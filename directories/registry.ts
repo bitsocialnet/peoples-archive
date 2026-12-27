@@ -1,6 +1,6 @@
 // Pluggable BSIP-19 directory registry manager, change-of-winner tracking, and
 // BSIP-18 Curator Pass (CPASS) vote state. Works in both browsers and Node.
-import { isKey, isName } from '../indexers/network.ts';
+import { isKey, isName } from '../indexers/address.ts';
 import { applyRevision, isDirectoryCode, normalizeAddress, parseDefaults, parseSnapshot, rankCandidates, topCandidates, winnerOf } from './format.ts';
 import type { DirectoryCandidate, DirectoryDefault, DirectoryDefaultsFile, DirectorySnapshot } from './format.ts';
 import { CURATOR_PASS, DEFAULT_DIRECTORY_BASE, NAMESPACE, buildCriteriaManifest, shippedDefaults, shippedSnapshots } from './shipped.ts';

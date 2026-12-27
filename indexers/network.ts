@@ -14,9 +14,12 @@ import type { Asked, Message } from '../src/bridge.ts';
 import type { Writer } from '../talk/key.ts';
 import { MAX_LETTERS, MAX_MESSAGES, messagesIn } from '../talk/messages.ts';
 import type { Comment } from '../talk/messages.ts';
+import { isKey, isName } from './address.ts';
 import { fitOf, writingIn } from './fit.ts';
 import type { Fit, Settings } from './fit.ts';
 import { MAX_POST, POST, readPost } from './post.ts';
+
+export { isKey, isName };
 
 export type Posted = { cid: string; author: string; timestamp: number; content: string };
 // `writing` is what somebody should know before they write a message here.
@@ -47,8 +50,6 @@ const PATIENCE = 120_000;
 const MAX_PAGES = 12;
 // A node first answers with the copy it has. A newer one takes about a second.
 const FRESH = 2500;
-export const isKey = (v: string) => /^12D3KooW[1-9A-HJ-NP-Za-km-z]{44}$/.test(v);
-export const isName = (v: string) => /^(?:[a-z0-9-]{1,63}\.)+bso$/.test(v);
 const quiet = () => {};
 function isList(content: string): boolean {
   try {
@@ -288,6 +289,13 @@ export class Network {
     await sending?.publication.stop().catch(quiet);
   }
 
+  async resolve(address: string): Promise<string> {
+    const typed = address.trim();
+    const named = typed.toLowerCase();
+    if (isKey(typed)) return typed;
+    if (isName(named)) return keyOf(named);
+    throw Error('address');
+  }
   async close(): Promise<void> {
     await this.giveUp();
     const client = await this.client?.catch(() => undefined);
@@ -295,5 +303,5 @@ export class Network {
     if (client) await within(client.destroy(), 4000).catch(quiet);
   }
 }
-export const asking = ['community', 'profile', 'standing', 'text', 'say', 'takeBack', 'answer', 'giveUp'] as const;
+export const asking = ['community', 'profile', 'standing', 'text', 'say', 'takeBack', 'answer', 'giveUp', 'resolve'] as const;
 export type Asking = Pick<Network, (typeof asking)[number]>;

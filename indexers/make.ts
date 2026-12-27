@@ -1,7 +1,7 @@
 // Makes book lists. Nothing here touches the network or the disk; cli.ts does.
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { author, language, title } from '../catalogue/build.ts';
+import { author, language, title } from '../catalogue/text.ts';
 import { encodePack } from '../catalogue/covers.ts';
 import { PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, endings, formatNames, isListedFile, needsV4, readManifest, validBook } from '../catalogue/format.ts';
 import type { Book, Format, ListedFile, Manifest, Pack, Part } from '../catalogue/format.ts';

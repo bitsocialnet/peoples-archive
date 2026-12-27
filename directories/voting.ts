@@ -4,7 +4,7 @@
 import { encode as encodeCbor } from 'cborg';
 import { CID } from 'multiformats/cid';
 import { sha256 } from 'multiformats/hashes/sha2';
-import { isKey, isName } from '../indexers/network.ts';
+import { isKey, isName } from '../indexers/address.ts';
 import { isDirectoryCode, normalizeAddress } from './format.ts';
 import type { DirectoryCandidate } from './format.ts';
 

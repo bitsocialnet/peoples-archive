@@ -425,8 +425,8 @@ export function PublishListDialog({ library }: { library: Library }) {
   return (
     <>
       <p>
-        Publish a signed catalogue from local books, `.torrent` files, or open-access feeds (OPDS, Project Gutenberg CSV, DOAB/OAPEN, OpenAlex, arXiv). You are
-        responsible for the works you list.
+        Publish a signed catalogue from local books, .torrent files, or open-access feeds (OPDS, Project Gutenberg CSV, DOAB/OAPEN, OpenAlex, arXiv). You are responsible
+        for the works you list.
       </p>
       {!hasKey ? (
         <NeedKey mac={mac} />

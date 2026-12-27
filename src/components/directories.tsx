@@ -5,7 +5,7 @@ import type { FormEvent } from 'react';
 import type { DirectorySlotView, DirectorySource } from '../../directories/registry.ts';
 import { buildVoteTypedData, deriveCriteriaIdentity } from '../../directories/voting.ts';
 import { buildCriteriaManifest, NAMESPACE } from '../../directories/shipped.ts';
-import { isKey, isName } from '../../indexers/network.ts';
+import { isKey, isName } from '../../indexers/address.ts';
 import { plural, short } from '../lib/format.ts';
 import type { Library } from '../lib/library.ts';
 import { bridge, commit } from '../store.ts';

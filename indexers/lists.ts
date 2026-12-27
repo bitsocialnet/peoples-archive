@@ -12,8 +12,8 @@ import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
 import type { Writer } from '../talk/key.ts';
 import { Talk } from '../talk/talk.ts';
+import { isKey, isName } from './address.ts';
 import { Following } from './following.ts';
-import { isKey, isName, keyOf } from './network.ts';
 import type { Asking } from './network.ts';
 import { sha256 } from './post.ts';
 import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts } from './publish.ts';
@@ -142,6 +142,7 @@ export class Lists implements Indexing {
         takeBack: (...post) => thread.ask('takeBack', ...post),
         answer: (answers) => thread.ask('answer', answers),
         giveUp: () => thread.ask('giveUp'),
+        resolve: (address) => thread.ask('resolve', address),
       });
     } finally {
       if (!--network.uses) network.timer = setTimeout(() => this.disconnect(network), IDLE);
@@ -406,7 +407,7 @@ export class Lists implements Indexing {
     const typed = address.trim();
     const named = typed.toLowerCase();
     if (isKey(typed)) return typed;
-    if (isName(named)) return keyOf(named);
+    if (isName(named)) return this.use((network) => network.resolve(named));
     throw Error('address');
   }
 
