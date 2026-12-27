@@ -52,6 +52,14 @@ export type SignedVoteBundle = {
   weight: number;
 };
 
+export type LiveTallyRow = {
+  publicKey: string;
+  name?: string;
+  weight: number;
+  chainVerified: boolean;
+  nameResolved?: boolean;
+};
+
 export type TallyRow = {
   publicKey: string;
   name?: string;
@@ -59,6 +67,8 @@ export type TallyRow = {
   voters: number;
   isNomination: boolean;
   candidateAddress?: string;
+  chainVerified?: boolean;
+  nameResolved?: boolean;
 };
 
 const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
@@ -218,40 +228,44 @@ export async function deriveDirectoryCriteria(
   return out;
 }
 
-// Build EIP-712 typed data payload for wallet signing (`eth_signTypedData_v4`).
-export function buildVoteTypedData(criteriaCidBytes: Uint8Array, chainId: number, bucketBlock: number, votes: readonly VoteEntry[]) {
+// Build frozen v1 BSIP-18 EIP-712 typed data payload for wallet signing (`eth_signTypedData_v4`),
+// byte-identical to `@bitsocial/pubsub-voting`'s `ballotTypedData`.
+export function buildVoteTypedData(criteriaCidBytes: Uint8Array, chainId: number, blockNumber: number, votes: readonly VoteEntry[]) {
   return {
     types: {
       EIP712Domain: [
         { name: 'name', type: 'string' },
-        { name: 'version', type: 'string' },
         { name: 'chainId', type: 'uint256' },
       ],
-      VoteEntry: [
-        { name: 'communityPublicKey', type: 'string' },
-        { name: 'communityName', type: 'string' },
+      Community: [
+        { name: 'name', type: 'string' },
+        { name: 'publicKey', type: 'string' },
+      ],
+      Vote: [
+        { name: 'community', type: 'Community' },
         { name: 'vote', type: 'int256' },
       ],
-      VoteBundle: [
+      Ballot: [
         { name: 'criteria', type: 'bytes' },
-        { name: 'bucketBlock', type: 'uint256' },
-        { name: 'votes', type: 'VoteEntry[]' },
+        { name: 'votes', type: 'Vote[]' },
+        { name: 'blockNumber', type: 'uint256' },
       ],
     },
-    primaryType: 'VoteBundle',
+    primaryType: 'Ballot' as const,
     domain: {
-      name: 'Bitsocial Pubsub Voting',
-      version: '1',
+      name: 'bitsocial-votes',
       chainId,
     },
     message: {
       criteria: hexOf(criteriaCidBytes),
-      bucketBlock,
       votes: votes.map((v) => ({
-        communityPublicKey: v.communityPublicKey,
-        communityName: v.communityName ?? '',
+        community: {
+          name: v.communityName ?? '',
+          publicKey: v.communityPublicKey,
+        },
         vote: v.vote,
       })),
+      blockNumber,
     },
   };
 }

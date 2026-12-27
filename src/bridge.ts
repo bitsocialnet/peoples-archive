@@ -4,7 +4,8 @@ import type { Book as CatalogueBook, Format, ListedFile, Rights } from '../catal
 import type { Question } from '../catalogue/shelves.ts';
 import type { Facet, FacetName } from '../catalogue/store.ts';
 import type { DirectoriesView } from '../directories/registry.ts';
-import type { SignedVoteBundle } from '../directories/voting.ts';
+import type { SignedVoteBundle, VoteEntry } from '../directories/voting.ts';
+import type { LiveContestResult, LivePublishResult, PreparedBallot } from '../indexers/voting-node.ts';
 import type { Offer } from '../indexers/following.ts';
 import type { ContinueRequest, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
 import type { Profile } from '../profiles/profile.ts';
@@ -246,6 +247,13 @@ export type DirectoriesBridge = {
   setPassConfig: (config: { contract: string; chainId?: number; rpcUrl?: string }) => Promise<boolean>;
   checkPass: (wallet: string) => Promise<{ eligible: boolean; balance: number; supportsErc5192: boolean; error?: string }>;
   recordVote: (sourceId: string, code: string, bundle: SignedVoteBundle) => Promise<boolean>;
+  syncContest: (sourceId: string, code: string) => Promise<(LiveContestResult & { ok: true }) | { ok: false; reason: string }>;
+  prepareVote: (sourceId: string, code: string, votes: VoteEntry[]) => Promise<(PreparedBallot & { ok: true }) | { ok: false; reason: string }>;
+  publishVote: (
+    sourceId: string,
+    code: string,
+    payload: { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string },
+  ) => Promise<(LivePublishResult & { ok: true }) | { ok: false; reason: string }>;
 };
 // Where a book is described: the list, and its place there.
 export type Place = { list: string; n: number };

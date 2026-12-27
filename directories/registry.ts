@@ -3,9 +3,9 @@
 import { isKey, isName } from '../indexers/address.ts';
 import { applyRevision, isDirectoryCode, normalizeAddress, parseDefaults, parseSnapshot, rankCandidates, topCandidates, winnerOf } from './format.ts';
 import type { DirectoryCandidate, DirectoryDefault, DirectoryDefaultsFile, DirectorySnapshot } from './format.ts';
-import { CURATOR_PASS, DEFAULT_DIRECTORY_BASE, NAMESPACE, buildCriteriaManifest, shippedDefaults, shippedSnapshots } from './shipped.ts';
+import { CURATOR_PASS, NAMESPACE, buildCriteriaManifest, shippedDefaults, shippedSnapshots } from './shipped.ts';
 import { deriveDirectoryCriteria, tallyBundles } from './voting.ts';
-import type { SignedVoteBundle, TallyRow } from './voting.ts';
+import type { CriteriaDocument, LiveTallyRow, SignedVoteBundle, TallyRow } from './voting.ts';
 
 // BSIP-19 refresh cadence: at most once an hour after success, retry after 1 minute, 10s timeout.
 const REFRESH_OK_MS = 60 * 60_000;
@@ -17,7 +17,8 @@ export type DirectorySource = {
   id: string;
   name: string;
   namespace: string;
-  // Base HTTPS folder ending with `/` hosting `<namespace>-directories-defaults.json` and `<namespace>-<code>-directory.json`.
+  // Optional HTTPS folder ending with `/` hosting `<namespace>-directories-defaults.json`,
+  // OR empty for purely decentralized local + BSIP-18 pubsub-voted directories.
   baseUrl: string;
   enabled: boolean;
   builtIn?: boolean;
@@ -61,7 +62,7 @@ export type DirectorySlotView = {
   topThree: DirectoryCandidate[];
   tally: TallyRow[];
   nominations: TallyRow[];
-  contest?: { contestId: string; cid: string; topic: string; isTest: boolean };
+  contest?: { contestId: string; cid: string; topic: string; isTest: boolean; peers?: number };
   subscription?: DirectorySubscription;
   winnerNotice?: WinnerNotice;
   lastError?: string;
@@ -99,9 +100,9 @@ type SavedState = {
 
 const BUILT_IN_SOURCE: DirectorySource = {
   id: 'built-in',
-  name: 'People’s Archive (default)',
+  name: 'People’s Archive (decentralized)',
   namespace: NAMESPACE,
-  baseUrl: DEFAULT_DIRECTORY_BASE,
+  baseUrl: '',
   enabled: true,
   builtIn: true,
 };
@@ -120,7 +121,8 @@ export class DirectoryRegistry {
   private snapshots = new Map<string, DirectorySnapshot>(Object.entries(shippedSnapshots).map(([code, snap]) => [slotKey(BUILT_IN_SOURCE.id, code), snap]));
   private subscriptions = new Map<string, DirectorySubscription>();
   private votes = new Map<string, SignedVoteBundle[]>();
-  private contests = new Map<string, { contestId: string; cid: string; topic: string; isTest: boolean }>();
+  private liveTallies = new Map<string, { rows: LiveTallyRow[]; peers: number }>();
+  private contests = new Map<string, { criteria: CriteriaDocument; contestId: string; cid: string; topic: string; isTest: boolean }>();
   private errors = new Map<string, string>();
   private lastFetch = new Map<string, { at: number; ok: boolean }>();
   private passContract: string = CURATOR_PASS.contract;
@@ -148,9 +150,12 @@ export class DirectoryRegistry {
       try {
         const parsed = JSON.parse(savedText) as Partial<SavedState>;
         if (Array.isArray(parsed.sources) && parsed.sources.length) {
-          const valid = parsed.sources.filter((s) => s && typeof s.id === 'string' && isDirectoryCode(s.namespace) && isHttpsBase(s.baseUrl));
-          const hasBuiltIn = valid.some((s) => s.id === BUILT_IN_SOURCE.id);
-          this.sources = hasBuiltIn ? valid : [BUILT_IN_SOURCE, ...valid];
+          const valid = parsed.sources.filter(
+            (s) => s && typeof s.id === 'string' && isDirectoryCode(s.namespace) && (s.id === BUILT_IN_SOURCE.id || isHttpsBase(s.baseUrl)),
+          );
+          const normalized = valid.map((s) => (s.id === BUILT_IN_SOURCE.id ? { ...BUILT_IN_SOURCE, enabled: s.enabled } : s));
+          const hasBuiltIn = normalized.some((s) => s.id === BUILT_IN_SOURCE.id);
+          this.sources = hasBuiltIn ? normalized : [BUILT_IN_SOURCE, ...normalized];
         }
         if (parsed.defaults && typeof parsed.defaults === 'object') {
           for (const [id, def] of Object.entries(parsed.defaults)) {
@@ -215,6 +220,7 @@ export class DirectoryRegistry {
       const derived = await deriveDirectoryCriteria(manifest, NAMESPACE);
       for (const [code, info] of derived) {
         this.contests.set(slotKey(BUILT_IN_SOURCE.id, code), {
+          criteria: info.criteria,
           contestId: info.criteria.contestId,
           cid: info.cid,
           topic: info.topic,
@@ -223,6 +229,15 @@ export class DirectoryRegistry {
       }
       this.env.changed();
     } catch {}
+  }
+
+  criteriaFor(sourceId: string, code: string): CriteriaDocument | undefined {
+    return this.contests.get(slotKey(sourceId, code))?.criteria;
+  }
+
+  applyLiveTally(sourceId: string, code: string, rows: LiveTallyRow[], peers = 0): void {
+    this.liveTallies.set(slotKey(sourceId, code), { rows, peers });
+    this.env.changed();
   }
 
   setPassConfig(config: { contract: string; chainId?: number; rpcUrl?: string }): boolean {
@@ -285,7 +300,7 @@ export class DirectoryRegistry {
     const now = Date.now();
     try {
       for (const source of this.sources) {
-        if (!source.enabled) continue;
+        if (!source.enabled || !source.baseUrl) continue;
         const last = this.lastFetch.get(source.id);
         if (!force && last && now - last.at < (last.ok ? REFRESH_OK_MS : REFRESH_FAIL_MS)) continue;
         let sourceOk = true;
@@ -445,7 +460,26 @@ export class DirectoryRegistry {
         const ranked = snap ? rankCandidates(snap.communities) : [];
         const winner = ranked[0] ?? null;
         const topThree = snap ? topCandidates(snap, 3) : [];
-        const allTally = tallyBundles(this.votes.get(key) ?? [], ranked);
+        const localTally = tallyBundles(this.votes.get(key) ?? [], ranked);
+        const live = this.liveTallies.get(key);
+        const mergedByKey = new Map<string, TallyRow>(localTally.map((row) => [row.publicKey, row]));
+        for (const row of live?.rows ?? []) {
+          const match = ranked.find(
+            (c) => c.publicKey === row.publicKey || (!c.publicKey && row.name && row.nameResolved && normalizeAddress(c.address) === normalizeAddress(row.name)),
+          );
+          mergedByKey.set(row.publicKey, {
+            publicKey: row.publicKey,
+            name: row.name && row.nameResolved ? row.name : (match?.address ?? row.name),
+            weight: row.weight,
+            voters: Math.max(1, mergedByKey.get(row.publicKey)?.voters ?? 1),
+            isNomination: !match,
+            ...(match && { candidateAddress: match.address }),
+            chainVerified: row.chainVerified,
+            nameResolved: row.nameResolved,
+          });
+        }
+        const allTally = [...mergedByKey.values()].sort((a, b) => b.weight - a.weight || (a.publicKey < b.publicKey ? -1 : a.publicKey > b.publicKey ? 1 : 0));
+        const contestInfo = this.contests.get(key);
         const sub = this.subscriptions.get(key);
         let winnerNotice: WinnerNotice | undefined;
         if (sub && snap && winner && snap.revision > sub.acknowledgedRevision && !sub.subscribedAddresses.includes(normalizeAddress(winner.address))) {
@@ -473,7 +507,15 @@ export class DirectoryRegistry {
           topThree,
           tally: allTally.filter((t) => !t.isNomination),
           nominations: allTally.filter((t) => t.isNomination),
-          contest: this.contests.get(key),
+          ...(contestInfo && {
+            contest: {
+              contestId: contestInfo.contestId,
+              cid: contestInfo.cid,
+              topic: contestInfo.topic,
+              isTest: contestInfo.isTest,
+              ...(live && { peers: live.peers }),
+            },
+          }),
           subscription: sub,
           winnerNotice,
           lastError: this.errors.get(key) ?? this.errors.get(source.id),

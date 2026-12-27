@@ -6,6 +6,8 @@
 // adds or follows a community, and it runs in a thread of its own.
 import { BsoResolver } from '@bitsocial/bso-resolver';
 import PKC from '@pkcprotocol/pkc-js';
+import type { HeliaInstance } from '@bitsocial/pubsub-voting';
+import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
 import { ethereum } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { isProfile, toProfile } from '../profiles/profile.ts';
@@ -18,6 +20,7 @@ import { isKey, isName } from './address.ts';
 import { fitOf, writingIn } from './fit.ts';
 import type { Fit, Settings } from './fit.ts';
 import { MAX_POST, POST, readPost } from './post.ts';
+import { VotingNode } from './voting-node.ts';
 
 export { isKey, isName };
 
@@ -107,6 +110,7 @@ export async function keyOf(name: string): Promise<string> {
 
 export class Network {
   private client: Promise<Client> | undefined;
+  private voting: VotingNode | undefined;
   private sending: Sending | undefined;
   private readonly settings: Pick<Connections, 'node' | 'routers'>;
   constructor(settings: Pick<Connections, 'node' | 'routers'>) {
@@ -289,6 +293,29 @@ export class Network {
     await sending?.publication.stop().catch(quiet);
   }
 
+  private async votingNode(): Promise<VotingNode> {
+    if (this.voting) return this.voting;
+    const client = await within(this.open());
+    const libp2pClients = (client.clients as { libp2pJsClients?: Record<string, { heliaNode?: HeliaInstance }> }).libp2pJsClients;
+    const helia = libp2pClients ? Object.values(libp2pClients)[0]?.heliaNode : undefined;
+    if (!helia) throw Error('Live pubsub voting requires a libp2p/Helia node (unset custom RPC node to use built-in Helia).');
+    this.voting = new VotingNode(helia);
+    return this.voting;
+  }
+
+  async voteSync(criteria: CriteriaDocument, rpcUrl: string) {
+    return (await this.votingNode()).syncContest(criteria, rpcUrl);
+  }
+  async voteEligibility(criteria: CriteriaDocument, rpcUrl: string, wallet: string) {
+    return (await this.votingNode()).checkEligibility(criteria, rpcUrl, wallet);
+  }
+  async votePrepare(criteria: CriteriaDocument, rpcUrl: string, votes: VoteEntry[]) {
+    return (await this.votingNode()).prepareBallot(criteria, rpcUrl, votes);
+  }
+  async votePublish(criteria: CriteriaDocument, rpcUrl: string, payload: { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string }) {
+    return (await this.votingNode()).publishBallot(criteria, rpcUrl, payload);
+  }
+
   async resolve(address: string): Promise<string> {
     const typed = address.trim();
     const named = typed.toLowerCase();
@@ -298,10 +325,26 @@ export class Network {
   }
   async close(): Promise<void> {
     await this.giveUp();
+    await this.voting?.close();
+    this.voting = undefined;
     const client = await this.client?.catch(() => undefined);
     this.client = undefined;
     if (client) await within(client.destroy(), 4000).catch(quiet);
   }
 }
-export const asking = ['community', 'profile', 'standing', 'text', 'say', 'takeBack', 'answer', 'giveUp', 'resolve'] as const;
+export const asking = [
+  'community',
+  'profile',
+  'standing',
+  'text',
+  'say',
+  'takeBack',
+  'answer',
+  'giveUp',
+  'resolve',
+  'voteSync',
+  'voteEligibility',
+  'votePrepare',
+  'votePublish',
+] as const;
 export type Asking = Pick<Network, (typeof asking)[number]>;

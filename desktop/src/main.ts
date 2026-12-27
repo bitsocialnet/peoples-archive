@@ -11,7 +11,7 @@ import { importGutenbergCsv } from '../../catalogue/importers/gutenberg.ts';
 import { importArxivAtom, importOpenAlex } from '../../catalogue/importers/openalex.ts';
 import { importOpds } from '../../catalogue/importers/opds.ts';
 import { checkCuratorPassBalance } from '../../directories/voting.ts';
-import type { SignedVoteBundle } from '../../directories/voting.ts';
+import type { SignedVoteBundle, VoteEntry } from '../../directories/voting.ts';
 import { booksIn, torrentOf } from '../../indexers/make.ts';
 import type { ContinueRequest, PublishListRequest, ReportListingRequest } from '../../indexers/lists.ts';
 import { optionNames } from '../../src/bridge.ts';
@@ -443,15 +443,18 @@ async function start() {
             const mode = third === 'winner' ? 'winner' : 'top3';
             const slot = directories.view().slots.find((s) => s.sourceId === sourceId && s.code === code);
             if (!slot) return { added: 0, followed: [], reason: 'unknown' };
-            const targets = mode === 'winner' ? (slot.winner ? [slot.winner] : []) : slot.topThree;
+            const targets =
+              slot.topThree.length > 0
+                ? (mode === 'winner' ? (slot.winner ? [slot.winner] : []) : slot.topThree).map((c) => c.address)
+                : slot.nominations.slice(0, mode === 'winner' ? 1 : 3).map((n) => n.name ?? n.publicKey);
             if (!targets.length) return { added: 0, followed: [], reason: 'empty' };
             let added = 0;
             const followed: string[] = [];
-            for (const candidate of targets) {
+            for (const address of targets) {
               try {
-                const res = await lists.followCommunity(candidate.address);
+                const res = await lists.followCommunity(address);
                 added += res.added;
-                followed.push(candidate.address);
+                followed.push(address);
               } catch {}
             }
             if (followed.length) directories.recordSubscription(sourceId, code, followed);
@@ -482,6 +485,48 @@ async function start() {
           }
           case 'record-vote':
             return directories.recordVote(String(first), String(second), third as SignedVoteBundle);
+          case 'sync-contest': {
+            const sourceId = String(first);
+            const code = String(second);
+            const criteria = directories.criteriaFor(sourceId, code);
+            const pass = directories.view().pass;
+            if (!criteria || !pass.contract) return { ok: false, reason: 'Configure a CPASS contract first.' };
+            try {
+              const res = await lists.voteSync(criteria, pass.rpcUrl);
+              directories.applyLiveTally(sourceId, code, res.ranking, res.peers);
+              return { ok: true, ...res };
+            } catch (error) {
+              return { ok: false, reason: error instanceof Error ? error.message : 'Could not sync live votes.' };
+            }
+          }
+          case 'prepare-vote': {
+            const sourceId = String(first);
+            const code = String(second);
+            const criteria = directories.criteriaFor(sourceId, code);
+            const pass = directories.view().pass;
+            if (!criteria || !pass.contract) return { ok: false, reason: 'Configure a CPASS contract first.' };
+            try {
+              const res = await lists.votePrepare(criteria, pass.rpcUrl, (third as VoteEntry[]) ?? []);
+              return { ok: true, ...res };
+            } catch (error) {
+              return { ok: false, reason: error instanceof Error ? error.message : 'Could not prepare ballot.' };
+            }
+          }
+          case 'publish-vote': {
+            const sourceId = String(first);
+            const code = String(second);
+            const criteria = directories.criteriaFor(sourceId, code);
+            const pass = directories.view().pass;
+            if (!criteria || !pass.contract) return { ok: false, reason: 'Configure a CPASS contract first.' };
+            try {
+              const payload = third as { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string };
+              const res = await lists.votePublish(criteria, pass.rpcUrl, payload);
+              directories.applyLiveTally(sourceId, code, res.ranking);
+              return { ok: true, ...res };
+            } catch (error) {
+              return { ok: false, reason: error instanceof Error ? error.message : 'Could not broadcast vote.' };
+            }
+          }
           default:
             return false;
         }

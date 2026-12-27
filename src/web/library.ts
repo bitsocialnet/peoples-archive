@@ -202,15 +202,18 @@ export async function openLibrary(): Promise<Bridge> {
       followSlot: async (sourceId, code, mode) => {
         const slot = directories.view().slots.find((s) => s.sourceId === sourceId && s.code === code);
         if (!slot) return { added: 0, followed: [], reason: 'unknown' };
-        const targets = mode === 'winner' ? (slot.winner ? [slot.winner] : []) : slot.topThree;
+        const targets =
+          slot.topThree.length > 0
+            ? (mode === 'winner' ? (slot.winner ? [slot.winner] : []) : slot.topThree).map((c) => c.address)
+            : slot.nominations.slice(0, mode === 'winner' ? 1 : 3).map((n) => n.name ?? n.publicKey);
         if (!targets.length) return { added: 0, followed: [], reason: 'empty' };
         let added = 0;
         const followed: string[] = [];
-        for (const candidate of targets) {
+        for (const address of targets) {
           try {
-            const res = await lists.followCommunity(candidate.address);
+            const res = await lists.followCommunity(address);
             added += res.added;
-            followed.push(candidate.address);
+            followed.push(address);
           } catch {}
         }
         if (followed.length) directories.recordSubscription(sourceId, code, followed);
@@ -229,6 +232,41 @@ export async function openLibrary(): Promise<Bridge> {
         return checkCuratorPassBalance(pass.rpcUrl, pass.contract, wallet);
       },
       recordVote: (sourceId, code, bundle) => Promise.resolve(directories.recordVote(sourceId, code, bundle)),
+      syncContest: async (sourceId, code) => {
+        const criteria = directories.criteriaFor(sourceId, code);
+        const pass = directories.view().pass;
+        if (!criteria || !pass.contract) return { ok: false, reason: 'Configure a CPASS contract first.' };
+        try {
+          const res = await lists.voteSync(criteria, pass.rpcUrl);
+          directories.applyLiveTally(sourceId, code, res.ranking, res.peers);
+          return { ok: true, ...res };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'Could not sync live votes.' };
+        }
+      },
+      prepareVote: async (sourceId, code, votes) => {
+        const criteria = directories.criteriaFor(sourceId, code);
+        const pass = directories.view().pass;
+        if (!criteria || !pass.contract) return { ok: false, reason: 'Configure a CPASS contract first.' };
+        try {
+          const res = await lists.votePrepare(criteria, pass.rpcUrl, votes);
+          return { ok: true, ...res };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'Could not prepare ballot.' };
+        }
+      },
+      publishVote: async (sourceId, code, payload) => {
+        const criteria = directories.criteriaFor(sourceId, code);
+        const pass = directories.view().pass;
+        if (!criteria || !pass.contract) return { ok: false, reason: 'Configure a CPASS contract first.' };
+        try {
+          const res = await lists.votePublish(criteria, pass.rpcUrl, payload);
+          directories.applyLiveTally(sourceId, code, res.ranking);
+          return { ok: true, ...res };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'Could not broadcast vote.' };
+        }
+      },
     },
     join: (community) => Promise.resolve(lists.talk.join(community)),
     leave: (community) => Promise.resolve(lists.talk.leave(community)),

@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@bitsocial/bso-resolver": "0.3.2",
+    "@bitsocial/pubsub-voting": "0.8.3",
     "@libp2p/crypto": "5.2.0",
     "@libp2p/peer-id": "6.0.18",
     "@noble/curves": "2.4.0",
@@ -46,6 +47,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typestub-ipfs-only-hash": "4.0.0",
+    "viem": "2.58.10",
     "webtorrent": "3.0.21",
     "zustand": "5.0.16"
   },

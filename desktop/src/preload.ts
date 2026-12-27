@@ -43,6 +43,9 @@ const directories: DirectoriesBridge = {
   setPassConfig: (config) => call('directories', 'set-pass', [config]),
   checkPass: (wallet) => call('directories', 'check-pass', [wallet]),
   recordVote: (sourceId, code, bundle) => call('directories', 'record-vote', [sourceId, code, bundle]),
+  syncContest: (sourceId, code) => call('directories', 'sync-contest', [sourceId, code]),
+  prepareVote: (sourceId, code, votes) => call('directories', 'prepare-vote', [sourceId, code, votes]),
+  publishVote: (sourceId, code, payload) => call('directories', 'publish-vote', [sourceId, code, payload]),
 };
 const talking: Talking = {
   join: (community) => call('join', community),

@@ -1,13 +1,13 @@
-// Shipped offline copy of the People's Archive BSIP-19 directory namespace and
+// Shipped offline copy of the People's Archive BSIP-19 directory slots and
 // Curator Pass (CPASS) BSIP-18 voting configuration.
 //
-// Rankings are designed to live in `bitsocialnet/lists` under `peoples-archive-directories/`,
-// and a copy ships inside the app so slots still resolve when GitHub is unreachable.
+// No central GitHub repository is required: slots work offline and resolve live
+// via BSIP-18 pubsub voting once CPASS is deployed, or from any user-added
+// BSIP-19 HTTPS source or Bitsocial community snapshot.
 import type { DirectoryDefaultsFile, DirectorySnapshot } from './format.ts';
 import type { CriteriaManifest } from './voting.ts';
 
 export const NAMESPACE = 'peoples-archive';
-export const DEFAULT_DIRECTORY_BASE = 'https://raw.githubusercontent.com/bitsocialnet/lists/master/peoples-archive-directories/';
 
 // People's Archive Curator Pass (research/proposals.md).
 // Set `contract` once Tom deploys the MintPass ERC-5192 contract.

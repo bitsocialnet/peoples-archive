@@ -12,6 +12,7 @@ import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
 import type { Writer } from '../talk/key.ts';
 import { Talk } from '../talk/talk.ts';
+import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
 import { isKey, isName } from './address.ts';
 import { Following } from './following.ts';
 import type { Asking } from './network.ts';
@@ -143,6 +144,10 @@ export class Lists implements Indexing {
         answer: (answers) => thread.ask('answer', answers),
         giveUp: () => thread.ask('giveUp'),
         resolve: (address) => thread.ask('resolve', address),
+        voteSync: (criteria, rpcUrl) => thread.ask('voteSync', criteria, rpcUrl),
+        voteEligibility: (criteria, rpcUrl, wallet) => thread.ask('voteEligibility', criteria, rpcUrl, wallet),
+        votePrepare: (criteria, rpcUrl, votes) => thread.ask('votePrepare', criteria, rpcUrl, votes),
+        votePublish: (criteria, rpcUrl, payload) => thread.ask('votePublish', criteria, rpcUrl, payload),
       });
     } finally {
       if (!--network.uses) network.timer = setTimeout(() => this.disconnect(network), IDLE);
@@ -493,6 +498,12 @@ export class Lists implements Indexing {
       text: lines.join('\n'),
     });
   }
+
+  voteSync = (criteria: CriteriaDocument, rpcUrl: string) => this.use((network) => network.voteSync(criteria, rpcUrl));
+  voteEligibility = (criteria: CriteriaDocument, rpcUrl: string, wallet: string) => this.use((network) => network.voteEligibility(criteria, rpcUrl, wallet));
+  votePrepare = (criteria: CriteriaDocument, rpcUrl: string, votes: VoteEntry[]) => this.use((network) => network.votePrepare(criteria, rpcUrl, votes));
+  votePublish = (criteria: CriteriaDocument, rpcUrl: string, payload: { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string }) =>
+    this.use((network) => network.votePublish(criteria, rpcUrl, payload));
 
   followCommunity = (address: string, limit = 8) => this.following.followCommunity(address, limit);
 

@@ -35,29 +35,48 @@ async function signSlotBallot(params: {
   if (!voter) throw Error('No wallet account selected.');
   const eligibility = await bridge.directories.checkPass(voter);
   if (!eligibility.eligible) throw Error(eligibility.error || `Wallet ${short(voter)} does not hold a ${passSymbol} pass.`);
-  const manifest = buildCriteriaManifest(passContract, chainId, chainId !== 1);
-  const entry = manifest.contests.find((c) => c.contestId.includes(`-dir-${code}-vote`)) ?? {
-    name: slotTitle,
-    contestId: `${NAMESPACE}-dir-${code}-vote-1`,
-  };
-  const criteria = { ...manifest.defaults, ...entry };
-  const { cid, cidBytes } = await deriveCriteriaIdentity(criteria);
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const bucketBlock = Math.floor(nowSeconds / 12);
   const votes = [{ communityPublicKey: targetKey, ...(targetName && isName(targetName) && { communityName: targetName }), vote: 1 }];
-  const typedData = buildVoteTypedData(cidBytes, chainId, bucketBlock, votes);
-  const signature = (await eth.request({ method: 'eth_signTypedData_v4', params: [voter, JSON.stringify(typedData)] })) as string;
+  // Prefer live chain-head sample block & frozen v1 ballot typed data from @bitsocial/pubsub-voting.
+  const prepared = await bridge.directories.prepareVote(sourceId, code, votes);
+  let blockNumber: number;
+  let cid: string;
+  let typedDataJson: string;
+  let contestId: string;
+  if (prepared.ok) {
+    blockNumber = prepared.blockNumber;
+    cid = prepared.criteriaCid;
+    typedDataJson = prepared.typedDataJson;
+    contestId = `${NAMESPACE}-dir-${code}-vote${chainId === 1 ? '' : '-test'}-1`;
+  } else {
+    const manifest = buildCriteriaManifest(passContract, chainId, chainId !== 1);
+    const entry = manifest.contests.find((c) => c.contestId.includes(`-dir-${code}-vote`)) ?? {
+      name: slotTitle,
+      contestId: `${NAMESPACE}-dir-${code}-vote-1`,
+    };
+    const criteria = { ...manifest.defaults, ...entry };
+    const derived = await deriveCriteriaIdentity(criteria);
+    cid = derived.cid;
+    contestId = criteria.contestId;
+    blockNumber = Math.floor(Date.now() / 1000 / 12);
+    typedDataJson = JSON.stringify(buildVoteTypedData(derived.cidBytes, chainId, blockNumber, votes));
+  }
+  const signature = (await eth.request({ method: 'eth_signTypedData_v4', params: [voter, typedDataJson] })) as string;
+  // Broadcast over live gossipsub via @bitsocial/pubsub-voting when peers are available; always keep local copy.
+  const broadcast = prepared.ok ? await bridge.directories.publishVote(sourceId, code, { voter, votes, blockNumber, signature }) : null;
   await bridge.directories.recordVote(sourceId, code, {
     criteriaCid: cid,
-    contestId: criteria.contestId,
+    contestId,
     voter,
-    bucketBlock,
-    timestamp: nowSeconds,
+    bucketBlock: blockNumber,
+    timestamp: Math.floor(Date.now() / 1000),
     votes,
     signature,
     weight: 1,
   });
-  return `Signed BSIP-18 ballot recorded for ${targetName ?? short(targetKey)}.`;
+  if (broadcast?.ok) {
+    return `Signed BSIP-18 ballot broadcast to ${plural(broadcast.recipientCount, 'peer')} for ${targetName ?? short(targetKey)} (CID ${short(broadcast.cid)}).`;
+  }
+  return `Signed BSIP-18 ballot recorded locally for ${targetName ?? short(targetKey)}${broadcast && !broadcast.ok ? ` (gossipsub broadcast pending: ${broadcast.reason})` : ''}.`;
 }
 
 function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport: (id: string) => void }) {
@@ -76,7 +95,7 @@ function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport
             <div>
               <strong>{src.name}</strong>
               <code>{src.namespace}</code>
-              <span className='hint'>{src.baseUrl}</span>
+              <span className='hint'>{src.baseUrl || 'Local slots + live BSIP-18 pubsub voting (no GitHub repo required)'}</span>
             </div>
             <div className='inline-tools'>
               <button type='button' className='quiet' onClick={() => onImport(src.id)}>
@@ -129,6 +148,7 @@ function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
 
 function SlotCard({ slot }: { slot: DirectorySlotView }) {
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState('');
 
   const follow = async (mode: 'top3' | 'winner') => {
@@ -149,8 +169,21 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
     }
   };
 
+  const syncLive = async () => {
+    setSyncing(true);
+    setFeedback('');
+    const res = await bridge.directories.syncContest(slot.sourceId, slot.code).catch(() => ({ ok: false as const, reason: 'Could not reach pubsub network.' }));
+    setSyncing(false);
+    if (res.ok) {
+      setFeedback(`Synced BSIP-18 topic (${plural(res.peers, 'peer')}, ${plural(res.ranking.length, 'voted community')}).`);
+    } else {
+      setFeedback(res.reason);
+    }
+  };
+
   const tallyByKey = new Map(slot.tally.map((t) => [t.publicKey, t]));
   const totalVotes = [...slot.tally, ...slot.nominations].reduce((n, r) => n + r.weight, 0);
+  const followCount = slot.topThree.length || Math.min(3, slot.nominations.length);
 
   return (
     <article className='dir-slot'>
@@ -164,12 +197,19 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
             <span className='origin'>{`Revision ${slot.revision}`}</span>
             {slot.candidates.length > 0 && <span className='origin'>{plural(slot.candidates.length, 'candidate')}</span>}
             {totalVotes > 0 && <span className='origin'>{`${totalVotes} CPASS vote${totalVotes === 1 ? '' : 's'}`}</span>}
+            {slot.contest?.peers !== undefined && <span className='origin'>{plural(slot.contest.peers, 'voting peer')}</span>}
           </p>
         </div>
         <div className='dir-slot-actions'>
-          {slot.candidates.length > 0 && (
+          {followCount > 0 && (
             <button type='button' className='primary' disabled={busy} onClick={() => void follow('top3')}>
-              {busy ? 'Reading top 3…' : `Follow top ${Math.min(3, slot.topThree.length)}`}
+              {busy ? 'Reading top 3…' : slot.topThree.length ? `Follow top ${followCount}` : `Follow top ${followCount} voted`}
+            </button>
+          )}
+          {slot.contest && (
+            <button type='button' className='secondary' disabled={syncing} onClick={() => void syncLive()}>
+              <Icon name='refresh' />
+              {syncing ? 'Syncing votes…' : 'Sync live votes'}
             </button>
           )}
           <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'vote-slot', sourceId: slot.sourceId, code: slot.code } })}>
@@ -179,10 +219,10 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
         </div>
       </div>
 
-      {slot.candidates.length === 0 ? (
+      {slot.candidates.length === 0 && slot.nominations.length === 0 ? (
         <p className='hint'>
-          No community holds <code>{`/${slot.code}/`}</code> yet. Add a custom BSIP-19 directory source, import a Format 1 snapshot, or nominate a community with Curator
-          Pass.
+          No community holds <code>{`/${slot.code}/`}</code> yet. Nominate any community with Curator Pass (<code>CPASS</code>), sync live BSIP-18 votes, import a
+          snapshot, or add a custom directory source.
         </p>
       ) : (
         <ol className='dir-candidates'>
@@ -199,6 +239,7 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
                     {inTop3 ? 'Merged into slot search' : 'Standby candidate'}
                     {c.score !== undefined ? ` · score ${c.score}` : ''}
                     {votes ? ` · ${votes.weight} CPASS vote${votes.weight === 1 ? '' : 's'}` : ''}
+                    {votes?.chainVerified === true ? ' · on-chain verified' : votes?.chainVerified === false ? ' · verifying…' : ''}
                   </small>
                 </div>
                 <Act className='quiet' on='add-indexer' value={c.address}>
@@ -207,13 +248,23 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
               </li>
             );
           })}
+          {slot.nominations.map((n) => (
+            <li key={'nom:' + n.publicKey} className={slot.candidates.length === 0 ? 'top3' : ''}>
+              <span className='rank'>Voted</span>
+              <div className='cand-info'>
+                <strong>{n.name ?? short(n.publicKey)}</strong>
+                <code>{short(n.publicKey)}</code>
+                <small>
+                  {`${n.weight} CPASS vote${n.weight === 1 ? '' : 's'}`}
+                  {n.chainVerified === true ? ' · on-chain verified' : n.chainVerified === false ? ' · verifying…' : ' · live nomination'}
+                </small>
+              </div>
+              <Act className='quiet' on='add-indexer' value={n.name && n.nameResolved !== false ? n.name : n.publicKey}>
+                Inspect lists
+              </Act>
+            </li>
+          ))}
         </ol>
-      )}
-
-      {slot.nominations.length > 0 && (
-        <p className='hint'>
-          <b>Nominated by voters:</b> {slot.nominations.map((n) => `${n.name ?? short(n.publicKey)} (${n.weight})`).join(', ')}
-        </p>
       )}
 
       {slot.subscription && (

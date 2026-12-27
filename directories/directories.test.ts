@@ -123,9 +123,10 @@ test('BSIP-18 validates criteria, derives deterministic CIDv1 topics, checks ERC
     }),
   );
 
-  // EIP-712 typed data shape.
+  // EIP-712 typed data shape matches frozen v1 BSIP-18 Ballot struct.
   const typed = buildVoteTypedData(again.cidBytes, 84532, 18000, [{ communityPublicKey: keyA, communityName: 'books.bso', vote: 1 }]);
-  assert.equal(typed.primaryType, 'VoteBundle');
+  assert.equal(typed.primaryType, 'Ballot');
+  assert.equal(typed.domain.name, 'bitsocial-votes');
   assert.equal(typed.domain.chainId, 84532);
 
   // ERC-5192 pass ownership check over mock JSON-RPC.
