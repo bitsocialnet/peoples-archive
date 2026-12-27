@@ -20,6 +20,7 @@
     "icons": "node scripts/icons.ts",
     "test": "node --test 'catalogue/*.test.ts' 'indexers/*.test.ts' 'desktop/tests/*.test.ts' 'tests/*.test.ts' cross-app/reader.test.ts",
     "test:web": "node tests/web.ts",
+    "test:offline": "node tests/offline.ts",
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings src catalogue indexers protocol desktop scripts tests cross-app handoff study vite.config.ts",
     "format": "oxfmt src catalogue indexers protocol desktop scripts tests cross-app handoff study vite.config.ts",

@@ -1,4 +1,5 @@
-import { cpSync, createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -78,12 +79,44 @@ const catalogue = (): Plugin => {
   };
 };
 
+// src/web/service.ts keeps the app on the reader's device, so it needs to know
+// every file. files.json tells the same to whoever saves a copy of the site.
+const offline = (): Plugin => {
+  let shared = '';
+  return {
+    name: 'offline',
+    apply: 'build',
+    configResolved: ({ publicDir }) => {
+      shared = publicDir;
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        this.emitFile({ type: 'asset', fileName: 'how-to-host.txt', source: readFileSync(resolve(import.meta.dirname, 'MIRROR.md')) });
+        const made = Object.values(bundle);
+        const names = [...made.map((file) => file.fileName), 'how-to-host.txt', ...readdirSync(shared)];
+        const files = [...new Set([...names, 'files.json'])].sort();
+        const hash = createHash('sha256').update(files.join());
+        for (const file of made) hash.update(file.type === 'chunk' ? file.code : file.source);
+        for (const name of readdirSync(shared)) hash.update(readFileSync(join(shared, name)));
+        const site = JSON.stringify({ version: hash.digest('hex').slice(0, 16), files });
+        const service = bundle['service.js'];
+        if (service?.type !== 'chunk' || !service.code.includes('__SITE__')) throw Error('The service worker is missing');
+        service.code = service.code.replaceAll('__SITE__', site);
+        this.emitFile({ type: 'asset', fileName: 'files.json', source: site });
+      },
+    },
+  };
+};
+
 export default defineConfig(({ mode, command }) => {
   const desktop = mode === 'desktop';
+  // The Mac app also carries the website, for readers who want to put it online. It has the catalogue already.
+  const bare = mode === 'bare';
   return {
     // Relative paths, so the build works from a folder, an IPFS gateway or the Mac app.
     base: './',
-    plugins: [react(), page(desktop), !desktop && catalogue()],
+    plugins: [react(), page(desktop), !desktop && offline(), !desktop && !bare && catalogue()],
     // pkc-js uses a few of Node's modules in the browser.
     resolve: desktop ? {} : { alias: { assert: 'assert/', buffer: 'buffer/', events: 'events/' } },
     define: desktop ? {} : { global: 'globalThis', 'process.version': '""', __dirname: '""' },
@@ -99,6 +132,13 @@ export default defineConfig(({ mode, command }) => {
       emptyOutDir: true,
       target: 'es2022',
       assetsInlineLimit: 0,
+      ...(!desktop && {
+        rolldownOptions: {
+          input: { index: resolve(import.meta.dirname, 'index.html'), service: resolve(import.meta.dirname, 'src/web/service.ts') },
+          // The browser looks for new versions at an address that stays the same.
+          output: { entryFileNames: ({ name }: { name: string }) => (name === 'service' ? 'service.js' : 'assets/[name]-[hash].js') },
+        },
+      }),
       license: command === 'build' && !desktop ? { fileName: 'third-party-licenses.md' } : false,
     },
   };

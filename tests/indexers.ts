@@ -110,7 +110,7 @@ const { web, address } = await serve(site, catalogueOf([item('webtest00one', 'A 
 const browser = await chromium.launch({ channel: 'chrome' });
 const problems: string[] = [];
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   page.on('pageerror', (error) => problems.push(error.message));

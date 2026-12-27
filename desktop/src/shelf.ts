@@ -44,7 +44,7 @@ export class Shelf {
         writeFileSync(file + '.new', text, { mode: 0o600 });
         renameSync(file + '.new', file);
       },
-      read: async (base, name) => new Uint8Array(await readFile(join(base, name))),
+      read: async (base, { sha256 }) => new Uint8Array(await readFile(join(base, sha256 + '.covers'))),
       changed,
     });
   }

@@ -1,7 +1,7 @@
 // The web app's side of the bridge. It searches the reader's lists inside the
 // browser, so nobody else learns what is searched for. It also gets, keeps and
 // shares books, and reads the communities where other people post their lists.
-import { bookOnly, endings, readManifest, toHex } from '../../catalogue/format.ts';
+import { BUILT_IN, bookOnly, endings, toHex } from '../../catalogue/format.ts';
 import type { Format } from '../../catalogue/format.ts';
 import { facetNames } from '../../catalogue/store.ts';
 import type { FacetName } from '../../catalogue/store.ts';
@@ -17,8 +17,10 @@ import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
 import { readTorrent } from '../lib/torrent.ts';
+import { cached } from './cached.ts';
 import { contents, entries, forget, keep, keepSetting, parts, pictures, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
+import { builtIn, isKept, keepApp, packSite, remember } from './site.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
@@ -26,6 +28,13 @@ const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format',
 const types: Partial<Record<Format, string>> = { text: 'text/plain;charset=utf-8', pdf: 'application/pdf', epub: 'application/epub+zip' };
 const itemOf = (id: string) => id.slice(PUBLIC.length);
 
+function saveAs(data: Blob, name: string): void {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(data);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
 function openNetwork(settings: Connections): NetworkThread {
   const worker = new Worker(new URL('bitsocial.ts', import.meta.url), { type: 'module' });
   const questions = new Questions<Reading>((question) => worker.postMessage(question));
@@ -40,20 +49,6 @@ function openNetwork(settings: Connections): NetworkThread {
     },
   };
 }
-// Relative to the page, so the site also works from a folder.
-const catalogue = new URL('catalogue/', document.baseURI).href;
-async function builtIn(): Promise<{ manifest: string; base: string } | undefined> {
-  try {
-    const response = await fetch(catalogue + 'manifest.json');
-    if (!response.ok) return undefined;
-    const manifest = await response.text();
-    readManifest(manifest);
-    return { manifest, base: catalogue };
-  } catch {
-    return undefined;
-  }
-}
-
 export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named } = import.meta.env;
   const [included, all, saveds, connections] = await Promise.all([builtIn(), entries(), setting('lists'), setting('connections')]);
@@ -70,11 +65,7 @@ export async function openLibrary(): Promise<Bridge> {
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
     save: keepSetting,
     kept: parts,
-    read: async (base, name) => {
-      const response = await fetch(base + name);
-      if (!response.ok) throw Error('network');
-      return new Uint8Array(await response.arrayBuffer());
-    },
+    read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
     changed: update,
   });
   const covers = new Covers({ ...pictures, packed: (list, n) => lists.cover(list, n), fetch: (url, init) => fetch(url, init) });
@@ -97,8 +88,16 @@ export async function openLibrary(): Promise<Bridge> {
     problem: '',
   });
   worker.addEventListener('error', () => lists.stopped(false));
-  worker.addEventListener('message', ({ data }: MessageEvent<FromSearch>) => lists.receive(data));
+  let remembered = false;
+  worker.addEventListener('message', ({ data }: MessageEvent<FromSearch>) => {
+    lists.receive(data);
+    if (remembered || !included || !('event' in data) || data.event !== 'progress' || data.list !== BUILT_IN || !data.ready) return;
+    remembered = true;
+    void remember(included);
+  });
   lists.start({ lists: saveds, connections });
+  // The books come first.
+  setTimeout(keepApp, 2000);
 
   const fileLists = new FileLists((url, init) => fetch(url, init));
 
@@ -236,11 +235,7 @@ export async function openLibrary(): Promise<Bridge> {
           .replace(/[^\p{L}\p{N}\p{M} ,.'’()-]+/gu, ' ')
           .trim()
           .slice(0, 90);
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob(format, copy.data));
-        link.download = name + (year ? ` (${year})` : '') + endings[format];
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+        saveAs(blob(format, copy.data), name + (year ? ` (${year})` : '') + endings[format]);
         return true;
       },
       removeItem: async (item) => {
@@ -255,6 +250,15 @@ export async function openLibrary(): Promise<Bridge> {
         return removed;
       },
       loadRest: () => worker.postMessage({ again: 'rest' }),
+      isKept,
+      saveSite: async (report) => {
+        try {
+          saveAs(await packSite(included, report), 'peoples-archive-site.zip');
+          return true;
+        } catch {
+          return false;
+        }
+      },
     },
   };
 }

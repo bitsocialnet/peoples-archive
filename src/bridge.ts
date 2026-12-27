@@ -170,7 +170,12 @@ export type Browser = {
   exportItem: (item: string, format: Format) => Promise<boolean>;
   removeItem: (item: string) => Promise<boolean>;
   loadRest: () => void;
+  // Whether the app would open without its website. This waits for the copy to finish.
+  isKept: () => Promise<boolean>;
+  // The whole website as a zip, for somebody who wants to put it online again.
+  saveSite: (report: (done: number, total: number) => void) => Promise<boolean>;
 };
+export type Guide = 'indexer' | 'mirror';
 // These need the Mac app: its files, its other BitTorrent workers and a local Bitsocial node.
 export type Desktop = {
   trial: () => Promise<boolean>;
@@ -182,6 +187,9 @@ export type Desktop = {
   revealItem: (item: string, format: Format) => Promise<boolean>;
   read: (id: string) => Promise<string | false>;
   reveal: (id: string) => Promise<boolean>;
+  // The website, for somebody who wants to put it online again. The reader picks the folder.
+  saveSite: () => Promise<boolean>;
+  openGuide: (guide: Guide) => Promise<boolean>;
   onSearch: (fn: () => void) => void;
   onSettings: (fn: () => void) => void;
 };

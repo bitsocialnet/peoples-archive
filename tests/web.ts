@@ -65,7 +65,7 @@ const problems: string[] = [];
 const contexts: BrowserContext[] = [];
 const browser = await chromium.launch({ channel: 'chrome' });
 async function reader(archive: Archive, prepare?: () => void): Promise<{ page: Page; asked: string[]; covers: string[] }> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, serviceWorkers: 'block' });
   contexts.push(context);
   const asked: string[] = [];
   const covers: string[] = [];

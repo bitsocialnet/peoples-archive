@@ -2,13 +2,14 @@
 // and by themselves. The rest are fetched when the reader asks for them.
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { PreparedStatement } from '@sqlite.org/sqlite-wasm';
-import { MAX_PART_TEXT, decodePart, toHex } from '../../catalogue/format.ts';
+import { MAX_PART_TEXT, decodePart } from '../../catalogue/format.ts';
 import type { Part } from '../../catalogue/format.ts';
 import { Shelves } from '../../catalogue/shelves.ts';
 import { Store } from '../../catalogue/store.ts';
 import type { Database, Row, Statement, Value } from '../../catalogue/store.ts';
 import { respond, searching } from '../../catalogue/thread.ts';
 import type { FromSearch, Listed, ToSearch } from '../../catalogue/thread.ts';
+import { cached } from './cached.ts';
 
 // 100,000 books, about 7 MB.
 const FIRST_PARTS = 5;
@@ -43,21 +44,8 @@ async function database(): Promise<Database> {
   return { exec: (sql) => db.exec(sql), prepare: (sql) => statement(db.prepare(sql)), close: () => db.close() };
 }
 
-// Parts are named by their digest, so a copy from an earlier visit never goes stale.
-async function fetchPart(base: string, { sha256, bytes, count }: Part) {
-  const url = base + sha256 + '.part';
-  const cache = await caches.open('catalogue').catch(() => undefined);
-  const kept = await cache?.match(url);
-  const response = kept ?? (await fetch(url));
-  if (!response.ok) throw Error('Part unavailable');
-  const data = await response.arrayBuffer();
-  if (data.byteLength !== bytes || toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', data))) !== sha256) {
-    await cache?.delete(url);
-    throw Error('Part integrity');
-  }
-  // A browser may refuse the space. The catalogue then only lasts for this visit.
-  if (!kept) await cache?.put(url, new Response(data)).catch(() => {});
-  return decodePart(await unpack(data), count);
+async function fetchPart(base: string, part: Part) {
+  return decodePart(await unpack(await cached(base + part.sha256 + '.part', part)), part.count);
 }
 async function unpack(data: BlobPart): Promise<string> {
   const text = new TextDecoder('utf-8', { fatal: true });

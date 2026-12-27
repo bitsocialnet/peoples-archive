@@ -27,7 +27,7 @@ type Env = {
   // Parts and covers of lists, kept between visits by a browser.
   kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void> };
   // A file that comes with the app.
-  read: (base: string, name: string) => Promise<Bytes>;
+  read: (base: string, pack: Pack) => Promise<Bytes>;
 };
 const OPEN_PACKS = 12;
 type Loaded = { ready: number; complete: boolean; rest?: number };
@@ -139,7 +139,7 @@ export class Lists implements Indexing {
     const found = this.following.pack(key, n);
     if (!found) return undefined;
     const { pack, base, get } = found;
-    const open = this.packs.get(pack.sha256) ?? this.openPack(pack, () => (base === undefined ? get() : this.env.read(base, pack.sha256 + '.covers')));
+    const open = this.packs.get(pack.sha256) ?? this.openPack(pack, () => (base === undefined ? get() : this.env.read(base, pack)));
     // The one that was used last goes to the end, and the first one out is the oldest.
     this.packs.delete(pack.sha256);
     this.packs.set(pack.sha256, open);
