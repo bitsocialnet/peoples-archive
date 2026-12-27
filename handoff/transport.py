@@ -12,8 +12,7 @@ import libtorrent as lt
 
 from reader import digest, require
 
-MODELSWARM = Path(os.environ.get("MODELSWARM_ROOT", Path(__file__).resolve().parents[2] / "modelswarm"))
-sys.path.insert(0, str(MODELSWARM / "cli/src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop/python"))
 from modelswarm import hybrid, packing
 
 

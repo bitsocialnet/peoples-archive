@@ -1,0 +1,63 @@
+import { isPublic } from '../lib/library.ts';
+import type { Book } from '../lib/library.ts';
+
+const paths = {
+  books: 'M4 4v16m4-16v16m4-16v16m3-15 4-1 3 15-4 1z',
+  mac: 'M4 17V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11M2 18h20l-1 2H3z',
+  nodes: 'M12 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm-6-13v4m-6 3v-3h12v3',
+  search: 'M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 0 1 15 0Zm-2.2 5.3L21 21',
+  refresh: 'M21 5v6h-6m6 0a9 9 0 0 0-17-3M3 19v-6h6m-6 0a9 9 0 0 0 17 3',
+  sort: 'M4 6h16M4 12h11M4 18h6',
+  down: 'm6 9 6 6 6-6',
+  right: 'm9 6 6 6-6 6',
+  back: 'm14 6-6 6 6 6',
+  close: 'm6 6 12 12M6 18 18 6',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
+  upload: 'M12 16V4m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
+  info: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 11v5m0-9v.4',
+  check: 'm4 12 5 5L20 6',
+  verified: 'm12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6',
+  book: 'M12 6q-4-3-10-2v15q6-1 10 2 4-3 10-2V4q-6-1-10 2Zm0 0v15',
+  tune: 'M3 7h6m4 0h8M3 17h10m4 0h4M9 5v4m8 6v4M9 7h4m0 10h4',
+  folder: 'M3 7V5q0-1 1-1h5l2 3h9q1 0 1 1v10q0 1-1 1H4q-1 0-1-1zM3 10h18',
+  stop: 'M5 5h14v14H5Z',
+  talk: 'M4 5h16v11h-9l-5 4v-4H4z',
+  signal: 'M5 15a8.500 8.500 0 1 1 14 0M8.500 13a4.500 4.500 0 1 1 7 0M12 11v10',
+  plus: 'M12 5v14M5 12h14',
+};
+export type IconName = keyof typeof paths;
+export const Icon = ({ name }: { name: IconName }) => (
+  <svg className='glyph' aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.6' strokeLinecap='round' strokeLinejoin='round'>
+    <path d={paths[name]} />
+  </svg>
+);
+
+// The mark is one reader holding an open book. It also stands for people throughout the app.
+const reader =
+  'M50 9a15.5 15.5 0 1 0 0 31a15.5 15.5 0 1 0 0-31ZM46.5 54C38.5 41 23.5 37 5 40L5 84C23.5 81 38.5 83 46.5 94ZM53.5 54C61.5 41 76.5 37 95 40L95 84C76.5 81 61.5 83 53.5 94Z';
+export const Mark = ({ name = 'person' }: { name?: 'person' | 'logo' }) => (
+  <svg className={name} aria-hidden='true' viewBox='0 0 100 100' fill='currentColor'>
+    <path d={reader} />
+  </svg>
+);
+export const Dot = ({ status }: { status: string }) => <span className={'dot ' + status} aria-hidden='true' />;
+
+// A plain cloth binding. The file digest picks one of the theme's six cloths, so
+// an edition keeps its place in the set. The longest word decides the title size.
+export function Cover({ book }: { book: Book }) {
+  // Old title pages run on for lines. A binding shows the part before the first colon.
+  const [main] = book.title.split(/\s*[:;]\s|,\s(?:or|by|with|being|containing)\b/i);
+  const title = main.length > 64 ? main.slice(0, 62).replace(/\s+\S*$/, '') + '…' : main;
+  const longest = Math.max(...title.split(/[\s-]/).map((word) => word.length));
+  const size = Math.min(title.length > 34 ? 9 : title.length > 20 ? 11 : 14, Math.floor(134 / longest));
+  const cloth = parseInt((isPublic(book) ? book.btih : book.sha256).slice(3, 8), 16) % 6;
+  return (
+    <span className={`cover cloth-${cloth} type-${Math.max(5, size)}`} aria-hidden='true'>
+      <span>
+        <b>{title}</b>
+        <i>{book.author}</i>
+        <i>{book.year}</i>
+      </span>
+    </span>
+  );
+}

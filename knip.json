@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "catalogue/{archive-org,build}.ts",
+    "cross-app/{actor,check,collect,identity,indexer,infinipedia,relay,snapshot}.ts",
+    "desktop/src/{main,preload,store-worker}.ts",
+    "desktop/lab/*.ts",
+    "desktop/tests/*.ts",
+    "handoff/*.ts",
+    "scripts/{start-dev,check-pinned-versions}.ts",
+    "study/*.ts"
+  ],
+  "ignoreBinaries": ["uv"],
+  "ignoreDependencies": ["buffer", "portless"],
+  "ignoreIssues": {
+    "cross-app/discovery/*.ts": ["exports"],
+    "scripts/local-server-utils.ts": ["exports"]
+  }
+}

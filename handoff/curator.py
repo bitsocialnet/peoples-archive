@@ -11,11 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def bridge(action, data):
-    protocol = ROOT / "handoff/record.mjs"
+    protocol = ROOT / "handoff/record.ts"
     result = subprocess.run(["node", str(protocol), action], cwd=ROOT, input=compact(data).encode(),
                             stdout=subprocess.PIPE, timeout=30, check=True,
                             env={k: v for k, v in os.environ.items() if k in
-                                 ("HOME", "PATH", "TMPDIR", "MODELSWARM_ROOT", "PKC_ROOT")})
+                                 ("HOME", "PATH", "TMPDIR")})
     return json.loads(result.stdout)
 
 

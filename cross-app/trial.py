@@ -10,7 +10,6 @@ import tempfile
 from lab import BUILDS, HERE, ROOT, actor, require
 from apps import dispute, forum, post, reply
 
-LOADER = ROOT.parent / "bitsocial-discovery/node_modules/tsx/dist/esm/index.mjs"
 INDEX_NODE = os.environ.get("INDEX_NODE", "node")
 FIRST = "Gothic literature"
 SECOND = "Textual criticism"
@@ -21,7 +20,7 @@ DISPUTE = "I disagree. This copy is from 1818 and has no new introduction. " + L
 
 
 def read_notes(home, data):
-    result = execute(["node", HERE / "reader.mjs", "-"], home, json.dumps(data))
+    result = execute(["node", HERE / "reader.ts", "-"], home, json.dumps(data))
     return {note["cid"]: note for note in json.loads(result)}
 
 
@@ -33,8 +32,6 @@ def execute(args, home, stdin, rpc="", database=None):
             env["PKC_RPC_URL"] = rpc
         elif "FEED_NODE" in os.environ:
             env["FEED_NODE"] = os.environ["FEED_NODE"]
-    if "PKC_ROOT" in os.environ:
-        env["PKC_ROOT"] = os.environ["PKC_ROOT"]
     run = subprocess.run(args, cwd=ROOT, input=stdin, env=env, text=True, capture_output=True, timeout=60)
     if run.returncode:
         log = run.stdout + run.stderr
@@ -71,7 +68,7 @@ def experiment(output, db):
                 reply(rpc, one, NOTE)
             # Archive only after the authors' clients (including their RPC stores) have gone.
             with client(swarm, peers) as (home, rpc):
-                value = execute(["node", "--import", LOADER, HERE / "collect.mjs"], home,
+                value = execute(["node", HERE / "collect.ts"], home,
                                 json.dumps(dict(rpc=rpc, start=entry)), rpc)
                 sources = json.loads(value)
                 require([s["key"] for s in sources] == [entry, b["key"]], "missed second group")
@@ -103,12 +100,12 @@ def experiment(output, db):
                 print("Forum recovered the two original links, correction and subsequent dispute")
             with client(swarm, peers) as (home, rpc):
                 require(not db.exists(), "indexer was warm")
-                execute([INDEX_NODE, "--import", LOADER, HERE / "indexer.mjs", "crawl"], home, entry, rpc, db)
+                execute([INDEX_NODE, HERE / "indexer.ts", "crawl"], home, entry, rpc, db)
                 print("Independent Indexer crawled both groups starting with the first address")
     require(not first.exists() and not second.exists(), "publisher storage still present")
     print("OUTAGE  all community nodes and their storage gone")
     with tempfile.TemporaryDirectory() as empty:
-        archived = json.loads(execute([INDEX_NODE, HERE / "indexer.mjs", "read"], empty, "", database=db))
+        archived = json.loads(execute([INDEX_NODE, HERE / "indexer.ts", "read"], empty, "", database=db))
     indexed = {record["cid"]: record for record in archived["records"]}
     hits = archived["hits"]
     print("Indexer hits by query", {key: len(rows) for key, rows in hits.items()})

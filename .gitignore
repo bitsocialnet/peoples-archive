@@ -1,3 +1,8 @@
 /local/
+/build/
+node_modules/
+.yarn/*
+!.yarn/patches
+.env*
 __pycache__/
 .DS_Store

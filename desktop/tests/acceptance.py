@@ -13,7 +13,7 @@ from network import ROOT, network, source, require
 
 def observe(profile, live=None, successor=None):
     mode = "successor" if successor else "online" if live else "offline"
-    client = subprocess.Popen(["node", "desktop/tests/acceptance.mjs", profile, mode],
+    client = subprocess.Popen(["node", "desktop/tests/acceptance.ts", profile, mode],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=ROOT, text=True)
     events = []
 

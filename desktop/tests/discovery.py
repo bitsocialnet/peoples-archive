@@ -10,10 +10,10 @@ from network import ROOT, network, source
 
 if __name__ == "__main__":
     with network() as net:
-        subprocess.run(["node", "desktop/tests/discovery.mjs"], cwd=ROOT, timeout=40, check=True,
+        subprocess.run(["node", "desktop/tests/discovery.ts"], cwd=ROOT, timeout=40, check=True,
                        input=json.dumps(net.connection), text=True)
         if len(sys.argv) > 1:
-            subprocess.run(["node", "desktop/tests/worker.mjs", sys.argv[1]], cwd=ROOT, timeout=50,
+            subprocess.run(["node", "desktop/tests/worker.ts", sys.argv[1]], cwd=ROOT, timeout=50,
                            check=True, input=json.dumps(net.connection), text=True)
             sent = net.north.seeds[42324].close()
             if sent["uploaded"] < len(source(42324)):

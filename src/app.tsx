@@ -1,0 +1,343 @@
+// The frame around the results: navigation, search, notices and the status line.
+import { useEffect } from 'react';
+import { toTop } from './actions.ts';
+import { Act } from './components/act.tsx';
+import { Details } from './components/details.tsx';
+import { Modal } from './components/dialogs.tsx';
+import { Facets } from './components/facets.tsx';
+import { Dot, Icon, Mark } from './components/graphics.tsx';
+import type { IconName } from './components/graphics.tsx';
+import { Reader } from './components/reader.tsx';
+import { Results, steps } from './components/results.tsx';
+import { Settings } from './components/settings.tsx';
+import { brief, bytes, number, plural } from './lib/format.ts';
+import { BUILT_IN, indexerFor, isBusy, labels } from './lib/library.ts';
+import type { Library, Route, Sort } from './lib/library.ts';
+import { commit, more, useApp } from './store.ts';
+import type { Shown } from './store.ts';
+
+const isApple = /Mac|iPhone|iPad/.test(navigator.platform);
+const networks = {
+  syncing: 'Checking indexers',
+  online: 'Bitsocial connected',
+  cached: 'Offline catalogues',
+  offline: 'Connect to Bitsocial',
+};
+
+function Navigation({ library }: { library: Library }) {
+  const mac = useApp((s) => s.mac);
+  const route = useApp((s) => s.route);
+  const filter = useApp((s) => s.filter);
+  const offline = library.indexes.filter((i) => !i.available && i.status !== 'checking' && i.status !== 'included').length;
+  const entries: { to: Route; icon: IconName; label: string; count: string | number }[] = [
+    { to: 'browse', icon: 'books', label: 'Browse', count: brief(library.rows.length + (library.catalogue?.ready ?? 0)) },
+    ...(mac ? [{ to: 'saved', icon: 'mac', label: 'On this Mac', count: library.saved.length } as const] : []),
+    { to: 'indexes', icon: 'nodes', label: 'Indexers', count: library.indexes.length },
+  ];
+  return entries.map(({ to, icon, label, count }) => (
+    <Act key={to} on='route' value={to} aria-current={route === to && !filter ? 'page' : 'false'}>
+      <Icon name={icon} />
+      <span>{label}</span>
+      <small>{count}</small>
+      {to === 'indexes' && offline > 0 && <em title={plural(offline, 'catalogue') + ' unavailable'} />}
+    </Act>
+  ));
+}
+function Publishers({ library }: { library: Library }) {
+  const filter = useApp((s) => s.filter);
+  if (!library.indexes.length) return <p>No active catalogues</p>;
+  return library.indexes.map((i) => (
+    <Act
+      key={i.key}
+      className='publisher'
+      on='filter'
+      value={i.key}
+      aria-current={filter === i.key ? 'page' : 'false'}
+      title={`${i.name} · ${labels[i.status]} · ${i.key}`}
+    >
+      <Dot status={i.status} />
+      <span>{i.name}</span>
+      <small>{i.available ? brief(i.available) : '–'}</small>
+    </Act>
+  ));
+}
+function Activity({ library }: { library: Library }) {
+  const { job } = library;
+  if (!job || !isBusy(library)) return null;
+  return (
+    <Act on='active' title='Show this transfer'>
+      <Icon name={job.action === 'seed' ? 'upload' : 'download'} />
+      <span>{job.phase === 'stopping' ? 'Stopping…' : job.action === 'seed' ? 'Sharing' : 'Downloading'}</span>
+    </Act>
+  );
+}
+
+function Network({ library }: { library: Library }) {
+  const starting = !!steps[library.trial];
+  const syncing = library.status === 'syncing';
+  const network = starting ? 'Starting private trial' : networks[library.status];
+  return (
+    <>
+      <Act id='network' on='connect' title={network + '. Connection settings'} disabled={starting}>
+        <Icon name='signal' />
+        <Dot status={library.status} />
+        <span>{network}</span>
+      </Act>
+      <Act
+        className={syncing ? 'icon loading' : 'icon'}
+        id='refresh'
+        on='refresh'
+        aria-label='Refresh catalogues'
+        title='Refresh catalogues  ⌘R'
+        disabled={syncing || isBusy(library) || starting}
+      >
+        <span data-icon='refresh'>
+          <Icon name='refresh' />
+        </span>
+      </Act>
+    </>
+  );
+}
+function Tools({ library }: { library: Library | null }) {
+  const mac = useApp((s) => s.mac);
+  const query = useApp((s) => s.query);
+  const route = useApp((s) => s.route);
+  const indexers = route === 'indexes';
+  const placeholder = indexers ? 'Search indexers' : library && !library.catalogue ? 'Search title, author, year or book ID' : 'Search title, author or year';
+  return (
+    <div id='tools'>
+      <label className='search'>
+        <span data-icon='search'>
+          <Icon name='search' />
+        </span>
+        <input
+          type='search'
+          id='query'
+          aria-label={indexers ? 'Search indexers' : 'Search books'}
+          autoComplete='off'
+          spellCheck={false}
+          maxLength={160}
+          placeholder={placeholder}
+          value={query}
+          onChange={({ target }) => {
+            toTop();
+            commit({ query: target.value, selection: '', source: '', opened: false });
+          }}
+        />
+        <kbd>{mac ? '⌘ F' : isApple ? '⌘ K' : 'Ctrl K'}</kbd>
+      </label>
+      {mac && library && <Network library={library} />}
+    </div>
+  );
+}
+
+function Notice({ library }: { library: Library }) {
+  const route = useApp((s) => s.route);
+  const { problem, trial, status, indexes, damaged, rejected, limited } = library;
+  const notices = [
+    problem === 'trial' && 'The private trial stopped. Check local prerequisites or retry.',
+    trial === 'idle' && status === 'cached' && route !== 'saved' && 'Showing saved catalogues. Start a new trial to discover current sources.',
+    status === 'online' && indexes.some((i) => i.status === 'cached') && 'A catalogue is temporarily unavailable. Showing its last verified copy.',
+    problem === 'connection' && 'Couldn’t reach the local Bitsocial node. Check connection settings.',
+    problem === 'cache' && 'This catalogue could not be saved for offline use.',
+    damaged > 0 && 'A saved copy failed verification. Download it again to replace it.',
+    rejected > 0 && 'Skipped ' + plural(rejected, 'invalid announcement') + '.',
+    limited && 'Showing a limited selection from this directory.',
+  ].filter(Boolean);
+  return (
+    <div id='notice' role='status' hidden={!notices.length}>
+      {notices.join(' ')}
+    </div>
+  );
+}
+
+function headingOf({ library, route, filter }: Shown) {
+  if (route === 'indexes') return 'Indexers';
+  if (route === 'saved') return 'On this Mac';
+  return indexerFor(library, filter)?.name ?? (library.catalogue ? 'All books' : 'All editions');
+}
+function Head({ shown }: { shown: Shown }) {
+  const sort = useApp((s) => s.sort);
+  const { library, route, searched, matches } = shown;
+  const sorts: [Sort, string][] = [
+    ['grouped', searched ? 'Most used' : 'By work'],
+    ['talk', 'Last message'],
+    ['title', 'Title'],
+    ['author', 'Author'],
+    ['new', 'Newest'],
+    ['old', 'Oldest'],
+    ['size', 'Size'],
+  ];
+  // The built-in catalogue has no messages and no file sizes to sort by.
+  const isHidden = (value: Sort) => (value === 'talk' || value === 'size') && searched && !library.rows.length;
+  return (
+    <section className='list-head'>
+      <h1 id='heading'>{headingOf(shown)}</h1>
+      <span id='count' aria-live='polite'>
+        {plural(matches, route === 'indexes' ? 'indexer' : library.catalogue ? 'book' : 'edition')}
+      </span>
+      <label className='sort' hidden={route === 'indexes'}>
+        <select
+          id='sort'
+          aria-label='Sort editions'
+          value={sort}
+          onChange={({ target }) => {
+            toTop();
+            commit({ sort: target.value as Sort });
+          }}
+        >
+          {sorts.map(([value, label]) => (
+            <option key={value} value={value} hidden={isHidden(value)}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <span data-icon='down'>
+          <Icon name='down' />
+        </span>
+      </label>
+    </section>
+  );
+}
+
+function Status({ shown: { library, route } }: { shown: Shown }) {
+  const mac = useApp((s) => s.mac);
+  const { catalogue, status, indexes, saved } = library;
+  if (catalogue?.rest)
+    return (
+      <>
+        <Icon name='books' />
+        {`The ${number(catalogue.ready)} most used books are loaded.`}
+        <Act className='link' on='load-rest'>
+          {`Load all ${number(catalogue.count)} (${bytes(catalogue.rest)})`}
+        </Act>
+      </>
+    );
+  if (catalogue && !catalogue.complete && !catalogue.failed)
+    return (
+      <>
+        <Icon name='refresh' />
+        {` Loading the catalogue: ${plural(catalogue.ready, 'book')} of ${number(catalogue.count)}`}
+      </>
+    );
+  if (route === 'saved')
+    return (
+      <>
+        <Icon name='mac' />
+        {bytes(saved.reduce((n, b) => n + (b.bytes ?? 0), 0)) + ' on this Mac'}
+      </>
+    );
+  if (status === 'syncing')
+    return (
+      <>
+        <Icon name='refresh' /> Checking signed catalogues…
+      </>
+    );
+  const signed = indexes.filter((i) => i.key !== BUILT_IN);
+  const available = signed.filter((i) => i.available).length;
+  if (available)
+    return (
+      <>
+        <Icon name='verified' />
+        {`${available} of ${signed.length} catalogues ${status === 'cached' ? 'cached' : 'verified'}`}
+        <Act className='link' on='route' value='indexes'>
+          View indexers <Icon name='right' />
+        </Act>
+      </>
+    );
+  if (catalogue && (mac || !catalogue.failed))
+    return (
+      <>
+        <Icon name='books' />
+        {`${plural(catalogue.count, 'book')}. Your searches stay ${mac ? 'on this Mac' : 'in this browser'}.`}
+      </>
+    );
+  return (
+    <>
+      <Icon name='nodes' />
+      {mac ? 'Local search · Bitsocial discovery' : 'Your searches stay in this browser.'}
+    </>
+  );
+}
+
+// Results scroll in their own pane, or with the whole view on the shelves, where
+// each shelf also scrolls sideways.
+function useMoreRows() {
+  useEffect(() => {
+    const onScroll = ({ target }: Event) => {
+      if (!(target instanceof HTMLElement)) return;
+      const { scrollHeight, scrollTop, clientHeight, scrollWidth, scrollLeft, clientWidth } = target;
+      const isShelf = target.parentElement?.className === 'shelf';
+      if (!isShelf && !['results', 'view'].includes(target.id)) return;
+      if ((isShelf ? scrollWidth - scrollLeft - clientWidth : scrollHeight - scrollTop - clientHeight) < 1200) void more();
+    };
+    document.addEventListener('scroll', onScroll, true);
+    return () => document.removeEventListener('scroll', onScroll, true);
+  }, []);
+}
+const viewOf = ({ library, route, book, indexer, opened, layout }: Shown) =>
+  steps[library.trial] || !(book ?? indexer) ? 'blank' : route === 'indexes' ? 'indexes' : opened ? 'record' : layout;
+
+export function App() {
+  const mac = useApp((s) => s.mac);
+  const library = useApp((s) => s.library);
+  const shown = useApp((s) => s.shown);
+  const top = useApp((s) => s.look.nav === 'top');
+  const reading = useApp((s) => !!s.reading);
+  useMoreRows();
+  const tools = <Tools library={library} />;
+  return (
+    <>
+      <div id='shell' inert={reading}>
+        <aside id='bar'>
+          <Act id='brand' on='browse' aria-label='People’s Archive, browse all editions'>
+            <span data-mark=''>
+              <Mark name='logo' />
+            </span>
+            <strong className='wordmark'>People’s Archive</strong>
+          </Act>
+          <nav id='nav' aria-label='Library'>
+            {library && <Navigation library={library} />}
+          </nav>
+          <div className='side-section'>
+            <h2>Indexers</h2>
+            <div id='publishers'>{library && <Publishers library={library} />}</div>
+          </div>
+          <div id='activity' aria-live='polite'>
+            {library && <Activity library={library} />}
+          </div>
+          <Act id='settings' on='settings' title={mac ? 'Settings  ⌘,' : undefined}>
+            <span data-icon='tune'>
+              <Icon name='tune' />
+            </span>
+            <span>Settings</span>
+          </Act>
+          {top && tools}
+        </aside>
+        <div id='stage'>
+          <header id='toolbar'>
+            <strong className='wordmark'>People’s Archive</strong>
+            {!top && tools}
+          </header>
+          {library && <Notice library={library} />}
+          <div id='view' data-view={shown ? viewOf(shown) : 'blank'} data-filters={shown?.filters ?? false}>
+            <aside id='facets' aria-label='Filters'>
+              {shown?.filters && <Facets shown={shown} />}
+            </aside>
+            <main>
+              {shown && <Head shown={shown} />}
+              <div id='results'>{shown && <Results shown={shown} />}</div>
+            </main>
+            <section id='detail' aria-label='Details'>
+              {shown && !steps[shown.library.trial] && <Details shown={shown} />}
+            </section>
+          </div>
+          <footer id='footer'>{shown && <Status shown={shown} />}</footer>
+        </div>
+      </div>
+      <Modal />
+      <Settings />
+      <Reader />
+    </>
+  );
+}

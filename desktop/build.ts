@@ -1,0 +1,136 @@
+// A development build of the Mac app, for this Mac only.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
+import { packager } from '@electron/packager';
+import checksums from 'electron/checksums.json' with { type: 'json' };
+import electron from 'electron/package.json' with { type: 'json' };
+import { build } from 'vite';
+import project from '../package.json' with { type: 'json' };
+import { bundleRuntime } from './runtime.ts';
+import type { TrialManifest } from './src/trial.ts';
+
+const root = import.meta.dirname;
+const home = resolve(root, '..');
+const name = project.productName;
+export const app = join(home, 'local/desktop', name + '-darwin-arm64', name + '.app');
+
+// The private trial runs from this checkout. The app only carries a fingerprint
+// of the scripts it would start, and no catalogue or book of its own.
+const trial = [
+  'desktop/lab/host.py',
+  'desktop/lab/network.py',
+  'desktop/lab/select.ts',
+  'desktop/lab/publish.ts',
+  'desktop/lab/discuss.ts',
+  'desktop/python/torrent.py',
+  'desktop/python/peer_discovery.py',
+  'desktop/src/bitsocial.ts',
+  'desktop/src/catalogue.ts',
+  'desktop/src/talk.ts',
+  'protocol/publish.ts',
+  'protocol/records.ts',
+  'cross-app/citation.ts',
+  'cross-app/actor.ts',
+  'cross-app/lab.py',
+  'handoff/community.py',
+  'handoff/reader.py',
+  'handoff/transport.py',
+  'handoff/editions.py',
+];
+const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+
+function icon(temp: string): string {
+  const folder = join(temp, 'Archive.iconset');
+  mkdirSync(folder);
+  for (const size of [16, 32, 128, 256, 512])
+    for (const scale of [1, 2]) {
+      const target = join(folder, 'icon_' + size + 'x' + size + (scale === 2 ? '@2x' : '') + '.png');
+      execFileSync('/usr/bin/sips', ['-s', 'format', 'png', '-Z', String(size * scale), join(home, 'public/mark.svg'), '--out', target]);
+    }
+  execFileSync('/usr/bin/iconutil', ['-c', 'icns', folder]);
+  return join(temp, 'Archive.icns');
+}
+
+// Everything the main process needs goes into three files, so nothing is installed next to them.
+async function bundle(entry: string, output: string, dir: string) {
+  await build({
+    configFile: false,
+    root: home,
+    logLevel: 'warn',
+    publicDir: false,
+    ssr: { noExternal: true },
+    build: {
+      ssr: join(root, 'src', entry),
+      target: 'node24',
+      outDir: dir,
+      emptyOutDir: false,
+      minify: true,
+      rolldownOptions: { external: ['electron'], output: { format: 'cjs', entryFileNames: output, codeSplitting: false } },
+    },
+  });
+}
+
+async function make() {
+  const temp = mkdtempSync(join(tmpdir(), 'pa-package-'));
+  try {
+    const dir = join(temp, 'app');
+    mkdirSync(dir);
+    // The same interface as the web app, without the parts that only a browser needs.
+    await build({ root: home, mode: 'desktop', logLevel: 'warn', build: { outDir: join(dir, 'ui') } });
+    await bundle('main.ts', 'main.cjs', dir);
+    await bundle('store-worker.ts', 'store.cjs', dir);
+    await bundle('preload.ts', 'preload.cjs', dir);
+    const manifest: TrialManifest = {
+      root: digest(home),
+      bin: relative(home, dirname(process.execPath)),
+      scripts: Object.fromEntries(trial.map((path) => [path, digest(readFileSync(join(home, path)))])),
+    };
+    writeFileSync(join(dir, 'trial.json'), JSON.stringify(manifest));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: project.name, productName: name, main: 'main.cjs', version: project.version, private: true }));
+    const [output] = await packager({
+      name,
+      dir,
+      out: join(home, 'local/desktop'),
+      platform: 'darwin',
+      arch: 'arm64',
+      electronVersion: electron.version,
+      download: { checksums },
+      icon: icon(temp),
+      appBundleId: 'org.peoplesarchive.desktop',
+      extendInfo: { LSMinimumSystemVersion: '15.0' },
+      asar: false,
+      prune: false,
+      overwrite: true,
+    });
+    const resources = join(output, name + '.app', 'Contents/Resources');
+    const python = bundleRuntime(join(resources, 'native'));
+    // The built-in catalogue, if catalogue/build.ts has made one. It is checked
+    // again part by part when the app first reads it.
+    const catalogue = join(home, 'local/catalogue/build');
+    if (existsSync(join(catalogue, 'manifest.json'))) cpSync(catalogue, join(resources, 'catalogue'), { recursive: true });
+    else console.warn('No catalogue in local/catalogue/build. The app will start empty.');
+    const notices = join(resources, 'notices');
+    cpSync(join(root, 'licenses'), notices, { recursive: true });
+    cpSync(join(home, 'LICENSE'), join(notices, 'GPL-3.0.txt'));
+    for (const font of ['Newsreader', 'InstrumentSans']) cpSync(join(home, 'src/fonts', font + '-OFL.txt'), join(notices, font + '-OFL.txt'));
+    const license = join(resources, 'native/python/lib/python3.11/LICENSE.txt');
+    if (existsSync(license)) cpSync(license, join(notices, 'Python.txt'));
+    writeFileSync(
+      join(notices, 'BUILD.txt'),
+      ['Local development build. No updater. Do not redistribute.', 'Electron ' + electron.version, 'Python ' + python, 'libtorrent 2.1.1'].join('\n') + '\n',
+    );
+    execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', '--timestamp=none', app], { stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
+    console.log(app);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  await make();
+  if (process.argv.includes('--open')) execFileSync('/usr/bin/open', [app]);
+}

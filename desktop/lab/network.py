@@ -18,7 +18,7 @@ from lab import actor, check_private, isolated, kubo
 from editions import BOOKS, source
 from reader import require
 from transport import hybrid, lt, packing
-sys.path.insert(0, str(ROOT / "desktop/src"))
+sys.path.insert(0, str(ROOT / "desktop/python"))
 from torrent import transfer
 import peer_discovery
 
@@ -96,7 +96,7 @@ def publish(stack, directory, key, swarm, routers, parent, name, books, retained
     require(kubo(home, "cat", cid) == data, "local catalogue round trip")
     head = dict(schema="peoples-archive/index/1", name=name, revision=1, cid=cid,
                 bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), count=len(books))
-    result = subprocess.run(["node", "desktop/lab/publish.mjs"], cwd=ROOT, timeout=50,
+    result = subprocess.run(["node", "desktop/lab/publish.ts"], cwd=ROOT, timeout=50,
                             input=json.dumps(dict(**node, communityPublicKey=key, head=head)),
                             env=isolated(home), capture_output=True, text=True)
     if result.returncode:
@@ -110,7 +110,7 @@ def discuss(directory, key, swarm, parent):
     # Readers write from a node of their own, apart from every publisher.
     home = parent / "readers"
     with actor(home, swarm, [directory]) as node:
-        result = subprocess.run(["node", "desktop/lab/discuss.mjs"], cwd=ROOT, timeout=60,
+        result = subprocess.run(["node", "desktop/lab/discuss.ts"], cwd=ROOT, timeout=60,
                                 input=json.dumps(dict(**node, communityPublicKey=key)),
                                 env=isolated(home), capture_output=True, text=True)
         if result.returncode:
@@ -124,7 +124,7 @@ def acquire(directory, key, swarm, pg, original, folder):
         home = Path(temp) / "acquisition"
         with actor(home, swarm, [directory]) as node:
             request = dict(**node, directory=key, pg=pg, sha256=BOOKS[pg][3])
-            result = subprocess.run(["node", "desktop/lab/select.mjs"], cwd=ROOT, timeout=40,
+            result = subprocess.run(["node", "desktop/lab/select.ts"], cwd=ROOT, timeout=40,
                                     input=json.dumps(request), text=True, capture_output=True, env=isolated(home))
             require(result.returncode == 0 and result.stdout, "could not discover the original edition")
             selected = json.loads(result.stdout)

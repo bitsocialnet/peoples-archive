@@ -16,13 +16,13 @@ import time
 from reader import compact, digest, require, snapshot, verify, verify_record
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "handoff/community.mjs"
+SCRIPT = ROOT / "handoff/community.ts"
 
 
 def isolated(home):
     return {"HOME": str(home), "PATH": os.environ["PATH"], "IPFS_PATH": str(home / "ipfs"),
             "LIBP2P_FORCE_PNET": "1", "LIBP2P_TCP_MUX": "false", "IPFS_CHECK_UPDATE": "false",
-            **{k: os.environ[k] for k in ("TMPDIR", "PKC_ROOT", "MODELSWARM_ROOT") if k in os.environ}}
+            **{k: os.environ[k] for k in ("TMPDIR",) if k in os.environ}}
 
 
 def kubo(home, *args, data=None):

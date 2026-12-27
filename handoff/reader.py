@@ -49,7 +49,7 @@ def decode(value, length):
 
 
 def verify_record(raw):
-    """Accept only the portable top-level subset produced by record.mjs."""
+    """Accept only the portable top-level subset produced by record.ts."""
     require(isinstance(raw, str) and len(raw.encode()) <= 40960, "record size")
     post = parse(raw)
     require(isinstance(post, dict) and set(post) == FIELDS | {"signature", "depth"}, "post fields")

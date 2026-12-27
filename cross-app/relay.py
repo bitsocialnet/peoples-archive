@@ -8,7 +8,7 @@ import tempfile
 
 from apps import action
 from lab import BUILDS, HERE, ROOT, actor, browser, require
-from trial import INDEX_NODE, LOADER, client, execute, read_notes
+from trial import INDEX_NODE, client, execute, read_notes
 
 TITLE = "Frankenstein seminar. Can anyone check this against the book?"
 
@@ -67,7 +67,7 @@ def run(path):
         with actor(host, swarm, [], "Shelley reading circle") as group:
             with client(swarm, [host]) as (home, rpc):
                 data = dict(rpc=rpc, communityPublicKey=group["key"], crosspost=copy, title=TITLE)
-                cid = execute(["node", HERE / "relay.mjs"], home, json.dumps(data), rpc)
+                cid = execute(["node", HERE / "relay.ts"], home, json.dumps(data), rpc)
                 print("Fresh community accepted the embedded reply via pkc-js", cid)
             with client(swarm, [host]) as (_, rpc):
                 view, text = respond(rpc, group["key"])
@@ -75,11 +75,11 @@ def run(path):
                 print("A fresh Seedit session checked the file and posted line numbers and a digest")
             with client(swarm, [host]) as (home, rpc):
                 db = Path(temp) / "discussions.db"
-                execute([INDEX_NODE, "--import", LOADER, HERE / "indexer.mjs", "crawl-relay"],
+                execute([INDEX_NODE, HERE / "indexer.ts", "crawl-relay"],
                         home, group["key"], rpc, db)
         print("Third host offline. Reopening its separate Indexer database")
         with tempfile.TemporaryDirectory() as offline:
-            result = json.loads(execute([INDEX_NODE, HERE / "indexer.mjs", "read-relay"], offline, "", database=db))
+            result = json.loads(execute([INDEX_NODE, HERE / "indexer.ts", "read-relay"], offline, "", database=db))
         original, response = result["records"]
         require(original["cid"] == cid and original["original"]["crosspost"] == copy, "different embedded record")
         require(response["original"]["parentCid"] == cid and response["original"]["content"] == text, "missing reply")

@@ -1,0 +1,220 @@
+// The state of the interface, and the few steps between a choice and the page.
+import { create } from 'zustand';
+import type { Bridge, Kind } from './bridge.ts';
+import {
+  answer,
+  byBook,
+  indexerFor,
+  matchedBooks,
+  matchedIndexers,
+  noChoices,
+  nothingFound,
+  publicRow,
+  question,
+  questionKey,
+  receive,
+  savedCopy,
+  wantsCatalogue,
+} from './lib/library.ts';
+import type { Book, Choices, Found, Indexer, Library, Route, Scope, Sort } from './lib/library.ts';
+import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
+import type { LayoutName, Look } from './lib/look.ts';
+
+// The most rows one list shows before it asks for a narrower search.
+export const ROW_LIMIT = 1200;
+
+export type Dialog = { kind: 'connection' } | { kind: 'failure' } | { kind: 'proof'; book: Book; source: string } | { kind: 'share'; book: Book };
+export type Reading = { book: Book; text: string; digest: string };
+
+// What the results and details were last drawn from. While the catalogue looks
+// for an answer, which takes a few milliseconds, they stay as they are.
+export type Shown = Scope & {
+  layout: LayoutName;
+  opened: boolean;
+  found: Found;
+  // Whether the built-in catalogue is part of the list.
+  searched: boolean;
+  books: Book[];
+  indexers: Indexer[];
+  book?: Book;
+  indexer?: Indexer;
+  selection: string;
+  // The publisher whose offer of the chosen edition is used.
+  source: string;
+  matches: number;
+  filters: boolean;
+};
+
+export type App = {
+  // The Mac app can download, read and connect. The web app can browse and search.
+  mac: boolean;
+  library: Library | null;
+  route: Route;
+  filter: string;
+  choices: Choices;
+  query: string;
+  sort: Sort;
+  selection: string;
+  source: string;
+  opened: boolean;
+  format: Kind;
+  found: Found;
+  shown: Shown | null;
+  look: Look;
+  dark: boolean;
+  settings: boolean;
+  dialog: Dialog | null;
+  reading: Reading | null;
+  finding: boolean;
+};
+
+export const useApp = create<App>(() => ({
+  mac: !!window.archive,
+  library: null,
+  route: 'browse',
+  filter: '',
+  choices: noChoices,
+  query: '',
+  sort: 'grouped',
+  selection: '',
+  source: '',
+  opened: false,
+  format: localStorage.getItem('format') === 'text' ? 'text' : 'pdf',
+  found: nothingFound,
+  shown: null,
+  look: restoreLook(),
+  dark: systemDark.matches,
+  settings: false,
+  dialog: null,
+  reading: null,
+  finding: false,
+}));
+export const app = useApp.getState;
+
+// Filled in once by start(), before anything can be asked.
+export let bridge: Bridge;
+
+const scopeOf = ({ route, filter, choices, query, sort }: App, library: Library): Scope => ({
+  library,
+  messages: byBook(library.talk),
+  route,
+  filter: indexerFor(library, filter) ? filter : '',
+  choices,
+  query,
+  sort,
+});
+const isPending = (scope: Scope, found: Found) => wantsCatalogue(scope) && found.key !== questionKey(scope, found);
+
+function show(state: App, scope: Scope): App {
+  const { route, library, messages, filter, choices, query } = scope;
+  const { found, opened, look } = state;
+  const searched = wantsCatalogue(scope);
+  const matched = route === 'indexes' ? [] : matchedBooks(scope);
+  const indexers = route === 'indexes' ? matchedIndexers(scope) : [];
+  const everything = !query.trim() && !choices.language && choices.period === '' && !choices.author;
+  const catalogue = !searched ? 0 : everything ? (library.catalogue?.ready ?? 0) : found.total;
+  const books = searched ? [...matched, ...found.rows] : matched;
+  const indexer = indexers.find((i) => i.key === state.selection) ?? indexers[0];
+  const book = books.find((b) => b.id === state.selection) ?? books[0];
+  const selection = (route === 'indexes' ? indexer?.key : book?.id) ?? '';
+  let { source } = state;
+  if (book && !book.item) {
+    // The copy on this Mac keeps the source it came from.
+    const { sources } = savedCopy(library, book.id) ?? book;
+    source = (sources.find((s) => s.key === (filter || source)) ?? sources[0]).key;
+  }
+  const shown: Shown = {
+    ...scope,
+    messages,
+    layout: look.layout,
+    opened,
+    found,
+    searched,
+    books,
+    indexers,
+    book,
+    indexer,
+    selection,
+    source,
+    matches: matched.length + indexers.length + catalogue,
+    filters: route !== 'indexes' && look.layout === 'list' && !opened && (searched || library.rows.length + library.saved.length > 0),
+  };
+  return { ...state, filter, selection, source, shown };
+}
+
+export function commit(patch: Partial<App>): void {
+  const state = { ...app(), ...patch };
+  const { library, found } = state;
+  if (!library) {
+    useApp.setState(state);
+    return;
+  }
+  const scope = scopeOf(state, library);
+  const pending = isPending(scope, found);
+  // The first answer has nothing to stand in for it, so the empty page is drawn.
+  const next = pending && found.key ? { ...state, filter: scope.filter } : show(state, scope);
+  useApp.setState(next);
+  if (pending) void ask(scope);
+  else if (next.shown?.filters && next.shown.searched) void count(scope);
+}
+
+let asking = '';
+let counted = '';
+async function ask(scope: Scope) {
+  const key = questionKey(scope, app().found);
+  if (asking === key) return;
+  asking = key;
+  const { catalogue } = scope.library;
+  const asked = question(scope);
+  const result = await bridge.search({ ...asked, offset: 0 }).catch(() => false as const);
+  if (asking !== key || !catalogue) return;
+  asking = '';
+  const found = answer(asked, catalogue, result ? result.rows : [], result ? result.total : 0, app().found);
+  commit({ found: { ...found, failed: !result } });
+}
+// The filters' counts can take longer than the books, so they follow separately.
+async function count(scope: Scope) {
+  const { key } = app().found;
+  if (counted === key) return;
+  counted = key;
+  const groups = await bridge.facets(question(scope)).catch(() => false as const);
+  const { found } = app();
+  if (found.key === key && groups) commit({ found: { ...found, groups } });
+}
+// Called near the end of a list.
+export async function more(): Promise<void> {
+  const { shown } = app();
+  if (!shown || asking) return;
+  const { key, rows, total } = app().found;
+  if (!shown.searched || rows.length >= Math.min(total, ROW_LIMIT)) return;
+  asking = key;
+  const result = await bridge.search({ ...question(shown), offset: rows.length }).catch(() => false as const);
+  if (asking !== key) return;
+  asking = '';
+  if (!result || !result.rows.length) return;
+  commit({ found: { ...app().found, rows: [...rows, ...result.rows.map(publicRow)], total: result.total } });
+}
+
+export function restyle(change: Partial<Look>): void {
+  const look = { ...app().look, ...change };
+  saveLook(look);
+  applyLook(look, app().dark);
+  commit({ look });
+}
+
+export async function start(to: Bridge): Promise<void> {
+  bridge = to;
+  systemDark.addEventListener('change', () => {
+    applyLook(app().look, systemDark.matches);
+    commit({ dark: systemDark.matches });
+  });
+  bridge.onChange((view) => commit({ library: receive(view) }));
+  const view = await bridge.view();
+  if (app().library) return;
+  const library = receive(view);
+  commit({
+    library,
+    route: library.saved.length && !library.connected && !library.catalogue ? 'saved' : 'browse',
+    sort: app().look.layout === 'conversation' ? 'talk' : 'grouped',
+  });
+}

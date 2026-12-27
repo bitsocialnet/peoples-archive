@@ -37,7 +37,7 @@ def actor(home, swarm, peers, title=None, pseudonymous=False):
     mode = "community" if title else "node"
     with daemon(home, swarm) as api:
         attach(home, peers)
-        args = ["node", str(HERE / "actor.mjs"), mode, api, str(home / "data")]
+        args = ["node", str(HERE / "actor.ts"), mode, api, str(home / "data")]
         if title:
             args.extend([title, "per-post" if pseudonymous else "ordinary"])
         p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=isolated(home))

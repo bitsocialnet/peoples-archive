@@ -1,0 +1,64 @@
+{
+  "name": "peoples-archive",
+  "productName": "People’s Archive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A decentralized Anna's Archive alternative",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "packageManager": "yarn@4.17.1",
+  "scripts": {
+    "start": "node scripts/start-dev.ts",
+    "build": "corepack yarn type-check && vite build",
+    "preview": "vite preview",
+    "desktop": "node desktop/build.ts --open",
+    "desktop:build": "node desktop/build.ts",
+    "catalogue:fetch": "node catalogue/archive-org.ts",
+    "catalogue:build": "node catalogue/build.ts",
+    "test": "node --test 'catalogue/*.test.ts' 'desktop/tests/*.test.ts' cross-app/reader.test.ts",
+    "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "lint": "oxlint --deny-warnings src catalogue protocol desktop scripts cross-app handoff study vite.config.ts",
+    "format": "oxfmt src catalogue protocol desktop scripts cross-app handoff study vite.config.ts",
+    "knip": "knip --no-progress",
+    "deps:check-pinned": "node scripts/check-pinned-versions.ts"
+  },
+  "dependencies": {
+    "@libp2p/crypto": "5.2.0",
+    "@libp2p/peer-id": "6.0.18",
+    "@noble/curves": "2.4.0",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
+    "buffer": "6.0.3",
+    "cborg": "4.5.8",
+    "multiformats": "14.0.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typestub-ipfs-only-hash": "4.0.0",
+    "zustand": "5.0.16"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "@pkcprotocol/pkc-js": "0.0.198",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "agentation": "3.1.2",
+    "electron": "44.10.1",
+    "element-source": "0.0.5",
+    "knip": "6.42.1",
+    "oxfmt": "0.74.0",
+    "oxlint": "1.89.0",
+    "playwright-core": "1.65.0",
+    "portless": "0.19.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  },
+  "dependenciesMeta": {
+    "better-sqlite3": {
+      "built": true
+    }
+  },
+  "engines": {
+    "node": ">=24.2.0"
+  }
+}
