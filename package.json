@@ -15,10 +15,12 @@
     "electron:build": "node desktop/build.ts",
     "catalogue:fetch": "node catalogue/archive-org.ts",
     "catalogue:build": "node catalogue/build.ts",
-    "test": "node --test 'catalogue/*.test.ts' 'desktop/tests/*.test.ts' cross-app/reader.test.ts",
+    "icons": "node scripts/icons.ts",
+    "test": "node --test 'catalogue/*.test.ts' 'desktop/tests/*.test.ts' 'tests/*.test.ts' cross-app/reader.test.ts",
+    "test:web": "node tests/web.ts",
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
-    "lint": "oxlint --deny-warnings src catalogue protocol desktop scripts cross-app handoff study vite.config.ts",
-    "format": "oxfmt src catalogue protocol desktop scripts cross-app handoff study vite.config.ts",
+    "lint": "oxlint --deny-warnings src catalogue protocol desktop scripts tests cross-app handoff study vite.config.ts",
+    "format": "oxfmt src catalogue protocol desktop scripts tests cross-app handoff study vite.config.ts",
     "knip": "knip --no-progress",
     "deps:check-pinned": "node scripts/check-pinned-versions.ts"
   },
@@ -33,6 +35,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typestub-ipfs-only-hash": "4.0.0",
+    "webtorrent": "3.0.21",
     "zustand": "5.0.16"
   },
   "devDependencies": {
@@ -43,6 +46,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
     "agentation": "3.1.2",
+    "bittorrent-tracker": "11.2.3",
     "electron": "44.10.1",
     "element-source": "0.0.5",
     "knip": "6.42.1",

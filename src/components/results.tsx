@@ -80,21 +80,15 @@ const Topic = memo(({ book, selected, copy, last, connected }: RowProps & { conn
 ));
 Topic.displayName = 'Topic';
 
-function RowAction({ book, copy, mac }: { book: Book; copy?: Book; mac: boolean }) {
-  const [on, label] = !mac
-    ? (['open', 'Details'] as const)
-    : !copy
-      ? (['get', 'Download'] as const)
-      : isPublic(copy) && !copy.files?.text
-        ? (['open-pdf', 'Open PDF'] as const)
-        : (['read', 'Read'] as const);
+function RowAction({ book, copy }: { book: Book; copy?: Book }) {
+  const [on, label] = !copy ? (['get', 'Download'] as const) : isPublic(copy) && !copy.files?.text ? (['open-pdf', 'Open PDF'] as const) : (['read', 'Read'] as const);
   return (
     <Act className='secondary' on={on} value={book.id} aria-label={`${label} ${book.title}, ${book.year}`}>
       {label}
     </Act>
   );
 }
-const Result = memo(({ book, selected, copy, last, mac }: RowProps & { mac: boolean }) => (
+const Result = memo(({ book, selected, copy, last }: RowProps) => (
   <article className='result'>
     <span className='jacket'>
       <Cover book={book} />
@@ -120,12 +114,12 @@ const Result = memo(({ book, selected, copy, last, mac }: RowProps & { mac: bool
         </>
       )}
     </div>
-    <RowAction book={book} copy={copy} mac={mac} />
+    <RowAction book={book} copy={copy} />
   </article>
 ));
 Result.displayName = 'Result';
 
-const Line = memo(({ book, selected, copy, messages, mac }: RowProps & { messages: number; mac: boolean }) => (
+const Line = memo(({ book, selected, copy, messages }: RowProps & { messages: number }) => (
   <tr data-row={book.id}>
     <td>
       <Act className='book' on='select' value={book.id} aria-pressed={selected}>
@@ -140,7 +134,7 @@ const Line = memo(({ book, selected, copy, messages, mac }: RowProps & { message
       <span className='names'>{book.sources.map((s) => s.name).join(', ')}</span>
     </td>
     <td>{messages || '–'}</td>
-    {mac && <td>{copy ? <Kept /> : '–'}</td>}
+    <td>{copy ? <Kept /> : '–'}</td>
   </tr>
 ));
 Line.displayName = 'Line';
@@ -155,7 +149,7 @@ function Table({ shown, mac }: { shown: Shown; mac: boolean }) {
     { key: 'size', label: 'Size' },
     { label: 'Listed by' },
     { key: 'talk', label: 'Messages' },
-    ...(mac ? [{ label: 'On this Mac' }] : []),
+    { label: mac ? 'On this Mac' : 'Saved' },
   ];
   const direction = sort === 'new' || sort === 'talk' ? 'descending' : 'ascending';
   return (
@@ -183,7 +177,7 @@ function Table({ shown, mac }: { shown: Shown; mac: boolean }) {
         }}
       >
         {books.map((book) => (
-          <Line key={book.id} {...rowProps(shown, book)} messages={messagesOn(shown.messages, book).length} mac={mac} />
+          <Line key={book.id} {...rowProps(shown, book)} messages={messagesOn(shown.messages, book).length} />
         ))}
       </tbody>
     </table>
@@ -203,11 +197,11 @@ function Shelf({ name, note, shown, books }: { name: string; note: string; shown
     </section>
   );
 }
-function Shelves({ shown }: { shown: Shown }) {
+function Shelves({ shown, mac }: { shown: Shown; mac: boolean }) {
   const { books, library, messages } = shown;
   return (
     <>
-      <Shelf name='On this Mac' note='Ready to read offline.' shown={shown} books={books.filter((b) => savedCopy(library, b.id))} />
+      <Shelf name={mac ? 'On this Mac' : 'Saved'} note='Ready to read offline.' shown={shown} books={books.filter((b) => savedCopy(library, b.id))} />
       <Shelf name='People are talking about' note='Editions with messages on Bitsocial.' shown={shown} books={books.filter((b) => messagesOn(messages, b).length)} />
       {library.indexes.map((i) => (
         <Shelf
@@ -225,9 +219,9 @@ function Shelves({ shown }: { shown: Shown }) {
 function Layout({ shown, mac }: { shown: Shown; mac: boolean }) {
   const { books, layout, library } = shown;
   if (layout === 'conversation') return books.map((book) => <Topic key={book.id} {...rowProps(shown, book)} connected={library.connected} />);
-  if (layout === 'list') return books.map((book) => <Result key={book.id} {...rowProps(shown, book)} mac={mac} />);
+  if (layout === 'list') return books.map((book) => <Result key={book.id} {...rowProps(shown, book)} />);
   if (layout === 'table') return <Table shown={shown} mac={mac} />;
-  if (layout === 'shelves' && shown.route !== 'saved' && !shown.filter && !shown.query) return <Shelves shown={shown} />;
+  if (layout === 'shelves' && shown.route !== 'saved' && !shown.filter && !shown.query) return <Shelves shown={shown} mac={mac} />;
   return (
     <div className='tiles'>
       <Tiles shown={shown} books={books} />
@@ -307,19 +301,19 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
               : 'Try fewer words, a year or a Gutenberg number.'}
       </Blank>
     );
-  if (!mac) return <Blank title='No books here yet'>The catalogue couldn’t be loaded. Reload the page to try again.</Blank>;
+  if (!mac && route !== 'saved') return <Blank title='No books here yet'>The catalogue couldn’t be loaded. Reload the page to try again.</Blank>;
   if (route === 'saved')
     return (
       <Blank
         title='Your books live here'
-        icon='mac'
+        icon={mac ? 'mac' : 'book'}
         action={
           <Act className='secondary' on='browse'>
-            Browse editions
+            {mac ? 'Browse editions' : 'Browse books'}
           </Act>
         }
       >
-        Download an edition to read it offline.
+        {mac ? 'Download an edition to read it offline.' : 'Download a book to read it here. It stays in this browser.'}
       </Blank>
     );
   if (library.status === 'syncing')

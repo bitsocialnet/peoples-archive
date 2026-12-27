@@ -24,7 +24,12 @@ import type { LayoutName, Look } from './lib/look.ts';
 // The most rows one list shows before it asks for a narrower search.
 export const ROW_LIMIT = 1200;
 
-export type Dialog = { kind: 'connection' } | { kind: 'failure' } | { kind: 'proof'; book: Book; source: string } | { kind: 'share'; book: Book };
+export type Dialog =
+  | { kind: 'connection' }
+  | { kind: 'failure' }
+  | { kind: 'proof'; book: Book; source: string }
+  | { kind: 'share'; book: Book }
+  | { kind: 'remove'; book: Book };
 export type Reading = { book: Book; text: string; digest: string };
 
 // What the results and details were last drawn from. While the catalogue looks
@@ -46,7 +51,7 @@ export type Shown = Scope & {
 };
 
 export type App = {
-  // The Mac app can download, read and connect. The web app can browse and search.
+  // The web app gets only plain text, and cannot connect to a Bitsocial node.
   mac: boolean;
   library: Library | null;
   route: Route;
@@ -79,7 +84,7 @@ export const useApp = create<App>(() => ({
   selection: '',
   source: '',
   opened: false,
-  format: localStorage.getItem('format') === 'text' ? 'text' : 'pdf',
+  format: !window.archive || localStorage.getItem('format') === 'text' ? 'text' : 'pdf',
   found: nothingFound,
   shown: null,
   look: restoreLook(),

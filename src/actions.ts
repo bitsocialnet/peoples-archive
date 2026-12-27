@@ -1,6 +1,6 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
-import type { Desktop } from './bridge.ts';
+import type { Browser, Desktop } from './bridge.ts';
 import { addressOf, routeAt } from './lib/address.ts';
 import { indexerFor, isPublic, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
@@ -13,6 +13,10 @@ const commitNow = (patch: Partial<App>): void => flushSync(() => commit(patch));
 const mac = (): Desktop => {
   if (!bridge.desktop) throw Error('Only the Mac app can do this');
   return bridge.desktop;
+};
+const browser = (): Browser => {
+  if (!bridge.browser) throw Error('Only the web app can do this');
+  return bridge.browser;
 };
 
 // The same width as in style.css.
@@ -74,7 +78,7 @@ const sortBy = (sort: Sort): void => {
 const failure = () => commit({ dialog: { kind: 'failure' } });
 
 async function read(book: Book) {
-  const text = await (isPublic(book) ? mac().readItem(book.item) : mac().read(book.id));
+  const text = await (isPublic(book) ? bridge.readItem(book.item) : mac().read(book.id));
   if (!text) return failure();
   const { library } = app();
   const copy = library ? savedCopy(library, book.id) : undefined;
@@ -82,7 +86,7 @@ async function read(book: Book) {
   commitNow({ reading: { book, text, digest: digest ?? book.id }, finding: false });
 }
 
-const fetchBook = (book: Book, kind = app().format) => (isPublic(book) ? mac().fetch(book.id, book.n, kind) : mac().download(book.id, app().source));
+const fetchBook = (book: Book, kind = app().format) => (isPublic(book) ? bridge.fetch(book.id, book.n, kind) : mac().download(book.id, app().source));
 const actions = {
   route: (value) => go(value as Route),
   browse: () => go('browse'),
@@ -137,15 +141,26 @@ const actions = {
   proof: (_, book) => {
     if (book) commit({ dialog: { kind: 'proof', book, source: app().source } });
   },
+  // Only the web app: a copy as an ordinary file, and room for other books.
+  export: async (_, book) => {
+    if (isPublic(book) && !(await browser().exportItem(book.item))) failure();
+  },
+  'ask-remove': (_, book) => {
+    if (book) commit({ dialog: { kind: 'remove', book } });
+  },
+  remove: async (item) => {
+    commit({ dialog: null });
+    if (!(await browser().removeItem(item))) failure();
+  },
   seed: (_, book) => {
     if (book) commit({ dialog: { kind: 'share', book } });
   },
   share: async (id) => {
     commit({ dialog: null });
-    await mac().seed(id);
+    await bridge.seed(id);
   },
   stop: async () => {
-    await mac().stop();
+    await bridge.stop();
   },
   // The transfer that is running now.
   active: () => {
@@ -179,7 +194,7 @@ const actions = {
   close: () => commit({ dialog: null }),
   settings: () => commit({ settings: true }),
   'close-settings': () => commit({ settings: false }),
-  'load-rest': () => bridge.loadRest?.(),
+  'load-rest': () => browser().loadRest(),
 } satisfies Record<string, (value: string, book: Book | undefined) => void | Promise<void>>;
 export type Action = keyof typeof actions;
 

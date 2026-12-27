@@ -1033,6 +1033,12 @@ h1 {
   min-height: 42px;
   margin-top: 0;
 }
+.tools {
+  flex-wrap: wrap;
+}
+.tools button {
+  white-space: nowrap;
+}
 .working .dot {
   margin-right: 8px;
 }

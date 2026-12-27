@@ -48,7 +48,8 @@ const Receipt = ({ children }: { children: string }) => (
   <div className='receipt'>
     <Icon name='verified' />
     <span>
-      Verified on this Mac<small>{children}</small>
+      {'Verified ' + (window.archive ? 'on this Mac' : 'in this browser')}
+      <small>{children}</small>
     </span>
   </div>
 );
@@ -71,6 +72,19 @@ function Outcome({ job, failure }: { job: Job | null; failure: string }) {
   return null;
 }
 
+// The browser keeps the book out of reach of other programs, so it can be copied out or deleted here.
+const Keep = ({ disabled }: { disabled: boolean }) => (
+  <>
+    <Act className='quiet' on='export'>
+      <Icon name='download' />
+      Save as file
+    </Act>
+    <Act className='quiet' on='ask-remove' disabled={disabled}>
+      <Icon name='close' />
+      Remove
+    </Act>
+  </>
+);
 const failures: Record<string, string> = {
   timeout: 'Nobody is sharing this book right now, and archive.org didn’t answer. Try again later.',
   network: 'Couldn’t reach other readers or archive.org. Check your internet connection.',
@@ -81,6 +95,14 @@ const failures: Record<string, string> = {
   disk: 'The book couldn’t be written to this Mac. Check that there is enough free space.',
   integrity: 'The file failed verification. Nothing was saved.',
   worker: 'The transfer stopped unexpectedly. Try again.',
+};
+// A page cannot tell a file that is gone from a connection that is down.
+const webFailures: Record<string, string> = {
+  ...failures,
+  network: 'Couldn’t get this from other readers or archive.org. Check your internet connection. The archive may also have stopped offering it.',
+  format: 'This book has no plain text. The Mac app can get its scanned pages.',
+  disk: 'The browser didn’t save the book. It may be out of space, or this may be a private window.',
+  browser: 'This browser can’t connect to other readers.',
 };
 function PublicTransfer({ job }: { job: Job }) {
   const { action, phase, done = 0, total = 0, readers = 0, uploaded = 0 } = job;
@@ -94,7 +116,7 @@ function PublicTransfer({ job }: { job: Job }) {
           : phase === 'seeding'
             ? `Sharing with ${plural(readers, 'reader')} · ${bytes(uploaded)} sent`
             : phase === 'receiving'
-              ? `${bytes(received)} of ${bytes(total)}${from}`
+              ? bytes(received) + ' of ' + bytes(total) + from
               : action === 'seed'
                 ? 'Checking your copy…'
                 : 'Finding the book…'}
@@ -104,7 +126,21 @@ function PublicTransfer({ job }: { job: Job }) {
   );
 }
 function GetPublic({ book, copy, disabled }: { book: PublicRow; copy?: PublicRow; disabled: boolean }) {
+  const mac = useApp((s) => s.mac);
   const format = useApp((s) => s.format);
+  if (!mac)
+    return copy ? null : (
+      <>
+        <Act className='primary' on='fetch' value='text' disabled={disabled}>
+          <Icon name='download' />
+          Download plain text
+        </Act>
+        <p className='hint'>
+          Comes from other readers or archive.org, and stays in this browser. They can see your IP address, and readers can get pieces from you while it downloads. The
+          Mac app also gets the scanned pages (PDF).
+        </p>
+      </>
+    );
   const missing = kinds.filter((kind) => !copy?.files?.[kind]);
   if (!missing.length) return null;
   const kind = missing.includes(format) ? format : missing[0];
@@ -179,21 +215,16 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
             Read text
           </Act>
         )}
-        {!mac ? (
-          <p className='hint'>Books travel between readers over BitTorrent, which a browser can’t join. Get this one with the Mac app.</p>
-        ) : job && busy ? (
-          <PublicTransfer job={job} />
-        ) : (
-          <GetPublic book={book} copy={copy} disabled={busy || library.status === 'syncing'} />
-        )}
-        <Outcome job={job} failure={failures[job?.reason ?? 'worker']} />
+        {job && busy ? <PublicTransfer job={job} /> : <GetPublic book={book} copy={copy} disabled={busy || library.status === 'syncing'} />}
+        <Outcome job={job} failure={(mac ? failures : webFailures)[job?.reason ?? 'worker']} />
         {copy && !(job && busy) && (
           <div className='tools'>
-            <Reveal />
+            {mac && <Reveal />}
             <Act className='quiet' on='seed' disabled={busy}>
               <Icon name='upload' />
               Share book
             </Act>
+            {!mac && <Keep disabled={busy} />}
           </div>
         )}
         <Act className='link' on='proof'>

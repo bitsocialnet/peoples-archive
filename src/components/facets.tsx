@@ -64,7 +64,7 @@ export function Facets({ shown }: { shown: Shown }) {
   };
   return (
     <>
-      {mac && <Group label='Show' entries={route === 'saved' ? show.slice(1) : show} />}
+      <Group label='Show' entries={show.filter(({ facet }) => (facet === 'local' ? route !== 'saved' : mac))} />
       <Group
         label='Indexer'
         entries={library.indexes.filter((i) => i.available).map(({ key, name }) => ({ facet: 'filter', value: key, label: name, count: listedBy(key) }))}

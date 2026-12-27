@@ -114,21 +114,30 @@ export type Library = {
   facets: (query: Filters) => Promise<Facets | false>;
   onChange: (fn: (view: View) => void) => void;
 };
-// These need the Mac app: its BitTorrent workers, its files and a local Bitsocial node.
+// Getting, reading and sharing a book. The web app does this for the plain text of scanned books.
+export type Books = {
+  fetch: (id: string, n: number | undefined, kind: Kind) => Promise<boolean>;
+  readItem: (item: string) => Promise<string | false>;
+  seed: (id: string) => Promise<boolean>;
+  stop: () => Promise<boolean>;
+};
+// A browser keeps books where no other program can reach them, so it needs its own way to copy and delete them.
+export type Browser = {
+  exportItem: (item: string) => Promise<boolean>;
+  removeItem: (item: string) => Promise<boolean>;
+  loadRest: () => void;
+};
+// These need the Mac app: its files, its other BitTorrent workers and a local Bitsocial node.
 export type Desktop = {
   trial: () => Promise<boolean>;
   connect: (directory: string, rpc: string) => Promise<boolean>;
   refresh: () => Promise<boolean>;
   download: (id: string, key: string) => Promise<boolean>;
-  fetch: (id: string, n: number | undefined, kind: Kind) => Promise<boolean>;
-  readItem: (item: string) => Promise<string | false>;
   openItem: (item: string) => Promise<boolean>;
   revealItem: (item: string, kind: Kind) => Promise<boolean>;
   read: (id: string) => Promise<string | false>;
   reveal: (id: string) => Promise<boolean>;
-  seed: (id: string) => Promise<boolean>;
-  stop: () => Promise<boolean>;
   onSearch: (fn: () => void) => void;
   onSettings: (fn: () => void) => void;
 };
-export type Bridge = Library & { desktop?: Desktop; loadRest?: () => void };
+export type Bridge = Library & Books & { desktop?: Desktop; browser?: Browser };

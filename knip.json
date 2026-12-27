@@ -7,8 +7,9 @@
     "desktop/lab/*.ts",
     "desktop/tests/*.ts",
     "handoff/*.ts",
-    "scripts/{start-dev,check-pinned-versions}.ts",
-    "study/*.ts"
+    "scripts/{start-dev,check-pinned-versions,icons}.ts",
+    "study/*.ts",
+    "tests/{web,torrent.test}.ts"
   ],
   "ignoreBinaries": ["uv"],
   "ignoreDependencies": ["buffer", "portless"],

@@ -34,7 +34,7 @@ function Navigation({ library }: { library: Library }) {
   const entries: { to: Route; icon: IconName; label: string; count?: string | number }[] = [
     { to: 'home', icon: 'home', label: 'Home' },
     { to: 'browse', icon: 'books', label: 'Browse', count: brief(library.rows.length + (library.catalogue?.ready ?? 0)) },
-    ...(mac ? [{ to: 'saved', icon: 'mac', label: 'On this Mac', count: library.saved.length } as const] : []),
+    { to: 'saved', icon: mac ? 'mac' : 'book', label: mac ? 'On this Mac' : 'Saved', count: library.saved.length },
     { to: 'indexes', icon: 'nodes', label: 'Indexers', count: library.indexes.length },
   ];
   return entries.map(({ to, icon, label, count }) => (
@@ -178,12 +178,13 @@ function Chosen({ choices }: { choices: Choices }) {
   );
 }
 
-function headingOf({ library, route, filter }: Shown) {
+function headingOf({ library, route, filter }: Shown, mac: boolean) {
   if (route === 'indexes') return 'Indexers';
-  if (route === 'saved') return 'On this Mac';
+  if (route === 'saved') return mac ? 'On this Mac' : 'Saved';
   return indexerFor(library, filter)?.name ?? (library.catalogue ? 'All books' : 'All editions');
 }
 function Head({ shown }: { shown: Shown }) {
+  const mac = useApp((s) => s.mac);
   const sort = useApp((s) => s.sort);
   const { library, route, searched, matches } = shown;
   const sorts: [Sort, string][] = [
@@ -199,7 +200,7 @@ function Head({ shown }: { shown: Shown }) {
   const isHidden = (value: Sort) => (value === 'talk' || value === 'size') && searched && !library.rows.length;
   return (
     <section className='list-head'>
-      <h1 id='heading'>{headingOf(shown)}</h1>
+      <h1 id='heading'>{headingOf(shown, mac)}</h1>
       <span id='count' aria-live='polite'>
         {plural(matches, route === 'indexes' ? 'indexer' : library.catalogue ? 'book' : 'edition')}
       </span>
@@ -231,6 +232,13 @@ function Head({ shown }: { shown: Shown }) {
 function Status({ shown: { library, route } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
   const { catalogue, status, indexes, saved } = library;
+  if (route === 'saved')
+    return (
+      <>
+        <Icon name={mac ? 'mac' : 'book'} />
+        {bytes(saved.reduce((n, b) => n + (b.bytes ?? 0), 0)) + (mac ? ' on this Mac' : ' in this browser')}
+      </>
+    );
   if (catalogue?.rest)
     return (
       <>
@@ -246,13 +254,6 @@ function Status({ shown: { library, route } }: { shown: Shown }) {
       <>
         <Icon name='refresh' />
         {` Loading the catalogue: ${plural(catalogue.ready, 'book')} of ${number(catalogue.count)}`}
-      </>
-    );
-  if (route === 'saved')
-    return (
-      <>
-        <Icon name='mac' />
-        {bytes(saved.reduce((n, b) => n + (b.bytes ?? 0), 0)) + ' on this Mac'}
       </>
     );
   if (status === 'syncing')

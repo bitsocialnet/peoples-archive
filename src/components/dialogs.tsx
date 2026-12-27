@@ -84,11 +84,13 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
 }
 
 function Share({ book }: { book: Book }) {
+  const mac = useApp((s) => s.mac);
   return (
     <>
       {isPublic(book) ? (
         <p>
-          Other readers will be able to get <b>{book.title}</b> from you while this app is open. They can see your IP address. Sharing stops when you click Stop or quit.
+          Other readers will be able to get <b>{book.title}</b> from you while this {mac ? 'app' : 'page'} is open. They can see your IP address. Sharing stops when you
+          click Stop or {mac ? 'quit' : 'close the page'}.
         </p>
       ) : (
         <p>
@@ -103,6 +105,17 @@ function Share({ book }: { book: Book }) {
     </>
   );
 }
+
+const Remove = ({ book }: { book: Book }) => (
+  <>
+    <p>
+      This deletes <b>{book.title}</b> from this browser. You can download it again while readers or archive.org offer it.
+    </p>
+    <Act className='primary' on='remove' value={book.item}>
+      Remove book
+    </Act>
+  </>
+);
 
 const TrialRunning = ({ library }: { library: Library }) => (
   <>
@@ -165,12 +178,13 @@ function Connection({ library }: { library: Library }) {
 
 function describe(content: Content, library: Library): { title: string; body: ReactNode } {
   if (content.kind === 'proof') return { title: 'File details', body: <Proof {...content} library={library} /> };
-  if (content.kind === 'share') return { title: isPublic(content.book) ? 'Share this book?' : 'Seed this book?', body: <Share book={content.book} /> };
+  if (content.kind === 'share') return { title: isPublic(content.book) ? 'Share this book?' : 'Seed this book?', body: <Share {...content} /> };
+  if (content.kind === 'remove') return { title: 'Remove this book?', body: <Remove book={content.book} /> };
   if (content.kind === 'connection')
     return library.trial === 'ready'
       ? { title: 'Private trial', body: <TrialRunning library={library} /> }
       : { title: 'Bitsocial connection', body: <Connection library={library} /> };
-  return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or its digest has changed. Reopen the app and download the edition again.</p> };
+  return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or its digest has changed. Reopen the app and download the book again.</p> };
 }
 export function Modal() {
   const content = useApp((s) => s.dialog);

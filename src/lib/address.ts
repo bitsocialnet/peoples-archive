@@ -3,6 +3,7 @@ import type { Route } from './library.ts';
 
 const pages: [Route, string][] = [
   ['browse', '#browse'],
+  ['saved', '#saved'],
   ['indexes', '#indexers'],
 ];
 export const routeAt = (hash: string): Route => pages.find(([, name]) => name === hash)?.[0] ?? 'home';
