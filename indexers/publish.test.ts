@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { SCHEMA, SCHEMA_V4, readManifest } from '../catalogue/format.ts';
 import type { Book } from '../catalogue/format.ts';
+import { writeShardedCollection } from '../catalogue/shards.ts';
 import { Lists } from './lists.ts';
 import type { Community, Posted, Step } from './network.ts';
 import { POST, getManifest, getPart, readPost } from './post.ts';
@@ -150,4 +154,64 @@ test('Lists can mirror and continue an offline indexer from local cache and repo
   assert.equal(published.length, 2);
   assert.ok(published[1].text.includes('Wrong publication year'));
   lists.close();
+});
+
+test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to direct shards, and mirrors them', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pa-shard-list-'));
+  try {
+    const books: Book[] = [
+      oaBook,
+      {
+        ...oaBook,
+        id: 'arxiv:2402.00001',
+        title: 'Archives Ouvertes',
+        language: 'fre',
+        files: [{ format: 'pdf', path: 'arxiv/Archives Ouvertes.pdf', bytes: 0, url: 'https://arxiv.org/pdf/2402.00001.pdf' }],
+        doi: '10.48550/arXiv.2402.00001',
+      },
+    ];
+    writeShardedCollection(dir, books, { name: 'OA Shards', about: 'By language', created: '2026-12-27', rights: null, strategy: 'language' });
+
+    const mockFetch = (async (url: unknown) => {
+      const path = new URL(String(url)).pathname.replace(/^\/col\//, '');
+      const full = join(dir, path);
+      try {
+        return new Response(readFileSync(full));
+      } catch {
+        return new Response('missing', { status: 404 });
+      }
+    }) as unknown as typeof fetch;
+
+    const lists = new Lists({
+      search: () => {},
+      openNetwork: () => ({ ask: () => Promise.reject(Error('unused')), close: () => {} }),
+      fetch: mockFetch,
+      save: () => {},
+      me: () => undefined,
+      read: () => Promise.reject(Error('none')),
+      changed: () => {},
+    });
+    lists.start({});
+
+    const inspected = await lists.inspectCollection('https://oa.example/col/collection.json');
+    assert.equal(inspected.kind, 'collection');
+    if (inspected.kind !== 'collection') return;
+    assert.equal(inspected.collection.shards.length, 2);
+
+    // Rejects mismatched SHA-256.
+    const bad = await lists.addDirectShard(inspected.baseUrl + inspected.collection.shards[0].folder, '0'.repeat(64));
+    assert.equal(bad.ok, false);
+
+    // Accepts valid shard, loads its verified part, and mirrors cleanly.
+    const shard = inspected.collection.shards[0];
+    const ok = await lists.addDirectShard(inspected.baseUrl + shard.folder, shard.sha256);
+    assert.equal(ok.ok, true);
+    const key = 'direct:' + inspected.baseUrl + shard.folder;
+    const mirror = await lists.mirror(key);
+    assert.equal(mirror.missingParts, 0);
+    assert.equal(mirror.count, shard.count);
+    lists.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

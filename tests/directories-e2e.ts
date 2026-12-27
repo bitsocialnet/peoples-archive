@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import * as playwright from 'playwright-core';
 import { build } from 'vite';
+import { writeShardedCollection } from '../catalogue/shards.ts';
 import { catalogueOf, item } from './fixture.ts';
 import { types } from './site.ts';
 
@@ -153,9 +154,64 @@ try {
   await page.locator('#modal input[type="file"]').setInputFiles(opdsPath);
   await page.getByText('Calculus Volume 1').waitFor();
   await page.screenshot({ path: join(screens, 'publish-modal.png') });
+  await page.locator('#modal button[aria-label="Close"]').click();
+
+  // Exercise the in-app sharded collection.json picker against a local mocked HTTPS open-access shard set.
+  const shardDir = join(temp, 'oa-shards');
+  writeShardedCollection(
+    shardDir,
+    [
+      {
+        id: 'arxiv:2501.00001',
+        title: 'Distributed Open Libraries',
+        author: 'Ada Lovelace',
+        volume: '',
+        year: 2025,
+        language: 'eng',
+        btih: '',
+        formats: ['pdf'],
+        files: [{ format: 'pdf', path: 'arxiv/Distributed Open Libraries.pdf', bytes: 0, url: 'https://arxiv.org/pdf/2501.00001.pdf' }],
+        doi: '10.48550/arXiv.2501.00001',
+      },
+      {
+        id: 'arxiv:2501.00002',
+        title: 'Bibliothèques Ouvertes',
+        author: 'Émilie du Châtelet',
+        volume: '',
+        year: 2025,
+        language: 'fre',
+        btih: '',
+        formats: ['pdf'],
+        files: [{ format: 'pdf', path: 'arxiv/Bibliothèques Ouvertes.pdf', bytes: 0, url: 'https://arxiv.org/pdf/2501.00002.pdf' }],
+      },
+    ],
+    { name: 'Open Papers', about: 'Language-sharded OA preprints', created: '2026-12-27', rights: null, strategy: 'language' },
+  );
+  await context.route('https://oa-shards.example/**', async (route) => {
+    const rel = new URL(route.request().url()).pathname.replace(/^\/+/, '');
+    const full = join(shardDir, rel);
+    return existsSync(full) ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: readFileSync(full) }) : route.fulfill({ status: 404 });
+  });
+
+  await page.getByRole('button', { name: 'Browse collection' }).click();
+  await page.getByLabel('Collection or mirror URL').fill('https://oa-shards.example/collection.json');
+  await page.getByRole('button', { name: 'Inspect shards' }).click();
+  await page.getByText('Open Papers · ENG').waitFor();
+  await page.getByText('Open Papers · FRE').waitFor();
+  await page.screenshot({ path: join(screens, 'collection-modal.png') });
+  await page.getByRole('button', { name: /Add 2 selected shards/ }).click();
+  await page.getByText('Open Papers · ENG').waitFor();
+
+  // Verify the newly added OA shard book is immediately searchable by DOI in Browse!
+  await page
+    .getByRole('button', { name: /Browse/ })
+    .first()
+    .click();
+  await page.locator('#query').fill('10.48550/arXiv.2501.00001');
+  await page.getByText('Distributed Open Libraries').first().waitFor();
 
   assert.deepEqual(consoleErrors, [], 'No uncaught page errors');
-  console.log('Directories, CPASS, Mirror zip, and Publish E2E passed cleanly.');
+  console.log('Directories, CPASS, Mirror zip, Publish, and Sharded Collection E2E passed cleanly.');
 } finally {
   clearTimeout(limit);
   await browser.close();
