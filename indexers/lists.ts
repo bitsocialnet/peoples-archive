@@ -59,11 +59,13 @@ export type PublishListRequest = {
   about: string;
   books: Book[];
   community: string;
+  created?: string;
   at?: string[];
   rights?: Rights | null;
   withdrawn?: string[];
   pinIpfs?: boolean;
 };
+export type MirrorDraftRequest = { name: string; about: string; books: Book[]; created?: string; rights?: Rights | null; withdrawn?: string[] };
 export type ReportListingRequest = { listKey: string; bookId: string; title: string; reason: string; details: string };
 const OPEN_PACKS = 12;
 // The most books that people wrote about to look up.
@@ -549,6 +551,25 @@ export class Lists implements Indexing {
     }
   }
 
+  async mirrorDraft(request: MirrorDraftRequest): Promise<MirrorBundle> {
+    const cleanBooks = request.books.filter((b) => validBook(b));
+    if (!cleanBooks.length || !request.name.trim()) throw Error('format');
+    const built = await buildList(cleanBooks, {
+      name: request.name,
+      about: request.about,
+      created: request.created,
+      rights: request.rights ?? null,
+      withdrawn: request.withdrawn ?? [],
+    });
+    const manifest = readManifest(built.manifest);
+    return {
+      name: manifest.name,
+      count: manifest.count,
+      files: mirrorFiles(built),
+      missingParts: 0,
+    };
+  }
+
   // In-app publishing: build a catalogue from user-supplied books and announce it in a community.
   async publishList(request: PublishListRequest): Promise<Said & { ipfsCid?: string; needsHosting?: boolean; built?: BuiltList }> {
     try {
@@ -557,6 +578,7 @@ export class Lists implements Indexing {
       const built = await buildList(cleanBooks, {
         name: request.name,
         about: request.about,
+        created: request.created,
         rights: request.rights ?? null,
         withdrawn: request.withdrawn ?? [],
       });

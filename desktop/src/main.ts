@@ -13,7 +13,7 @@ import { importOpds } from '../../catalogue/importers/opds.ts';
 import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import type { SignedVoteBundle, VoteEntry } from '../../directories/voting.ts';
 import { booksIn, torrentOf } from '../../indexers/make.ts';
-import type { ContinueRequest, PublishListRequest, ReportListingRequest } from '../../indexers/lists.ts';
+import type { ContinueRequest, MirrorDraftRequest, PublishListRequest, ReportListingRequest } from '../../indexers/lists.ts';
 import { optionNames } from '../../src/bridge.ts';
 import type { Draft, Said, View } from '../../src/bridge.ts';
 import { FileLists } from '../../src/lib/formats.ts';
@@ -314,6 +314,38 @@ async function start() {
           }),
         );
       }
+      case 'export-mirror-draft': {
+        if (!window) return { ok: false, reason: 'format' };
+        const req = (arg ?? {}) as Partial<MirrorDraftRequest>;
+        if (typeof req.name !== 'string' || !Array.isArray(req.books)) return { ok: false, reason: 'format' };
+        try {
+          const cleanBooks = req.books.filter((b): b is Book => validBook(b));
+          const bundle = await lists.mirrorDraft({
+            name: req.name.slice(0, 60),
+            about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
+            books: cleanBooks,
+            created: typeof req.created === 'string' ? req.created.slice(0, 20) : undefined,
+          });
+          const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+            message: `Choose where to save the mirror folder for “${bundle.name}”.`,
+            buttonLabel: 'Save mirror here',
+            properties: ['openDirectory', 'createDirectory'],
+          });
+          if (canceled || !filePaths[0]) return { ok: false, reason: 'cancelled' };
+          const folderName =
+            bundle.name
+              .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
+              .trim()
+              .slice(0, 60) || 'catalogue-mirror';
+          const out = join(filePaths[0], folderName);
+          mkdirSync(out, { recursive: true });
+          for (const file of bundle.files) await writeFile(join(out, file.path), file.data);
+          shell.showItemInFolder(join(out, 'manifest.json'));
+          return { ok: true, count: bundle.count, missingParts: 0 };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
+        }
+      }
       case 'publish-list': {
         const req = (arg ?? {}) as Partial<PublishListRequest>;
         if (typeof req.name !== 'string' || typeof req.community !== 'string' || !Array.isArray(req.books)) return { reason: 'format' };
@@ -324,6 +356,7 @@ async function start() {
             about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
             books: cleanBooks,
             community: req.community.slice(0, 120),
+            created: typeof req.created === 'string' ? req.created.slice(0, 20) : undefined,
             at: Array.isArray(req.at) ? req.at.filter((x): x is string => typeof x === 'string').slice(0, 8) : undefined,
             pinIpfs: req.pinIpfs !== false,
           }),

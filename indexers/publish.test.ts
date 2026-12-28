@@ -254,6 +254,21 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
   const parsedPinned = readPost(published[2]);
   assert.deepEqual(parsedPinned.at, ['ipfs:' + pinnedTakeover.ipfsCid]);
   assert.ok(pinnedIpfs.has(pinnedTakeover.ipfsCid));
+
+  // 5. mirrorDraft exports the exact manifest & parts that publishList expects for a newly built hosted catalogue.
+  const draft = await lists.mirrorDraft({ name: 'New Hosted List', about: 'Fresh', books: [oaBook], created: '2026-12-28' });
+  const draftBase = 'https://new-host.example/fresh/';
+  for (const f of draft.files) hostedFiles.set(draftBase + f.path, f.data);
+  const draftPublished = await lists.publishList({
+    name: 'New Hosted List',
+    about: 'Fresh',
+    books: [oaBook],
+    community: communityKey,
+    created: '2026-12-28',
+    at: [draftBase],
+    pinIpfs: false,
+  });
+  assert.ok('cid' in draftPublished);
   lists.close();
 });
 

@@ -188,6 +188,20 @@ export async function openLibrary(): Promise<Bridge> {
         return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
       }
     },
+    exportMirrorDraft: async (request) => {
+      try {
+        const bundle = await lists.mirrorDraft(request);
+        const safe =
+          bundle.name
+            .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
+            .trim()
+            .slice(0, 60) || 'catalogue-mirror';
+        saveAs(zip(bundle.files), `${safe}-mirror.zip`);
+        return { ok: true, count: bundle.count, missingParts: 0 };
+      } catch (error) {
+        return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
+      }
+    },
     continueList: (request) => lists.continueList({ ...request, pinIpfs: false }),
     publishList: (request) => lists.publishList({ ...request, pinIpfs: false }),
     reportListing: (request) => lists.reportListing(request),

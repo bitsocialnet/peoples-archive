@@ -7,7 +7,7 @@ import type { DirectoriesView } from '../directories/registry.ts';
 import type { SignedVoteBundle, VoteEntry } from '../directories/voting.ts';
 import type { LiveContestResult, LivePublishResult, PreparedBallot } from '../indexers/voting-node.ts';
 import type { Offer } from '../indexers/following.ts';
-import type { ContinueRequest, InspectedCollection, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
+import type { ContinueRequest, InspectedCollection, MirrorDraftRequest, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
@@ -231,6 +231,7 @@ export type Indexing = {
   connections: () => Promise<Connections>;
   setConnections: (connections: Connections) => Promise<boolean>;
   mirrorList?: (key: string, overrides?: { name?: string; about?: string }) => Promise<MirrorOutcome>;
+  exportMirrorDraft?: (request: MirrorDraftRequest) => Promise<MirrorOutcome>;
   continueList?: (request: ContinueRequest) => Promise<PublishOutcome>;
   publishList?: (request: PublishListRequest) => Promise<PublishOutcome>;
   reportListing?: (request: ReportListingRequest) => Promise<Said>;

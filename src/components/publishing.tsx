@@ -244,6 +244,8 @@ export function ContinueListDialog({ list, library }: { list: List; library: Lib
   );
 }
 
+const todayDate = () => new Date().toISOString().slice(0, 10);
+
 // In-app publisher for folders (Mac), .torrent files, open-access feeds (OPDS/Gutenberg/OpenAlex/arXiv/DOAB), or single OA entries.
 export function PublishListDialog({ library }: { library: Library }) {
   const mac = useApp((s) => s.mac);
@@ -253,8 +255,10 @@ export function PublishListDialog({ library }: { library: Library }) {
   const [mirrors, setMirrors] = useState('');
   const [pinIpfs, setPinIpfs] = useState(mac);
   const [books, setBooks] = useState<Book[]>([]);
+  const [draftCreated] = useState(todayDate);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [needsHosting, setNeedsHosting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ cid: string; ipfsCid?: string; waiting: boolean }>();
 
@@ -382,12 +386,14 @@ export function PublishListDialog({ library }: { library: Library }) {
     }
     setBusy(true);
     setError('');
+    setNeedsHosting(false);
     const res = await runSigned('publish:' + name.trim(), () =>
       bridge.publishList!({
         name: name.trim(),
         about: about.trim(),
         books,
         community: community.trim(),
+        created: draftCreated,
         at,
         pinIpfs: mac && pinIpfs,
       }),
@@ -395,7 +401,23 @@ export function PublishListDialog({ library }: { library: Library }) {
     setBusy(false);
     if ('cid' in res) setDone({ cid: res.cid, ipfsCid: res.ipfsCid, waiting: res.waiting });
     else if ('refused' in res) setError(`The community refused it${res.refused ? `: “${res.refused}”` : '.'}`);
-    else if ('reason' in res) setError(explainFailure(res.reason));
+    else if ('reason' in res) {
+      setError(explainFailure(res.reason));
+      if (res.needsHosting || res.reason === 'hosting' || res.reason === 'mirror-mismatch') setNeedsHosting(true);
+    }
+  };
+
+  const saveDraftMirror = async () => {
+    if (!bridge.exportMirrorDraft || !books.length || !name.trim()) return;
+    setError('');
+    const res = await bridge.exportMirrorDraft({
+      name: name.trim(),
+      about: about.trim(),
+      books,
+      created: draftCreated,
+    });
+    if (res.ok) setStatus(`Saved mirror files (${plural(res.count ?? books.length, 'work')}). Upload them to HTTPS and paste the folder URL above.`);
+    else if (res.reason !== 'cancelled') setError(explainFailure(res.reason ?? 'worker'));
   };
 
   if (done) {
@@ -560,6 +582,12 @@ export function PublishListDialog({ library }: { library: Library }) {
             <p className='error' role='alert'>
               {error}
             </p>
+          )}
+          {needsHosting && bridge.exportMirrorDraft && (
+            <button type='button' className='secondary' onClick={() => void saveDraftMirror()}>
+              <Icon name='download' />
+              {mac ? 'Save mirror folder to host first' : 'Download mirror .zip to host first'}
+            </button>
           )}
           <div className='tools'>
             <button className='primary' disabled={busy || !books.length || !name.trim() || !community.trim()}>

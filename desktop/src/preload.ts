@@ -27,6 +27,7 @@ const indexing: Indexing = {
   connections: () => call('connections'),
   setConnections: (connections) => call('set-connections', connections),
   mirrorList: (key, overrides) => call('mirror-list', key, overrides),
+  exportMirrorDraft: (request) => call('export-mirror-draft', request),
   continueList: (request) => call('continue-list', request),
   publishList: (request) => call('publish-list', request),
   reportListing: (request) => call('report-listing', request),
