@@ -1,8 +1,8 @@
 // What a reader can add: a link, an address or a file, and the books in it.
 // Nobody should have to know which kind of thing they have, so the app finds out.
-import { endings, formatNames, isOpenUrl, readManifest, validBook } from '../catalogue/format.ts';
+import { MAX_MANIFEST, endings, formatNames, isOpenUrl, readManifest, validBook } from '../catalogue/format.ts';
 import type { Book, Format } from '../catalogue/format.ts';
-import { readCollection } from '../catalogue/collection.ts';
+import { MAX_COLLECTION, readCollection } from '../catalogue/collection.ts';
 import type { CollectionManifest } from '../catalogue/collection.ts';
 import { importDoab } from '../catalogue/importers/doab.ts';
 import { importGutenbergCsv } from '../catalogue/importers/gutenberg.ts';
@@ -27,6 +27,14 @@ export type Opened =
 
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_NAME = 60;
+// As a person would write it. A name can have a % that means nothing else.
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
 const formatOf = (path: string): Format | undefined => formatNames.find((f) => path.toLowerCase().endsWith(f === 'daisy' ? '_daisy.zip' : endings[f]));
 const nameOf = (path: string) =>
   path
@@ -69,16 +77,18 @@ function booksInTorrent(torrent: Torrent): Book[] {
   return books;
 }
 // The kinds of list that libraries publish: OPDS, OpenAlex, arXiv, DOAB, and Gutenberg's own.
-function booksInText(text: string): { books: Book[]; skipped: number } {
+// The links in one can start from its own address.
+function booksInText(text: string, baseUrl?: string): { books: Book[]; skipped: number } {
   const trimmed = text.replace(/^\uFEFF/, '').trimStart();
-  if (trimmed.startsWith('<')) return /arxiv\.org\/abs\//i.test(trimmed) ? importArxivAtom(trimmed) : importOpds(trimmed);
+  const from = baseUrl ? { baseUrl } : {};
+  if (trimmed.startsWith('<')) return /arxiv\.org\/abs\//i.test(trimmed) ? importArxivAtom(trimmed) : importOpds(trimmed, from);
   if (/^[{[]/.test(trimmed)) {
-    if (trimmed.includes('"publications"')) return importOpds(trimmed);
+    if (trimmed.includes('"publications"')) return importOpds(trimmed, from);
     return trimmed.includes('"open_access"') ? importOpenAlex(trimmed) : importDoab(trimmed);
   }
   return trimmed.slice(0, 300).toLowerCase().includes('text#') ? importGutenbergCsv(trimmed) : importDoab(trimmed);
 }
-export async function booksInFile(path: string, data: Uint8Array<ArrayBuffer>): Promise<Found> {
+export async function booksInFile(path: string, data: Uint8Array<ArrayBuffer>, baseUrl?: string): Promise<Found> {
   const nothing = { books: [], skipped: 0, name: nameOf(path) };
   try {
     // Every torrent starts with a dictionary. No list of books starts like this.
@@ -86,10 +96,28 @@ export async function booksInFile(path: string, data: Uint8Array<ArrayBuffer>): 
       const torrent = await openTorrent(data);
       return torrent.closed ? nothing : { books: booksInTorrent(torrent), skipped: 0, name: torrent.name.replaceAll('_', ' ').slice(0, MAX_NAME) };
     }
-    return { ...booksInText(new TextDecoder().decode(data)), name: nameOf(path) };
+    return { ...booksInText(new TextDecoder().decode(data), baseUrl), name: nameOf(path) };
   } catch {
     return nothing;
   }
+}
+
+// A site doesn’t always say how much it sends, so this counts. Beyond the limit there is no answer.
+export async function readUpTo(reply: Response, limit: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const reader = reply.body?.getReader();
+  const pieces: Uint8Array<ArrayBuffer>[] = [];
+  let bytes = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.length;
+    if (bytes > limit) {
+      await reader.cancel();
+      return undefined;
+    }
+    pieces.push(value);
+  }
+  return new Uint8Array(await new Blob(pieces).arrayBuffer());
 }
 
 export async function openLink(typed: string, fetcher: typeof fetch): Promise<Opened> {
@@ -98,21 +126,23 @@ export async function openLink(typed: string, fetcher: typeof fetch): Promise<Op
   const address = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : 'https://' + text;
   if (!isOpenUrl(address) || !new URL(address).hostname.includes('.')) return { kind: 'error', reason: 'address' };
   const { pathname } = new URL(address);
+  const path = decoded(pathname);
   const get = (url: string) => fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
 
   const [, folder, named] = /^(.*?)(?:(collection|manifest)\.json)?$/.exec(address.split(/[?#]/)[0]) ?? [];
   const isFolder = !!named || !/\.[a-z0-9]{2,6}$/i.test(pathname);
   if (isFolder) {
     const baseUrl = folder.endsWith('/') ? folder : folder + '/';
-    const read = async (name: string) => {
+    const read = async (name: string, limit: number) => {
       const reply = await get(baseUrl + name);
-      return reply?.ok ? reply.text() : undefined;
+      const data = reply?.ok ? await readUpTo(reply, limit).catch(() => undefined) : undefined;
+      return data && new TextDecoder().decode(data);
     };
-    const collection = named === 'manifest' ? undefined : await read('collection.json');
+    const collection = named === 'manifest' ? undefined : await read('collection.json', MAX_COLLECTION);
     try {
       if (collection) return { kind: 'collection', baseUrl, collection: readCollection(collection) };
     } catch {}
-    const manifest = await read('manifest.json');
+    const manifest = await read('manifest.json', MAX_MANIFEST);
     try {
       if (manifest) {
         const { name, about, count } = readManifest(manifest);
@@ -121,14 +151,14 @@ export async function openLink(typed: string, fetcher: typeof fetch): Promise<Op
     } catch {}
   }
   const format = formatOf(pathname);
-  if (format) return { kind: 'file', url: address, format, name: cleanTitle(decodeURIComponent(nameOf(pathname)).replace(/[-_]+/g, ' ')) };
+  if (format) return { kind: 'file', url: address, format, name: cleanTitle(nameOf(path).replace(/[-_]+/g, ' ')) };
   const reply = await get(address);
   // A web page can’t tell a site that refuses it from one that is down.
   if (!reply) return { kind: 'error', reason: 'blocked' };
   if (!reply.ok) return { kind: 'error', reason: 'missing' };
-  if (Number(reply.headers.get('content-length') ?? 0) > MAX_BYTES) return { kind: 'error', reason: 'size' };
-  const data = await reply.arrayBuffer().catch(() => undefined);
-  if (!data) return { kind: 'error', reason: 'blocked' };
-  const found = await booksInFile(pathname === '/' ? new URL(address).hostname + '.' : pathname, new Uint8Array(data));
+  const data = await readUpTo(reply, MAX_BYTES).catch(() => 'cut' as const);
+  if (!data) return { kind: 'error', reason: 'size' };
+  if (data === 'cut') return { kind: 'error', reason: 'blocked' };
+  const found = await booksInFile(pathname === '/' ? new URL(address).hostname + '.' : path, data, reply.url || address);
   return found.books.length ? { kind: 'books', ...found, name: found.name || new URL(address).hostname } : { kind: 'error', reason: 'empty' };
 }

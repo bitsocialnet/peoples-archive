@@ -26,12 +26,13 @@ export type CollectionManifest = {
   shards: ShardEntry[];
 };
 
+export const MAX_COLLECTION = 2 * 1024 * 1024;
 const isDigest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 const isSafeFolder = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,59}\/$/.test(v);
 const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
 
 export function readCollection(text: string): CollectionManifest {
-  if (text.length > 2 * 1024 * 1024) throw Error('Collection manifest is too large.');
+  if (text.length > MAX_COLLECTION) throw Error('Collection manifest is too large.');
   const parsed = JSON.parse(text) as Partial<CollectionManifest>;
   if (
     parsed.schema !== COLLECTION_SCHEMA ||

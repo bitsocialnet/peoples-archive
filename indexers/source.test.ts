@@ -46,6 +46,30 @@ test('the app finds out what a link leads to', async () => {
     name: 'The Time Machine',
   });
 });
+test('the links in a list can start from its own address, and a name can hold anything', async () => {
+  const relative = feed.replace('https://books.example/walden.epub', '../files/walden.epub');
+  const listed = await openLink('https://books.example/lists/feed.json', site({ 'https://books.example/lists/feed.json': relative }));
+  assert.ok(listed.kind === 'books');
+  assert.equal(listed.books[0].files?.[0].url, 'https://books.example/files/walden.epub');
+  const named = async (typed: string) => {
+    const opened = await openLink(typed, site({}));
+    return opened.kind === 'file' && opened.name;
+  };
+  assert.equal(await named('https://books.example/100%_free.pdf'), '100% free');
+  assert.equal(await named('https://books.example/Преступление_и_наказание_Достоевский.epub'), 'Преступление и наказание Достоевский');
+});
+test('a site that sends without end is cut off', async () => {
+  let sent = 0;
+  const endless = new ReadableStream({
+    pull: (controller) => {
+      sent += 1;
+      controller.enqueue(new Uint8Array(1024 * 1024));
+    },
+  });
+  const opened = await openLink('https://books.example/feed.json', (() => Promise.resolve(new Response(endless))) as unknown as typeof fetch);
+  assert.deepEqual(opened, { kind: 'error', reason: 'size' });
+  assert.ok(sent < 70, String(sent));
+});
 test('a link that leads nowhere says why', async () => {
   const reason = async (typed: string, fetcher = site({})) => {
     const opened = await openLink(typed, fetcher);

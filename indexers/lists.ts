@@ -2,7 +2,7 @@
 // that reads Bitsocial. Both apps hold one of these. They differ in where things
 // are kept, and in how a thread is started.
 import { decodePack } from '../catalogue/covers.ts';
-import { BUILT_IN, decodePart, readManifest, validBook } from '../catalogue/format.ts';
+import { BUILT_IN, MAX_MANIFEST, decodePart, readManifest, validBook } from '../catalogue/format.ts';
 import type { Book, Pack, Part } from '../catalogue/format.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
@@ -19,7 +19,7 @@ import type { Asking } from './network.ts';
 import { isPlace, sha256 } from './post.ts';
 import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts, unpackPart } from './publish.ts';
 import type { BuiltList } from './publish.ts';
-import { openLink } from './source.ts';
+import { openLink, readUpTo } from './source.ts';
 import type { Opened } from './source.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
@@ -53,7 +53,7 @@ export type MirrorBundle = { name: string; count: number; files: { path: string;
 export type ContinueRequest = { key: string; community: string; name?: string; about?: string; at?: string[]; pinIpfs?: boolean };
 // With `into`, the books go into a collection that the reader made before.
 export type AddBooksRequest = { name: string; about: string; books: Book[]; into?: string };
-export type Added = { ok: true; key: string } | { ok: false; reason: 'empty' | 'full' | 'disk' | 'network' | 'integrity' };
+export type Added = { ok: true; key: string } | { ok: false; reason: 'empty' | 'full' | 'gone' | 'disk' | 'network' | 'integrity' };
 export type ReportListingRequest = { listKey: string; bookId: string; title: string; reason: string; details: string };
 const ARCHIVE = 'Internet Archive';
 const OPEN_PACKS = 12;
@@ -550,7 +550,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     if (!valid.length || !(into || name.trim())) return { ok: false, reason: 'empty' };
     if (!kept) return { ok: false, reason: 'disk' };
     const own = into ? this.following.localManifest(into) : undefined;
-    if (into && !own) return { ok: false, reason: 'disk' };
+    if (into && !own) return { ok: false, reason: 'gone' };
     const all = new Map<string, Book>();
     try {
       for (const part of own?.parts ?? []) {
@@ -568,8 +568,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     } catch {
       return { ok: false, reason: 'disk' };
     }
-    const key = this.following.addLocal(built.manifest, built.manifestSha256, into);
-    return key ? { ok: true, key } : { ok: false, reason: 'full' };
+    return this.following.addLocal(built.manifest, built.manifestSha256, into);
   }
   // Books by their ID, from whichever list has them.
   find = async (ids: readonly string[]): Promise<PublicBook[]> => (await this.questions.ask('find', ids)).map(toPublicBook);
@@ -609,7 +608,9 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     try {
       const reply = await fetcher(clean + 'manifest.json', { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) });
       if (!reply.ok) return { ok: false, reason: 'network' };
-      const text = await reply.text();
+      const data = await readUpTo(reply, MAX_MANIFEST);
+      if (!data) return { ok: false, reason: 'integrity' };
+      const text = new TextDecoder().decode(data);
       const digest = await sha256(new TextEncoder().encode(text));
       if (expectedSha256 && digest !== expectedSha256) return { ok: false, reason: 'integrity' };
       readManifest(text);

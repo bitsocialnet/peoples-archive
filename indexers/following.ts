@@ -95,9 +95,14 @@ export class Following {
       this.entries = first;
     }
   }
-  private commit(): void {
-    void Promise.resolve(this.env.save(JSON.stringify(this.entries))).catch(() => {});
+  // Whether the lists were saved too. Most changes don't wait for that.
+  private async commit(): Promise<boolean> {
+    const saving = (async () => this.env.save(JSON.stringify(this.entries)))();
     this.env.changed();
+    return saving.then(
+      () => true,
+      () => false,
+    );
   }
   private entry(key: unknown): Entry | undefined {
     return this.entries.find((e) => e.key === key);
@@ -151,24 +156,26 @@ export class Following {
   baseOf(key: string): string | undefined {
     return this.included(key)?.base;
   }
-  // The caller has kept its parts, which have no other place.
+  // The caller has kept its parts, but only this entry leads to them, so this waits until it is saved.
   // With `instead`, it takes the place of an older version of itself.
-  addLocal(manifestText: string, digest: string, instead?: string): string | undefined {
+  async addLocal(manifest: string, digest: string, instead?: string): Promise<{ ok: true; key: string } | { ok: false; reason: 'full' | 'gone' | 'disk' }> {
+    readManifest(manifest);
     const key = LOCAL + digest.slice(0, 32);
-    if (this.entry(key)) return key;
-    const old = this.entry(instead ?? '');
-    if (old?.local) {
-      readManifest(manifestText);
-      Object.assign(old, { key, on: true, manifest: manifestText });
-      this.problems.delete(instead ?? '');
-      this.commit();
-      return key;
+    const known = this.entry(key) ?? this.entry(instead ?? '');
+    if (instead !== undefined && !known?.local) return { ok: false, reason: 'gone' };
+    if (!known && this.entries.length >= MAX_LISTS) return { ok: false, reason: 'full' };
+    const entry: Entry = known ?? { key, on: true };
+    const before = { ...entry };
+    Object.assign(entry, { key, on: true, local: true, manifest });
+    if (!known) this.entries.push(entry);
+    if (await this.commit()) {
+      if (before.key !== key) this.problems.delete(before.key);
+      return { ok: true, key };
     }
-    if (this.entries.length >= MAX_LISTS) return undefined;
-    readManifest(manifestText);
-    this.entries.push({ key, on: true, local: true, manifest: manifestText });
-    this.commit();
-    return key;
+    if (known) Object.assign(entry, before);
+    else this.entries = this.entries.filter((e) => e !== entry);
+    this.env.changed();
+    return { ok: false, reason: 'disk' };
   }
   localManifest(key: string): Manifest | undefined {
     const entry = this.entry(key);
@@ -178,11 +185,14 @@ export class Following {
   addDirect(url: string, manifestText: string, digest: string): string | undefined {
     const clean = url.endsWith('/') ? url : url + '/';
     const key = 'direct:' + clean;
-    if (this.entry(key)) return key;
+    if (this.entry(key)) {
+      this.turn(key, true);
+      return key;
+    }
     if (!isPlace(clean) || !clean.startsWith('https:') || this.entries.length >= MAX_LISTS) return undefined;
     readManifest(manifestText);
     this.entries.push({ key, on: true, direct: { url: clean, sha256: digest }, manifest: manifestText });
-    this.commit();
+    void this.commit();
     return key;
   }
   hasDirect(url: string): boolean {
@@ -208,7 +218,7 @@ export class Following {
         }
       }
     }
-    if (rebound) this.commit();
+    if (rebound) void this.commit();
     const followed = offer.lists.filter((item) => {
       const entry = this.entry(item.key);
       return !!entry?.on && entry.source?.community === offer.key;
@@ -248,13 +258,13 @@ export class Following {
     if (this.entry(key) || this.entries.length >= MAX_LISTS) return false;
     if (this.included(key)) {
       this.entries.push({ key, on: true });
-      this.commit();
+      void this.commit();
       return true;
     }
     const offer = this.offered.get(key);
     if (!offer) return false;
     this.entries.push({ key, on: true, source: this.sourceOf(offer.candidate, offer.community) });
-    this.commit();
+    void this.commit();
     void this.prepare(key);
     return true;
   }
@@ -277,7 +287,7 @@ export class Following {
       this.fail(key, error);
     } finally {
       this.checking.delete(key);
-      this.commit();
+      void this.commit();
     }
   }
   fail(key: string, error: unknown): void {
@@ -294,7 +304,7 @@ export class Following {
     const entry = this.entry(key);
     if (!entry || entry.on === on) return false;
     entry.on = on;
-    this.commit();
+    void this.commit();
     return true;
   }
   drop(key: string): boolean {
@@ -302,7 +312,7 @@ export class Following {
     this.entries = this.entries.filter((e) => e.key !== key);
     this.problems.delete(key);
     if (this.entries.length === before) return false;
-    this.commit();
+    void this.commit();
     return true;
   }
   dropCommunity(communityKey: string): number {
@@ -310,7 +320,7 @@ export class Following {
     if (!dropped.length) return 0;
     this.entries = this.entries.filter((e) => e.source?.community !== communityKey);
     for (const entry of dropped) this.problems.delete(entry.key);
-    this.commit();
+    void this.commit();
     return dropped.length;
   }
   move(key: string, to: number): boolean {
@@ -318,7 +328,7 @@ export class Following {
     if (from < 0 || !Number.isSafeInteger(to) || to < 0 || to >= this.entries.length || to === from) return false;
     const [entry] = this.entries.splice(from, 1);
     this.entries.splice(to, 0, entry);
-    this.commit();
+    void this.commit();
     return true;
   }
 
@@ -350,7 +360,7 @@ export class Following {
             const entry = this.entry(key);
             if (entry && standing === 'removed' && !entry.gone) {
               entry.gone = true;
-              this.commit();
+              void this.commit();
             } else if (!manifest) await this.prepare(key);
           }
         }

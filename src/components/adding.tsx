@@ -26,7 +26,7 @@ type Pending = Exclude<Opened, { kind: 'error' }> | { kind: 'community'; found: 
 type Added = { key: string; name: string; count: number; torrent?: string };
 
 const problems: Record<
-  Extract<Looked, { reason: string }>['reason'] | Extract<Opened, { reason: string }>['reason'] | 'full' | 'disk' | 'integrity' | 'network' | 'file' | 'files',
+  Extract<Looked, { reason: string }>['reason'] | Extract<Opened, { reason: string }>['reason'] | 'full' | 'gone' | 'disk' | 'integrity' | 'network' | 'file' | 'files',
   string
 > = {
   address: 'That isn’t a web link or a community address. A link looks like example.org/books.',
@@ -41,6 +41,7 @@ const problems: Record<
   empty: 'No books were found there. It can be a list of books, a .torrent file, or a link to one book.',
   size: 'That list is too large to read here.',
   full: 'You have 64 collections, which is the most the app can hold. Remove one first.',
+  gone: 'That collection isn’t here any more. Choose another one, or start a new one.',
   disk: 'There was no room to save it. Free some space and try again.',
   integrity: 'What arrived isn’t what the link promised, so nothing was added.',
   network: 'That site stopped answering. Check your internet connection and try again.',
@@ -143,14 +144,14 @@ const slugOf = (text: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, 40)
     .replace(/^-|-$/g, '') || 'book';
-// The same link always becomes the same book.
+// The same link always becomes the same book, whatever title it is given.
 const mark = (url: string) => [...url].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-function bookAt({ url, format }: Extract<Opened, { kind: 'file' }>, typed: (field: string) => string): Book | undefined {
+function bookAt({ url, format, name }: Extract<Opened, { kind: 'file' }>, typed: (field: string) => string): Book | undefined {
   const title = cleanTitle(typed('title'));
   const slug = slugOf(title);
   const year = Number(typed('year'));
   const book: Book = {
-    id: `oa:${slug}-${mark(url)}`,
+    id: `oa:${slugOf(name)}-${mark(url)}`,
     title,
     author: typed('author').slice(0, 200),
     volume: '',

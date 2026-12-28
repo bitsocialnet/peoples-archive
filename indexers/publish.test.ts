@@ -157,6 +157,7 @@ test('Lists can mirror and continue an offline indexer from local cache and repo
 });
 
 test('hosted takeover preserves exact original manifest digest, rejects stale mirrors, and pins rebuilt manifest to IPFS when enabled', async () => {
+  let full = false;
   // Build a hosted list from an earlier date so any accidental date rewrite would break mirror SHA-256.
   const oldBuilt = await buildList([torrentBook], { name: 'Archive Shelf', about: 'Hosted', created: '2025-01-15' });
   const mirrorBase = 'https://mirror.example/shelf/';
@@ -206,7 +207,7 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
       }) as never,
       close: () => {},
     }),
-    save: () => {},
+    save: () => (full ? Promise.reject(Error('disk')) : undefined),
     me: () => ({ key: '12D3KooW' + 'C'.repeat(44), name: 'Curator', privateKey: 'secret' }),
     kept: {
       get: async (d) => cache.get(d),
@@ -256,6 +257,12 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
   assert.ok(pinnedIpfs.has(pinnedTakeover.ipfsCid));
 
   // 5. A collection that the reader made is only on this device, until its copy is online and it is shared.
+  // It is only there once it has been saved.
+  const locals = () => lists.view().lists.filter((l) => l.local);
+  full = true;
+  assert.deepEqual(await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] }), { ok: false, reason: 'disk' });
+  assert.deepEqual(locals(), []);
+  full = false;
   const added = await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
   assert.ok(added.ok);
   const own = lists.view().lists.find((l) => l.key === added.key);
@@ -263,16 +270,21 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
   assert.equal(published.length, 3);
   const again = await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
   assert.deepEqual(again, added);
+  // Adding it once more also turns it on.
+  lists.turn(added.key, false);
+  await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
+  assert.equal(locals()[0].on, true);
   // Another book can go into it later. It keeps its name and its place.
-  const more = await lists.addBooks({ name: '', about: '', books: [{ ...oaBook, id: 'oa:second', title: 'A second book' }], into: added.key });
+  const second = { name: '', about: '', books: [{ ...oaBook, id: 'oa:second', title: 'A second book' }], into: added.key };
+  full = true;
+  assert.deepEqual(await lists.addBooks(second), { ok: false, reason: 'disk' });
+  assert.deepEqual(locals().map((l) => [l.key, l.count]), [[added.key, 1]]); // prettier-ignore
+  full = false;
+  const more = await lists.addBooks(second);
   assert.ok(more.ok);
-  assert.deepEqual(
-    lists
-      .view()
-      .lists.filter((l) => l.local)
-      .map((l) => [l.key, l.name, l.count]),
-    [[more.key, 'New Hosted List', 2]],
-  );
+  assert.deepEqual(locals().map((l) => [l.key, l.name, l.count]), [[more.key, 'New Hosted List', 2]]); // prettier-ignore
+  // The one it was meant for has been replaced since.
+  assert.deepEqual(await lists.addBooks(second), { ok: false, reason: 'gone' });
   assert.deepEqual(await lists.addBooks({ name: 'Nothing', about: '', books: [] }), { ok: false, reason: 'empty' });
   const draft = await lists.mirror(more.key);
   const draftBase = 'https://new-host.example/fresh/';
