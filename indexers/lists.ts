@@ -1,14 +1,12 @@
 // The reader's lists, together with the thread that searches them and the one
 // that reads Bitsocial. Both apps hold one of these. They differ in where things
 // are kept, and in how a thread is started.
-import { readCollection } from '../catalogue/collection.ts';
-import type { CollectionManifest } from '../catalogue/collection.ts';
 import { decodePack } from '../catalogue/covers.ts';
-import { BUILT_IN, readManifest, validBook } from '../catalogue/format.ts';
-import type { Book, Pack, Part, Rights } from '../catalogue/format.ts';
+import { BUILT_IN, decodePart, readManifest, validBook } from '../catalogue/format.ts';
+import type { Book, Pack, Part } from '../catalogue/format.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Said, Seen } from '../src/bridge.ts';
+import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Said, Seen, Suggestion } from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
@@ -19,14 +17,18 @@ import { isKey, isName } from './address.ts';
 import { Following } from './following.ts';
 import type { Asking } from './network.ts';
 import { isPlace, sha256 } from './post.ts';
-import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts } from './publish.ts';
+import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts, unpackPart } from './publish.ts';
 import type { BuiltList } from './publish.ts';
+import { openLink } from './source.ts';
+import type { Opened } from './source.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
 export type NetworkThread = { ask: Questions<Asking>['ask']; close: () => void };
 type Bytes = Uint8Array<ArrayBuffer>;
 type Env = {
   builtIn?: { manifest: string; base: string };
+  // Lists that come with the app and wait until the reader adds them.
+  extras?: ReadonlyMap<string, { manifest: string; base: string }>;
   search: (message: ToSearch) => void;
   openNetwork: (settings: Connections) => NetworkThread;
   // Other defaults, for a mirror that names its own.
@@ -47,26 +49,13 @@ type Env = {
   fetch?: typeof fetch;
 };
 
-export type InspectedCollection =
-  | { kind: 'collection'; baseUrl: string; collection: CollectionManifest; added: string[] }
-  | { kind: 'manifest'; baseUrl: string; name: string; about: string; count: number; bytes: number; sha256: string; added: boolean }
-  | { kind: 'error'; reason: string };
-
 export type MirrorBundle = { name: string; count: number; files: { path: string; data: Bytes }[]; missingParts: number };
 export type ContinueRequest = { key: string; community: string; name?: string; about?: string; at?: string[]; pinIpfs?: boolean };
-export type PublishListRequest = {
-  name: string;
-  about: string;
-  books: Book[];
-  community: string;
-  created?: string;
-  at?: string[];
-  rights?: Rights | null;
-  withdrawn?: string[];
-  pinIpfs?: boolean;
-};
-export type MirrorDraftRequest = { name: string; about: string; books: Book[]; created?: string; rights?: Rights | null; withdrawn?: string[] };
+// With `into`, the books go into a collection that the reader made before.
+export type AddBooksRequest = { name: string; about: string; books: Book[]; into?: string };
+export type Added = { ok: true; key: string } | { ok: false; reason: 'empty' | 'full' | 'disk' | 'network' | 'integrity' };
 export type ReportListingRequest = { listKey: string; bookId: string; title: string; reason: string; details: string };
+const ARCHIVE = 'Internet Archive';
 const OPEN_PACKS = 12;
 // The most books that people wrote about to look up.
 const MAX_TALKED = 500;
@@ -78,7 +67,8 @@ const IDLE = 60_000;
 // An app that stays open looks for new versions this often.
 const AGAIN = 3 * 60 * 60_000;
 
-export class Lists implements Indexing {
+// Saving a copy of a list as files is up to each app. This only makes them, with `mirror`.
+export class Lists implements Omit<Indexing, 'mirrorList'> {
   readonly questions: Questions<Searching>;
   readonly following: Following;
   readonly talk: Talk;
@@ -99,6 +89,7 @@ export class Lists implements Indexing {
     this.questions = new Questions((question) => env.search(question));
     this.following = new Following({
       builtIn: env.builtIn,
+      extras: env.extras,
       network: () => ({
         community: async (address) => {
           const community = await this.use((network) => network.community(address));
@@ -265,8 +256,8 @@ export class Lists implements Indexing {
     this.env.changed();
   }
 
-  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; canRestore: boolean; talk: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
-    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct }): ListInfo => {
+  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; suggestions: Suggestion[]; talk: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
+    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct, local }): ListInfo => {
       const { ready = 0, complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;
       let status: ListStatus = 'ready';
@@ -279,7 +270,7 @@ export class Lists implements Indexing {
       const { name = post?.name ?? '', about = post?.about ?? '', created = post?.created ?? '', count = post?.count ?? 0, rights = null } = manifest ?? {};
       return {
         key,
-        name: key === BUILT_IN ? 'Internet Archive' : name,
+        name: key === BUILT_IN ? ARCHIVE : name,
         about,
         created,
         count,
@@ -288,6 +279,7 @@ export class Lists implements Indexing {
         status,
         rights,
         ...(direct && { directUrl: direct.url }),
+        ...(local && { local }),
         ...(source &&
           post && {
             from: {
@@ -316,7 +308,7 @@ export class Lists implements Indexing {
             ...(rest && loaded.every((l) => l?.complete || l?.rest) && { rest }),
           }
         : null,
-      canRestore: !!this.env.builtIn && !this.following.hasBuiltIn,
+      suggestions: this.following.suggestions().map(({ key, manifest: { name, about, count } }) => ({ key, name: key === BUILT_IN ? ARCHIVE : name, about, count })),
       ...this.talk.view(),
       talked: this.talked,
     };
@@ -369,7 +361,7 @@ export class Lists implements Indexing {
     const manifestText = this.following.manifestOf(key);
     if (!manifestText) throw Error('missing');
     const manifest = readManifest(manifestText);
-    const base = key === BUILT_IN ? this.following.builtInBase() : undefined;
+    const base = this.following.baseOf(key);
     const parts: { sha256: string; bytes: number; count: number; data: Bytes; cid?: string }[] = [];
     let missingParts = 0;
     for (let i = 0; i < manifest.parts.length; i++) {
@@ -551,43 +543,36 @@ export class Lists implements Indexing {
     }
   }
 
-  async mirrorDraft(request: MirrorDraftRequest): Promise<MirrorBundle> {
-    const cleanBooks = request.books.filter((b) => validBook(b));
-    if (!cleanBooks.length || !request.name.trim()) throw Error('format');
-    const built = await buildList(cleanBooks, {
-      name: request.name,
-      about: request.about,
-      created: request.created,
-      rights: request.rights ?? null,
-      withdrawn: request.withdrawn ?? [],
-    });
-    const manifest = readManifest(built.manifest);
-    return {
-      name: manifest.name,
-      count: manifest.count,
-      files: mirrorFiles(built),
-      missingParts: 0,
-    };
-  }
-
-  // In-app publishing: build a catalogue from user-supplied books and announce it in a community.
-  async publishList(request: PublishListRequest): Promise<Said & { ipfsCid?: string; needsHosting?: boolean; built?: BuiltList }> {
+  // A list that stays on this device. Nobody else learns about it, unless the reader shares it.
+  async addBooks({ name, about, books, into }: AddBooksRequest): Promise<Added> {
+    const valid = books.filter((b) => validBook(b));
+    const { kept } = this.env;
+    if (!valid.length || !(into || name.trim())) return { ok: false, reason: 'empty' };
+    if (!kept) return { ok: false, reason: 'disk' };
+    const own = into ? this.following.localManifest(into) : undefined;
+    if (into && !own) return { ok: false, reason: 'disk' };
+    const all = new Map<string, Book>();
     try {
-      const cleanBooks = request.books.filter((b) => validBook(b));
-      if (!cleanBooks.length || !request.name.trim()) return { reason: 'format' };
-      const built = await buildList(cleanBooks, {
-        name: request.name,
-        about: request.about,
-        created: request.created,
-        rights: request.rights ?? null,
-        withdrawn: request.withdrawn ?? [],
-      });
-      const result = await this.publishBuilt(built, request.community, request.at ?? [], request.pinIpfs ?? true);
-      return { ...result, built };
-    } catch (error) {
-      return { reason: error instanceof Error ? error.message : 'worker' };
+      for (const part of own?.parts ?? []) {
+        const data = await kept.get(part.sha256);
+        if (!data) return { ok: false, reason: 'disk' };
+        for (const book of decodePart(await unpackPart(data), part.count)) all.set(book.id, book);
+      }
+    } catch {
+      return { ok: false, reason: 'disk' };
     }
+    for (const book of valid) all.set(book.id, book);
+    const built = await buildList([...all.values()], own ?? { name, about });
+    try {
+      for (const part of built.parts) await kept.put(part.sha256, part.data);
+    } catch {
+      return { ok: false, reason: 'disk' };
+    }
+    const key = this.following.addLocal(built.manifest, built.manifestSha256, into);
+    return key ? { ok: true, key } : { ok: false, reason: 'full' };
   }
+  // Books by their ID, from whichever list has them.
+  find = async (ids: readonly string[]): Promise<PublicBook[]> => (await this.questions.ask('find', ids)).map(toPublicBook);
 
   // Report a book listing to the community that hosts the indexer announcement.
   async reportListing(request: ReportListingRequest): Promise<Said> {
@@ -599,8 +584,8 @@ export class Lists implements Indexing {
     const lines = [
       `Listing report: ${reason}`,
       `Book: ${request.title} (${request.bookId})`,
-      `Indexer: ${source.post.name} (${source.author})`,
-      `Announcement post: ${source.cid}`,
+      `Collection: ${source.post.name} (${source.author})`,
+      `Shared in: ${source.cid}`,
       ...(details ? ['', details] : []),
     ];
     return this.talk.publishRaw(source.community, {
@@ -615,76 +600,23 @@ export class Lists implements Indexing {
   votePublish = (criteria: CriteriaDocument, rpcUrl: string, payload: { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string }) =>
     this.use((network) => network.votePublish(criteria, rpcUrl, payload));
 
-  async inspectCollection(rawUrl: string): Promise<InspectedCollection> {
-    const typed = rawUrl.trim();
-    if (!typed || !URL.canParse(typed)) return { kind: 'error', reason: 'Enter a valid https:// URL to a collection.json or catalogue folder.' };
-    const parsed = new URL(typed);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-      return { kind: 'error', reason: 'Collection URLs must use plain https://.' };
-    }
-    const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
-    const getText = async (url: string): Promise<string | undefined> => {
-      const reply = await fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
-      return reply?.ok ? reply.text() : undefined;
-    };
-    const isCollectionFile = parsed.pathname.endsWith('/collection.json');
-    const isManifestFile = parsed.pathname.endsWith('/manifest.json');
-    const baseUrl = isCollectionFile
-      ? typed.slice(0, -'collection.json'.length)
-      : isManifestFile
-        ? typed.slice(0, -'manifest.json'.length)
-        : typed.endsWith('/')
-          ? typed
-          : typed + '/';
-    if (!isManifestFile) {
-      const colText = await getText(baseUrl + 'collection.json');
-      if (colText) {
-        try {
-          const collection = readCollection(colText);
-          const added = collection.shards.filter((s) => this.following.hasDirect(baseUrl + s.folder)).map((s) => s.folder);
-          return { kind: 'collection', baseUrl, collection, added };
-        } catch (error) {
-          return { kind: 'error', reason: error instanceof Error ? error.message : 'Invalid collection.json' };
-        }
-      }
-    }
-    const manifestText = await getText(baseUrl + 'manifest.json');
-    if (manifestText) {
-      try {
-        const m = readManifest(manifestText);
-        const bytes = new TextEncoder().encode(manifestText);
-        const digest = await sha256(bytes);
-        return {
-          kind: 'manifest',
-          baseUrl,
-          name: m.name,
-          about: m.about,
-          count: m.count,
-          bytes: m.parts.reduce((n, p) => n + p.bytes, bytes.length),
-          sha256: digest,
-          added: this.following.hasDirect(baseUrl),
-        };
-      } catch (error) {
-        return { kind: 'error', reason: error instanceof Error ? error.message : 'Invalid manifest.json' };
-      }
-    }
-    return { kind: 'error', reason: 'No collection.json or manifest.json found at that address.' };
-  }
+  open = (address: string): Promise<Opened> => openLink(address.slice(0, 2000), this.env.fetch ?? globalThis.fetch.bind(globalThis));
 
-  async addDirectShard(shardUrl: string, expectedSha256?: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  // A collection at an address, which is checked there and read from there.
+  async addDirectShard(shardUrl: string, expectedSha256?: string): Promise<Added> {
     const clean = shardUrl.trim().endsWith('/') ? shardUrl.trim() : shardUrl.trim() + '/';
     const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
     try {
       const reply = await fetcher(clean + 'manifest.json', { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) });
-      if (!reply.ok) return { ok: false, reason: `Host answered ${reply.status}.` };
+      if (!reply.ok) return { ok: false, reason: 'network' };
       const text = await reply.text();
       const digest = await sha256(new TextEncoder().encode(text));
-      if (expectedSha256 && digest !== expectedSha256) return { ok: false, reason: 'Manifest SHA-256 did not match collection.json.' };
+      if (expectedSha256 && digest !== expectedSha256) return { ok: false, reason: 'integrity' };
       readManifest(text);
-      if (!this.following.addDirect(clean, text, digest)) return { ok: false, reason: 'This shard is already added (or list limit reached).' };
-      return { ok: true };
-    } catch (error) {
-      return { ok: false, reason: error instanceof Error ? error.message : 'Could not fetch shard manifest.' };
+      const key = this.following.addDirect(clean, text, digest);
+      return key ? { ok: true, key } : { ok: false, reason: 'full' };
+    } catch {
+      return { ok: false, reason: 'network' };
     }
   }
 

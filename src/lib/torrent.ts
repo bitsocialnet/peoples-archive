@@ -115,17 +115,23 @@ export async function readTorrent(raw: Bytes, { id, btih, files }: Named): Promi
 
 // How archive.org ends the names of its files. The rest are the usual endings.
 const archiveEndings: Partial<Record<Format, string>> = { text: '_djvu.txt' };
+// Gutenberg's books at archive.org keep Gutenberg's own names: 1342-0.txt is in
+// UTF-8, 1342-8.txt is the same text for older computers, and 1342.txt has no accents.
+const isGutenberg = (id: string) => /\d{5}gut$/.test(id);
+const textRank = (path: string) => (path.endsWith('-0.txt') ? 2 : path.endsWith('-8.txt') ? 1 : 0);
 const largest: Partial<Record<Format, number>> = { text: MAX_TEXT };
 // The file that holds a format. A list names it, unless archive.org made the torrent.
 // Then it is the one named after the item. The same choice as in desktop/python/public.py.
 export function fileOf(torrent: Torrent, { id, files }: Named, format: Format): TorrentFile {
   const listed = files?.find((f) => f.format === format);
-  const ending = archiveEndings[format] ?? endings[format];
+  const typed = !files && isGutenberg(id) && format === 'text';
+  const ending = typed ? '.txt' : (archiveEndings[format] ?? endings[format]);
   const poor = (path: string) => /_(?:bw|text)\.pdf$/.test(path);
   const found = files
     ? torrent.files.filter((f) => pathIn(torrent, f) === listed?.path && f.bytes === listed.bytes)
-    : torrent.files.filter((f) => f.path.toLowerCase().endsWith(ending) && !/_(?:encrypted|lcp)\.\w+$/.test(f.path) && f.bytes);
-  found.sort((a, b) => Number(b.path === id + ending) - Number(a.path === id + ending) || Number(poor(a.path)) - Number(poor(b.path)) || b.bytes - a.bytes);
+    : torrent.files.filter((f) => f.path.toLowerCase().endsWith(ending) && !/_(?:encrypted|lcp)\.\w+$/.test(f.path) && f.bytes && !(typed && f.path.includes('/')));
+  if (typed) found.sort((a, b) => textRank(b.path) - textRank(a.path) || b.bytes - a.bytes);
+  else found.sort((a, b) => Number(b.path === id + ending) - Number(a.path === id + ending) || Number(poor(a.path)) - Number(poor(b.path)) || b.bytes - a.bytes);
   if (!found.length) throw Error('format');
   if (found[0].bytes > (largest[format] ?? Infinity)) throw Error('size');
   return found[0];

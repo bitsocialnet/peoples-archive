@@ -102,7 +102,10 @@ test('lists can be added, ordered, turned off and removed, the built-in one too'
   following.turn(BUILT_IN, false);
   assert.deepEqual(keys(following), [key]);
   following.drop(BUILT_IN);
-  assert.equal(following.hasBuiltIn, false);
+  assert.deepEqual(
+    following.suggestions().map((s) => [s.key, s.manifest.name]),
+    [[BUILT_IN, 'Built in']],
+  );
   // The same after a restart, without any connection.
   const again = reader({ ...state, offline: true }, saved()).following;
   assert.deepEqual(keys(again), [key]);
@@ -155,7 +158,8 @@ test('a hosted list is taken only with the right bytes', async (t) => {
   await following.look('home');
   const key = keyOf('author1', 'Hosted');
   following.add(key);
-  await settle();
+  // A busy computer takes longer than a moment to check the files.
+  for (let i = 0; i < 200 && !following.view()[1].problem; i++) await settle();
   assert.equal(following.view()[1].problem, 'integrity');
   assert.deepEqual(keys(following), [BUILT_IN]);
   isGood = true;

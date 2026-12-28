@@ -255,19 +255,29 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
   assert.deepEqual(parsedPinned.at, ['ipfs:' + pinnedTakeover.ipfsCid]);
   assert.ok(pinnedIpfs.has(pinnedTakeover.ipfsCid));
 
-  // 5. mirrorDraft exports the exact manifest & parts that publishList expects for a newly built hosted catalogue.
-  const draft = await lists.mirrorDraft({ name: 'New Hosted List', about: 'Fresh', books: [oaBook], created: '2026-12-28' });
+  // 5. A collection that the reader made is only on this device, until its copy is online and it is shared.
+  const added = await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
+  assert.ok(added.ok);
+  const own = lists.view().lists.find((l) => l.key === added.key);
+  assert.deepEqual([own?.name, own?.count, own?.local, own?.from], ['New Hosted List', 1, true, undefined]);
+  assert.equal(published.length, 3);
+  const again = await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
+  assert.deepEqual(again, added);
+  // Another book can go into it later. It keeps its name and its place.
+  const more = await lists.addBooks({ name: '', about: '', books: [{ ...oaBook, id: 'oa:second', title: 'A second book' }], into: added.key });
+  assert.ok(more.ok);
+  assert.deepEqual(
+    lists
+      .view()
+      .lists.filter((l) => l.local)
+      .map((l) => [l.key, l.name, l.count]),
+    [[more.key, 'New Hosted List', 2]],
+  );
+  assert.deepEqual(await lists.addBooks({ name: 'Nothing', about: '', books: [] }), { ok: false, reason: 'empty' });
+  const draft = await lists.mirror(more.key);
   const draftBase = 'https://new-host.example/fresh/';
   for (const f of draft.files) hostedFiles.set(draftBase + f.path, f.data);
-  const draftPublished = await lists.publishList({
-    name: 'New Hosted List',
-    about: 'Fresh',
-    books: [oaBook],
-    community: communityKey,
-    created: '2026-12-28',
-    at: [draftBase],
-    pinIpfs: false,
-  });
+  const draftPublished = await lists.continueList({ key: more.key, community: communityKey, at: [draftBase], pinIpfs: false });
   assert.ok('cid' in draftPublished);
   lists.close();
 });
@@ -362,20 +372,20 @@ test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to 
     });
     lists.start({});
 
-    const inspected = await lists.inspectCollection('https://oa.example/col/collection.json');
+    const inspected = await lists.open('oa.example/col');
     assert.equal(inspected.kind, 'collection');
     if (inspected.kind !== 'collection') return;
     assert.equal(inspected.collection.shards.length, 2);
 
     // Rejects mismatched SHA-256.
     const bad = await lists.addDirectShard(inspected.baseUrl + inspected.collection.shards[0].folder, '0'.repeat(64));
-    assert.equal(bad.ok, false);
+    assert.deepEqual(bad, { ok: false, reason: 'integrity' });
 
     // Accepts valid shard, loads its verified part, and mirrors cleanly.
     const shard = inspected.collection.shards[0];
     const ok = await lists.addDirectShard(inspected.baseUrl + shard.folder, shard.sha256);
-    assert.equal(ok.ok, true);
     const key = 'direct:' + inspected.baseUrl + shard.folder;
+    assert.deepEqual(ok, { ok: true, key });
     const mirror = await lists.mirror(key);
     assert.equal(mirror.missingParts, 0);
     assert.equal(mirror.count, shard.count);

@@ -39,6 +39,10 @@ export class Shelf {
     const { catalogue } = paths;
     const manifest = catalogue && read(join(catalogue, 'manifest.json'));
     if (manifest) readManifest(manifest);
+    // Lists that come with the app and wait until the reader adds them.
+    const gutenberg = catalogue && join(catalogue, 'gutenberg');
+    const offered = gutenberg && read(join(gutenberg, 'manifest.json'));
+    if (offered) readManifest(offered);
     const partsDir = join(paths.settings, 'parts');
     const writeSetting = (name: string, text: string) => {
       mkdirSync(paths.settings, { recursive: true, mode: 0o700 });
@@ -48,6 +52,7 @@ export class Shelf {
     };
     this.lists = new Lists({
       ...(manifest && { builtIn: { manifest, base: catalogue } }),
+      ...(offered && { extras: new Map([['gutenberg', { manifest: offered, base: gutenberg }]]) }),
       search: (message) => this.worker?.postMessage(message),
       openNetwork: (settings) => this.openNetwork(settings),
       save: (name, text) => writeSetting(name, text),

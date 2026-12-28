@@ -1,9 +1,9 @@
-// The chosen book or indexer: what it is, who lists it, how to get it and what people say.
+// The chosen book: what it is, who has it, how to get it and what people say.
 import { useEffect, useState } from 'react';
 import type { Format } from '../../catalogue/format.ts';
 import { placeOf } from '../actions.ts';
 import type { Edition, Job } from '../bridge.ts';
-import { bytes, languageName, number, plural } from '../lib/format.ts';
+import { bytes, languageName, plural } from '../lib/format.ts';
 import { WEB_LIMIT, formatNames, pickFormat } from '../lib/formats.ts';
 import type { Sizes } from '../lib/formats.ts';
 import { byline, isBusy, isPublic, listedBy, savedCopy } from '../lib/library.ts';
@@ -54,7 +54,7 @@ const Receipt = ({ children }: { children: string }) => (
   <div className='receipt'>
     <Icon name='verified' />
     <span>
-      {'Verified ' + (window.archive ? 'on this Mac' : 'in this browser')}
+      {'Saved ' + (window.archive ? 'on this Mac' : 'in this browser')}
       <small>{children}</small>
     </span>
   </div>
@@ -117,7 +117,7 @@ function Open({ copy, mac }: { copy: PublicRow; mac: boolean }) {
       return (
         <Act key={format} className={className} on='read'>
           <Icon name='book' />
-          Read text
+          Read
         </Act>
       );
     return mac || format === 'pdf' ? (
@@ -154,18 +154,18 @@ const failures: Record<string, string> = {
   timeout: 'Nobody is sharing this book right now, and archive.org didn’t answer. Try again later.',
   network: 'Couldn’t reach other readers or archive.org. Check your internet connection.',
   gone: 'archive.org no longer offers this file, and no reader is sharing it right now.',
-  changed: 'archive.org has changed this file since the catalogue was made. Nothing was saved.',
-  format: 'The torrent doesn’t hold this format after all. Try another one.',
+  changed: 'archive.org has changed this file since the collection was made. Nothing was saved.',
+  format: 'This book doesn’t come in that format after all. Try another one.',
   size: 'This file is too large for the app.',
   disk: 'The book couldn’t be written to this Mac. Check that there is enough free space.',
-  integrity: 'The file failed verification. Nothing was saved.',
+  integrity: 'What arrived isn’t the right file. Nothing was saved.',
   worker: 'The transfer stopped unexpectedly. Try again.',
 };
 // A page cannot tell a file that is gone from a connection that is down.
 const webFailures: Record<string, string> = {
   ...failures,
   network: 'Couldn’t get this from other readers or archive.org. Check your internet connection. The archive may also have stopped offering it.',
-  size: 'This file is too large for a browser. The Mac app can get it.',
+  size: 'This file is too large for a browser.',
   disk: 'The browser didn’t save the book. It may be out of space, or this may be a private window.',
   browser: 'This browser can’t connect to other readers.',
 };
@@ -200,51 +200,68 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
   const mac = useApp((s) => s.mac);
   const preferred = useApp((s) => s.format);
   // Once the torrent’s file list is known, only what it really holds is offered.
-  const offered = book.formats.filter((f) => !copy?.files?.[f] && (!sizes || sizes[f]));
+  const missing = book.formats.filter((f) => !copy?.files?.[f] && (!sizes || sizes[f]));
+  // Plain text opens right here. The other formats are files for a reading app.
+  const canRead = missing.includes('text');
+  const offered = missing.filter((f) => f !== 'text');
   const format = pickFormat(offered, preferred);
-  if (!format) return null;
-  const file = sizes?.[format];
+  if (!format && !canRead) return null;
+  const file = format && sizes?.[format];
   const isTooLarge = !mac && !!file && file.bytes > WEB_LIMIT;
-  const wait = !mac && !book.listed && format !== 'text' && file ? file.bytes / WEB_SPEED : 0;
+  const wait = !mac && !book.listed && file ? file.bytes / WEB_SPEED : 0;
   const choose = (chosen: Format) => {
     localStorage.setItem('format', chosen);
     commit({ format: chosen });
   };
   const isDirect = !book.btih && !!book.listed?.every((f) => !!f.url);
   const directUrl = isDirect ? book.listed?.find((f) => f.format === format)?.url : undefined;
-  const from = isDirect ? 'Open-access file from its publisher' : book.listed ? 'Comes from other readers' : `Comes from other readers ${mac ? 'and' : 'or'} archive.org`;
+  const from = isDirect
+    ? 'Comes from the site that publishes it'
+    : book.listed
+      ? 'Comes from other readers'
+      : `Comes from other readers ${mac ? 'and' : 'or'} archive.org`;
   return (
     <>
-      <fieldset className='formats' key={book.id}>
-        <legend>{copy ? 'More formats' : 'Format'}</legend>
-        {offered.map((key) => (
-          <label key={key}>
-            <input type='radio' name='format' value={key} checked={key === format} onChange={() => choose(key)} />
-            <span>{formatNames[key][1]}</span>
-            <small>{sizes?.[key]?.bytes ? bytes(sizes[key].bytes) : ''}</small>
-          </label>
-        ))}
-      </fieldset>
-      <Act className={copy ? 'secondary' : 'primary'} on='fetch' value={format} disabled={disabled || isTooLarge}>
-        <Icon name='download' />
-        {'Download ' + (format === 'text' ? 'plain text' : formatNames[format][0])}
-      </Act>
+      {canRead && (
+        <Act className={copy ? 'secondary' : 'primary'} on='read' value={book.id} disabled={disabled}>
+          <Icon name='book' />
+          Read
+        </Act>
+      )}
+      {format && (
+        <>
+          <fieldset className='formats' key={book.id}>
+            <legend>{copy || canRead ? 'Or download it' : 'Format'}</legend>
+            {offered.map((key) => (
+              <label key={key}>
+                <input type='radio' name='format' value={key} checked={key === format} onChange={() => choose(key)} />
+                <span>{formatNames[key][1]}</span>
+                <small>{sizes?.[key]?.bytes ? bytes(sizes[key].bytes) : ''}</small>
+              </label>
+            ))}
+          </fieldset>
+          <Act className={copy || canRead ? 'secondary' : 'primary'} on='fetch' value={format} disabled={disabled || isTooLarge}>
+            <Icon name='download' />
+            {'Download ' + formatNames[format][0]}
+          </Act>
+        </>
+      )}
       {directUrl && (
         <Act className='secondary' on='open-source-url' value={directUrl}>
           <Icon name='globe' />
-          Open at publisher
+          Open the original
         </Act>
       )}
       {isTooLarge ? (
-        <p className='hint'>This file is too large for a browser. The Mac app can get it.</p>
+        <p className='hint'>This file is too large for a browser.</p>
       ) : (
         !copy && (
           <p className='hint'>
             {from + (mac ? '. ' : ', and stays in this browser. ')}
             {isDirect
-              ? 'Fetched directly over HTTPS; if the host blocks browser downloads, use Open at publisher.'
+              ? 'If that site doesn’t let the app read it, open the original instead.'
               : 'They can see your IP address, and readers can get pieces from you while it downloads.'}
-            {!mac && book.listed && !isDirect && ' A browser can only reach readers whose app supports it, such as our Mac app.'}
+            {!mac && book.listed && !isDirect && ' A browser can only reach some of them. The Mac app reaches more.'}
           </p>
         )
       )}
@@ -254,7 +271,7 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
           <a href={`https://archive.org/download/${[book.item, ...file.path.split('/')].map(encodeURIComponent).join('/')}`} target='_blank' rel='noopener noreferrer'>
             get it straight from archive.org
           </a>
-          {isTooLarge ? ', without our check.' : ', which is faster but skips our check.'}
+          {isTooLarge ? '.' : ', which is faster.'}
         </p>
       )}
     </>
@@ -290,7 +307,7 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
         </dl>
       </aside>
       <section className='get'>
-        {copy && <Receipt>{isDirect ? 'Saved open-access copy' : 'Matches the torrent in the list'}</Receipt>}
+        {copy && <Receipt>{isDirect ? 'From the site that publishes it' : 'Checked: exactly the file it should be'}</Receipt>}
         {copy && <Open copy={copy} mac={mac} />}
         {job && busy ? <PublicTransfer job={job} /> : <GetPublic book={book} copy={copy} sizes={sizes} disabled={busy || library.status === 'syncing'} />}
         <Outcome job={job} failure={{ ...(mac ? failures : webFailures), ...(book.listed && !isDirect && listedFailures) }[job?.reason ?? 'worker']} />
@@ -308,13 +325,11 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
         )}
         <div className='detail-links'>
           <Act className='link' on='proof'>
-            File details <Icon name='right' />
+            Technical details
           </Act>
-          {bridge.reportListing && (
-            <Act className='link' on='report-listing'>
-              <Icon name='flag' /> Report listing
-            </Act>
-          )}
+          <Act className='link' on='report-listing'>
+            Report a problem
+          </Act>
         </div>
       </section>
       <Conversation book={book} shown={shown} />
@@ -323,8 +338,8 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
 }
 
 const editionFailures: Record<string, string> = {
-  timeout: 'No seed responded. Try another source or retry later.',
-  integrity: 'The file or torrent failed verification. Nothing was saved.',
+  timeout: 'Nobody who has it answered. Try another source, or try again later.',
+  integrity: 'What arrived isn’t the right file. Nothing was saved.',
 };
 function EditionTransfer({ job }: { job: Job }) {
   const { phase, action, candidates, peer } = job;
@@ -332,14 +347,14 @@ function EditionTransfer({ job }: { job: Job }) {
     <>
       <Working stopping={phase === 'stopping'}>
         {phase === 'seeding'
-          ? 'Seeding to local peers'
+          ? 'Sharing on this Mac'
           : phase === 'stopping'
             ? 'Stopping…'
             : action === 'seed'
-              ? 'Verifying copy…'
+              ? 'Checking your copy…'
               : candidates
-                ? 'Trying ' + plural(candidates, 'peer') + '…'
-                : 'Finding BitTorrent peers…'}
+                ? 'Asking ' + plural(candidates, 'reader') + '…'
+                : 'Finding the book…'}
       </Working>
       {peer && (
         <p className='hint'>
@@ -360,12 +375,12 @@ function EditionActions({ copy, shown }: { copy?: Edition; shown: Shown }) {
         {copy.canSeed ? (
           <Act className='quiet' on='seed' disabled={disabled}>
             <Icon name='upload' />
-            Seed book
+            Share book
           </Act>
         ) : (
           alone && (
             <Act className='quiet' on='trial'>
-              <Icon name='nodes' />
+              <Icon name='layers' />
               Start private trial
             </Act>
           )
@@ -390,13 +405,10 @@ function SourceChoice({ book, source, disabled }: { book: Edition; source: strin
   return (
     <>
       <div className='source-heading'>
-        <label htmlFor='source'>Catalogue source</label>
-        <Act className='link' on='proof'>
-          Verify source <Icon name='info' />
-        </Act>
+        <label htmlFor='source'>Get it from</label>
       </div>
       <div className='source'>
-        <select id='source' aria-label='Catalogue source' disabled={disabled} value={source} onChange={({ target }) => commit({ source: target.value })}>
+        <select id='source' aria-label='Get it from' disabled={disabled} value={source} onChange={({ target }) => commit({ source: target.value })}>
           {book.sources.map(({ key, name }) => (
             <option key={key} value={key}>
               {named(name) > 1 ? name + ' · ' + key.slice(-6) : name}
@@ -430,7 +442,7 @@ function EditionDetail({ book, shown }: { book: Edition; shown: Shown }) {
                 <Mark />
                 <span>
                   {name}
-                  <small>Indexer, lists this edition</small>
+                  <small>Has this edition</small>
                 </span>
               </li>
             ))}
@@ -438,7 +450,7 @@ function EditionDetail({ book, shown }: { book: Edition; shown: Shown }) {
               <li className='you'>
                 <Mark />
                 <span>
-                  You<small>Full copy on this Mac</small>
+                  You<small>Saved on this Mac</small>
                 </span>
               </li>
             )}
@@ -461,7 +473,7 @@ function EditionDetail({ book, shown }: { book: Edition; shown: Shown }) {
       </aside>
       <section className='get'>
         {copy ? (
-          <Receipt>{`${copy.sources.find((s) => s.key === source)?.name ?? ''} · ${number(copy.downloaded ?? 0)} bytes via BitTorrent`}</Receipt>
+          <Receipt>{`${copy.sources.find((s) => s.key === source)?.name ?? ''} · ${bytes(copy.downloaded ?? 0)} with BitTorrent`}</Receipt>
         ) : (
           <SourceChoice book={book} source={source} disabled={!!active || !!filter} />
         )}
@@ -474,7 +486,7 @@ function EditionDetail({ book, shown }: { book: Edition; shown: Shown }) {
         {active ? <EditionTransfer job={active} /> : <EditionActions copy={copy} shown={shown} />}
         <Outcome job={job} failure={editionFailures[job?.reason ?? ''] ?? 'The transfer could not finish. Check your copy and try again.'} />
         <Act className='link' on='proof'>
-          File details <Icon name='right' />
+          Technical details
         </Act>
       </section>
       <Conversation book={book} shown={shown} />

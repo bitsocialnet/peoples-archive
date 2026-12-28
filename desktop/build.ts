@@ -152,6 +152,8 @@ async function make() {
     const catalogue = join(home, 'local/catalogue/build');
     if (existsSync(join(catalogue, 'manifest.json'))) cpSync(catalogue, join(resources, 'catalogue'), { recursive: true });
     else console.warn('No catalogue in local/catalogue/build. The app will start empty.');
+    const gutenberg = join(home, 'local/catalogue/gutenberg');
+    if (existsSync(join(gutenberg, 'manifest.json'))) cpSync(gutenberg, join(resources, 'catalogue/gutenberg'), { recursive: true });
     cpSync(site, join(resources, 'site'), { recursive: true });
     const notices = join(resources, 'notices');
     cpSync(join(root, 'licenses'), notices, { recursive: true });

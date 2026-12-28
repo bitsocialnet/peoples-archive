@@ -1,5 +1,5 @@
-// BSIP-19 Directories, pluggable directory sources, top-3 list merging, and
-// People's Archive Curator Pass (CPASS / BSIP-18) voting & nominations UI.
+// Topics: which collections readers rank first on each one. Underneath they are BSIP-19 directory slots,
+// voted on with the Curator Pass (CPASS) under BSIP-18. The page keeps all of that behind a click.
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { DirectorySlotView, DirectorySource } from '../../directories/registry.ts';
@@ -7,10 +7,11 @@ import { buildVoteTypedData, deriveCriteriaIdentity } from '../../directories/vo
 import { buildCriteriaManifest, NAMESPACE } from '../../directories/shipped.ts';
 import { isKey, isName } from '../../indexers/address.ts';
 import { plural, short } from '../lib/format.ts';
+import { topicName } from '../lib/library.ts';
 import type { Library } from '../lib/library.ts';
 import { bridge, commit } from '../store.ts';
 import { Act } from './act.tsx';
-import { Icon, Mark } from './graphics.tsx';
+import { Icon } from './graphics.tsx';
 
 type EthereumProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -21,7 +22,6 @@ const getEthereum = (): EthereumProvider | undefined => (window as unknown as { 
 async function signSlotBallot(params: {
   eth: EthereumProvider;
   passContract: string;
-  passSymbol: string;
   chainId: number;
   sourceId: string;
   code: string;
@@ -29,12 +29,12 @@ async function signSlotBallot(params: {
   targetKey: string;
   targetName?: string;
 }): Promise<string> {
-  const { eth, passContract, passSymbol, chainId, sourceId, code, slotTitle, targetKey, targetName } = params;
+  const { eth, passContract, chainId, sourceId, code, slotTitle, targetKey, targetName } = params;
   const accounts = (await eth.request({ method: 'eth_requestAccounts' })) as string[];
   const voter = accounts[0];
   if (!voter) throw Error('No wallet account selected.');
   const eligibility = await bridge.directories.checkPass(voter);
-  if (!eligibility.eligible) throw Error(eligibility.error || `Wallet ${short(voter)} does not hold a ${passSymbol} pass.`);
+  if (!eligibility.eligible) throw Error(eligibility.error || `The wallet ${short(voter)} has no Curator Pass.`);
   const votes = [{ communityPublicKey: targetKey, ...(targetName && isName(targetName) && { communityName: targetName }), vote: 1 }];
   // Prefer live chain-head sample block & frozen v1 ballot typed data from @bitsocial/pubsub-voting.
   const prepared = await bridge.directories.prepareVote(sourceId, code, votes);
@@ -74,19 +74,19 @@ async function signSlotBallot(params: {
     weight: 1,
   });
   if (broadcast?.ok) {
-    return `Signed BSIP-18 ballot broadcast to ${plural(broadcast.recipientCount, 'peer')} for ${targetName ?? short(targetKey)} (CID ${short(broadcast.cid)}).`;
+    return `Your vote for ${targetName ?? short(targetKey)} went to ${plural(broadcast.recipientCount, 'other reader')}.`;
   }
-  return `Signed BSIP-18 ballot recorded locally for ${targetName ?? short(targetKey)}${broadcast && !broadcast.ok ? ` (gossipsub broadcast pending: ${broadcast.reason})` : ''}.`;
+  return `Your vote for ${targetName ?? short(targetKey)} is saved on this device. No other reader could be reached yet.`;
 }
 
 function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport: (id: string) => void }) {
   return (
     <section className='dir-sources'>
       <div className='dir-sources-head'>
-        <h2>Directory sources</h2>
+        <h3>Where topics come from</h3>
         <button type='button' className='quiet' onClick={() => commit({ dialog: { kind: 'directory-source' } })}>
           <Icon name='plus' />
-          Add source
+          Add a source
         </button>
       </div>
       <ul>
@@ -95,7 +95,7 @@ function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport
             <div>
               <strong>{src.name}</strong>
               <code>{src.namespace}</code>
-              <span className='hint'>{src.baseUrl || 'Local slots + live BSIP-18 pubsub voting (no GitHub repo required)'}</span>
+              <span className='hint'>{src.baseUrl || 'Comes with the app. Votes arrive from other readers.'}</span>
             </div>
             <div className='inline-tools'>
               <button type='button' className='quiet' onClick={() => onImport(src.id)}>
@@ -129,7 +129,7 @@ function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
     setNoticeError('');
     const ok = await bridge.directories.resolveWinner(sourceId, code, choice).catch(() => false);
     setBusyKey('');
-    if (!ok) setNoticeError(`Could not reach the new winner for /${code}/ right now. Your current lists stay unchanged.`);
+    if (!ok) setNoticeError('The new one can’t be reached right now, so nothing changed.');
   };
   return (
     <section className='dir-notices' role='status'>
@@ -139,18 +139,18 @@ function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
         return (
           <div key={key} className='fit' data-kind='other'>
             <p>
-              <strong>{`/${n.code}/ has a new winner (revision ${n.revision}).`}</strong> <code>{n.newWinner.address}</code> now ranks first (you currently follow{' '}
-              <code>{n.currentAddress}</code>). Your existing subscriptions stay unchanged unless you choose to switch.
+              <strong>{`Readers chose a new favourite for ${topicName(n.title)}.`}</strong> {n.newWinner.address} now comes first. You follow {n.currentAddress}. Nothing
+              changes unless you switch.
             </p>
             <div className='inline-tools'>
               <button type='button' className='primary' disabled={busy} onClick={() => void resolve(n.sourceId, n.code, 'switch')}>
-                {busy ? 'Switching…' : 'Switch to new winner'}
+                {busy ? 'Switching…' : 'Switch'}
               </button>
               <button type='button' className='secondary' disabled={busy} onClick={() => void resolve(n.sourceId, n.code, 'keep-both')}>
                 Keep both
               </button>
               <button type='button' className='quiet' disabled={busy} onClick={() => void resolve(n.sourceId, n.code, 'keep-current')}>
-                Keep current
+                Keep mine
               </button>
             </div>
           </div>
@@ -165,7 +165,9 @@ function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
   );
 }
 
-function SlotCard({ slot }: { slot: DirectorySlotView }) {
+const hasContent = (slot: DirectorySlotView) => slot.candidates.length + slot.nominations.length > 0;
+
+function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean }) {
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -176,112 +178,71 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
     const res = await bridge.directories.followSlot(slot.sourceId, slot.code, mode).catch(() => ({ added: 0, followed: [], reason: 'worker' }));
     setBusy(false);
     if (res.followed.length) {
-      setFeedback(
-        res.added
-          ? `Added ${plural(res.added, 'book list')} from ${plural(res.followed.length, 'community')}.`
-          : `Checked ${plural(res.followed.length, 'community')} (all available lists were already added).`,
-      );
+      setFeedback(res.added ? `Added ${plural(res.added, 'collection')}.` : 'You already have all of these.');
     } else if (res.reason === 'empty') {
-      setFeedback('No community holds this slot yet.');
+      setFeedback('Nobody has shared anything on this topic yet.');
     } else if (res.reason === 'none-added') {
-      setFeedback('No book lists could be followed from this slot (no active lists available or 64-list limit reached).');
+      setFeedback('There was nothing to add. The collections may be offline, or you already have 64.');
     } else {
-      setFeedback('Could not reach the communities in this slot right now. Try again later.');
+      setFeedback('Nobody who has them answered. Try again later.');
     }
   };
 
   const syncLive = async () => {
     setSyncing(true);
     setFeedback('');
-    const res = await bridge.directories.syncContest(slot.sourceId, slot.code).catch(() => ({ ok: false as const, reason: 'Could not reach pubsub network.' }));
+    const res = await bridge.directories.syncContest(slot.sourceId, slot.code).catch(() => ({ ok: false as const, reason: 'No other voter could be reached.' }));
     setSyncing(false);
-    if (res.ok) {
-      setFeedback(`Synced BSIP-18 topic (${plural(res.peers, 'peer')}, ${plural(res.ranking.length, 'voted community')}).`);
-    } else {
-      setFeedback(res.reason);
-    }
+    setFeedback(res.ok ? `Got votes for ${plural(res.ranking.length, 'community')} from ${plural(res.peers, 'other reader')}.` : res.reason);
   };
 
   const tallyByKey = new Map(slot.tally.map((t) => [t.publicKey, t]));
-  const totalVotes = [...slot.tally, ...slot.nominations].reduce((n, r) => n + r.weight, 0);
   const followCount = slot.topThree.length || Math.min(3, slot.nominations.length);
-
+  const votes = (n = 0) => (n ? ` ${plural(n, 'vote')}.` : '');
   return (
-    <article className='dir-slot'>
-      <div className='dir-slot-head'>
+    <article className='topic-card' data-code={slot.code}>
+      <div className='topic-head'>
         <div>
-          <h2>{slot.title}</h2>
+          <h2>{topicName(slot.title)}</h2>
           {slot.description && <p>{slot.description}</p>}
-          <p className='statusline'>
-            <code>{`/${slot.code}/`}</code>
-            <span className='origin'>{slot.sourceName}</span>
-            <span className='origin'>{`Revision ${slot.revision}`}</span>
-            {slot.candidates.length > 0 && <span className='origin'>{plural(slot.candidates.length, 'candidate')}</span>}
-            {totalVotes > 0 && <span className='origin'>{`${totalVotes} CPASS vote${totalVotes === 1 ? '' : 's'}`}</span>}
-            {slot.contest?.peers !== undefined && <span className='origin'>{plural(slot.contest.peers, 'voting peer')}</span>}
-          </p>
         </div>
-        <div className='dir-slot-actions'>
+        <div className='tools'>
           {followCount > 0 && (
             <button type='button' className='primary' disabled={busy} onClick={() => void follow('top3')}>
-              {busy ? 'Reading top 3…' : slot.topThree.length ? `Follow top ${followCount}` : `Follow top ${followCount} voted`}
+              {busy ? 'Adding…' : followCount === 1 ? 'Add it' : `Add the best ${followCount}`}
             </button>
           )}
-          {slot.contest && (
-            <button type='button' className='secondary' disabled={syncing} onClick={() => void syncLive()}>
-              <Icon name='refresh' />
-              {syncing ? 'Syncing votes…' : 'Sync live votes'}
+          {hasPass && (
+            <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'vote-slot', sourceId: slot.sourceId, code: slot.code } })}>
+              Vote
             </button>
           )}
-          <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'vote-slot', sourceId: slot.sourceId, code: slot.code } })}>
-            <Icon name='vote' />
-            Vote / nominate
-          </button>
         </div>
       </div>
 
-      {slot.candidates.length === 0 && slot.nominations.length === 0 ? (
-        <p className='hint'>
-          No community holds <code>{`/${slot.code}/`}</code> yet. Nominate any community with Curator Pass (<code>CPASS</code>), sync live BSIP-18 votes, import a
-          snapshot, or add a custom directory source.
-        </p>
-      ) : (
-        <ol className='dir-candidates'>
-          {slot.candidates.map((c, idx) => {
-            const votes = c.publicKey ? tallyByKey.get(c.publicKey) : undefined;
-            const inTop3 = idx < 3;
-            return (
-              <li key={c.address} className={inTop3 ? 'top3' : ''}>
-                <span className='rank'>{idx === 0 ? '#1 Winner' : `#${idx + 1}`}</span>
-                <div className='cand-info'>
-                  <strong>{c.address}</strong>
-                  {c.publicKey && <code>{short(c.publicKey)}</code>}
-                  <small>
-                    {inTop3 ? 'Merged into slot search' : 'Standby candidate'}
-                    {c.score !== undefined ? ` · score ${c.score}` : ''}
-                    {votes ? ` · ${votes.weight} CPASS vote${votes.weight === 1 ? '' : 's'}` : ''}
-                    {votes?.chainVerified === true ? ' · on-chain verified' : votes?.chainVerified === false ? ' · verifying…' : ''}
-                  </small>
-                </div>
-                <Act className='quiet' on='add-indexer' value={c.address}>
-                  Inspect lists
-                </Act>
-              </li>
-            );
-          })}
-          {slot.nominations.map((n) => (
-            <li key={'nom:' + n.publicKey} className={slot.candidates.length === 0 ? 'top3' : ''}>
-              <span className='rank'>Voted</span>
-              <div className='cand-info'>
-                <strong>{n.name ?? short(n.publicKey)}</strong>
-                <code>{short(n.publicKey)}</code>
-                <small>
-                  {`${n.weight} CPASS vote${n.weight === 1 ? '' : 's'}`}
-                  {n.chainVerified === true ? ' · on-chain verified' : n.chainVerified === false ? ' · verifying…' : ' · live nomination'}
-                </small>
+      {hasContent(slot) && (
+        <ol className='ranking'>
+          {slot.candidates.map((c, place) => (
+            <li key={c.address}>
+              <span className='rank'>{place + 1}</span>
+              <div>
+                <strong title={c.publicKey}>{c.address}</strong>
+                {place < 3 && <small>{`Searched when you add this topic.${votes(c.publicKey ? tallyByKey.get(c.publicKey)?.weight : 0)}`}</small>}
               </div>
-              <Act className='quiet' on='add-indexer' value={n.name && n.nameResolved !== false ? n.name : n.publicKey}>
-                Inspect lists
+              <Act className='quiet' on='add-collection' value={c.address}>
+                See its collections
+              </Act>
+            </li>
+          ))}
+          {slot.nominations.map((n) => (
+            <li key={'nom:' + n.publicKey}>
+              <span className='rank'>New</span>
+              <div>
+                <strong title={n.publicKey}>{n.name ?? short(n.publicKey)}</strong>
+                <small>{`${plural(n.weight, 'vote')} so far.`}</small>
+              </div>
+              <Act className='quiet' on='add-collection' value={n.name && n.nameResolved !== false ? n.name : n.publicKey}>
+                See its collections
               </Act>
             </li>
           ))}
@@ -289,8 +250,7 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
       )}
 
       {slot.subscription && (
-        <div className='dir-sub'>
-          <span className='hint'>Following by address: {slot.subscription.subscribedAddresses.map((a) => short(a)).join(', ')}</span>
+        <div className='topic-sub'>
           <label className='switch'>
             <input
               type='checkbox'
@@ -298,7 +258,7 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
               checked={slot.subscription.autoSwitch}
               onChange={({ target }) => void bridge.directories.setAutoSwitch(slot.sourceId, slot.code, target.checked)}
             />
-            Auto-switch on new winner
+            Always use whichever comes first
           </label>
           {slot.subscription.previousAddress && (
             <button
@@ -311,12 +271,12 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
                 void bridge.directories
                   .resolveWinner(slot.sourceId, slot.code, 'undo')
                   .then((ok) => {
-                    if (!ok) setFeedback('Could not reach the previous community right now.');
+                    if (!ok) setFeedback('The one you had before can’t be reached right now.');
                   })
                   .finally(() => setBusy(false));
               }}
             >
-              Undo switch
+              Go back to the one before
             </button>
           )}
         </div>
@@ -328,66 +288,90 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
         </p>
       )}
 
-      {slot.rules.length > 0 && (
-        <details>
-          <summary>
-            Slot rules & contest details <Icon name='right' />
-          </summary>
-          <ol className='slot-rules'>
-            {slot.rules.map((r, i) => (
-              <li key={i}>{r}</li>
+      <details className='technical'>
+        <summary>Technical details</summary>
+        {slot.rules.length > 0 && (
+          <ul className='rules'>
+            {slot.rules.map((rule) => (
+              <li key={rule}>{rule}</li>
             ))}
-          </ol>
+          </ul>
+        )}
+        <dl>
+          <dt>Directory slot (BSIP-19)</dt>
+          <dd>{`/${slot.code}/, revision ${slot.revision}, from ${slot.sourceName}`}</dd>
           {slot.contest && (
-            <dl>
-              <dt>BSIP-18 contest</dt>
+            <>
+              <dt>Vote (BSIP-18)</dt>
               <dd>{slot.contest.contestId}</dd>
               <dt>Gossipsub topic</dt>
               <dd>{slot.contest.topic}</dd>
-            </dl>
+            </>
           )}
-        </details>
-      )}
+          {slot.subscription && (
+            <>
+              <dt>Following</dt>
+              <dd>{slot.subscription.subscribedAddresses.join(', ')}</dd>
+            </>
+          )}
+        </dl>
+        {slot.contest && (
+          <button type='button' className='secondary' disabled={syncing} onClick={() => void syncLive()}>
+            {syncing ? 'Getting votes…' : 'Get the latest votes'}
+          </button>
+        )}
+      </details>
     </article>
   );
 }
 
-export function DirectoriesPage({ library }: { library: Library }) {
-  const { directories } = library;
-  const { sources, slots, pass, checking } = directories;
+export function TopicsPage({ library }: { library: Library }) {
+  const { sources, slots, pass, checking } = library.directories;
+  const filled = slots.filter(hasContent);
+  const empty = slots.filter((slot) => !hasContent(slot));
+  const hasPass = !!pass.contract;
+  const card = (slot: DirectorySlotView) => <SlotCard key={`${slot.sourceId}:${slot.code}`} slot={slot} hasPass={hasPass} />;
 
   return (
-    <div className='indexers directories-page'>
+    <div className='page topics-page'>
       <header>
-        <h1>Directories</h1>
+        <h1>Topics</h1>
         <p>
-          Named slots such as <code>/books/</code> and <code>/papers/</code> that communities compete for under BSIP-19. Following a slot merges book lists from its top
-          three ranked communities, so losing the winner costs no books.
+          {filled.length ? 'The best collections on each topic, as readers voted.' : 'Readers will vote here for the best collections on each topic. Nobody has yet.'}
         </p>
         <div className='tools'>
-          <button type='button' className='primary' disabled={checking} onClick={() => void bridge.directories.refresh(true)}>
-            <Icon name='refresh' />
-            {checking ? 'Refreshing…' : 'Refresh directories'}
-          </button>
-          <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'directory-source' } })}>
-            <Icon name='plus' />
-            Add directory source
-          </button>
-          <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
-            <Icon name='verified' />
-            {`Curator Pass (${pass.symbol})`}
-          </button>
+          {filled.length > 0 && (
+            <button type='button' className='secondary' disabled={checking} onClick={() => void bridge.directories.refresh(true)}>
+              <Icon name='refresh' />
+              {checking ? 'Checking…' : 'Check for new votes'}
+            </button>
+          )}
+          <Act className='link' on='route' value='collections'>
+            Back to your collections
+          </Act>
         </div>
       </header>
 
       <WinnerNotices slots={slots} />
-      <SourceBar sources={sources} onImport={(sourceId) => commit({ dialog: { kind: 'import-snapshot', sourceId } })} />
+      {filled.map(card)}
 
-      {slots.length === 0 ? (
-        <p className='hint'>No enabled directory sources. Turn one on above or add a custom BSIP-19 directory URL.</p>
-      ) : (
-        slots.map((slot) => <SlotCard key={`${slot.sourceId}:${slot.code}`} slot={slot} />)
-      )}
+      <details className='technical topic-settings'>
+        <summary>Technical settings</summary>
+        <p className='hint'>
+          Topics are BSIP-19 directory slots. Communities compete for each one, and holders of the {pass.name} vote in public. Adding a topic takes the collections of its
+          first three communities, so losing one costs no books.
+        </p>
+        <SourceBar sources={sources} onImport={(sourceId) => commit({ dialog: { kind: 'import-snapshot', sourceId } })} />
+        <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
+          Curator Pass
+        </button>
+        {empty.length > 0 && (
+          <>
+            <h3>Topics with nothing in them yet</h3>
+            {empty.map(card)}
+          </>
+        )}
+      </details>
     </div>
   );
 }
@@ -412,7 +396,7 @@ export function AddDirectorySourceDialog() {
   return (
     <>
       <p>
-        Add any BSIP-19 Format 1 directory source hosted over HTTPS. The folder should contain <code>&lt;namespace&gt;-directories-defaults.json</code> and one{' '}
+        A source is a folder on any website, in the BSIP-19 Format 1 layout. It holds <code>&lt;namespace&gt;-directories-defaults.json</code> and one{' '}
         <code>&lt;namespace&gt;-&lt;code&gt;-directory.json</code> per slot.
       </p>
       <form className='connections' onSubmit={(e) => void submit(e)}>
@@ -425,7 +409,7 @@ export function AddDirectorySourceDialog() {
           <input required maxLength={64} spellCheck={false} value={namespace} onChange={({ target }) => setNamespace(target.value)} placeholder='open-library' />
         </label>
         <label>
-          HTTPS folder URL
+          Address of the folder
           <input
             required
             maxLength={300}
@@ -442,7 +426,7 @@ export function AddDirectorySourceDialog() {
         )}
         <div className='tools'>
           <button className='primary' disabled={busy}>
-            {busy ? 'Adding…' : 'Add directory source'}
+            {busy ? 'Adding…' : 'Add source'}
           </button>
         </div>
       </form>
@@ -505,38 +489,33 @@ export function CuratorPassDialog({ library }: { library: Library }) {
     event.preventDefault();
     setSavedMsg('');
     const ok = await bridge.directories.setPassConfig({ contract: contract.trim(), chainId: Number(chainId) || 1, rpcUrl: rpcUrl.trim() });
-    setSavedMsg(ok ? 'Saved Curator Pass settings.' : 'Check the EVM contract address (0x…) and RPC URL.');
+    setSavedMsg(ok ? 'Saved Curator Pass settings.' : 'Check the contract address, which starts with 0x, and the server address.');
   };
 
   const checkWallet = async () => {
-    setCheckResult('Checking ERC-5192 pass balance…');
+    setCheckResult('Checking…');
     const res = await bridge.directories.checkPass(wallet.trim());
     if (res.error) setCheckResult(res.error);
-    else if (!res.supportsErc5192) setCheckResult('This contract does not declare ERC-5192 soulbound support.');
-    else setCheckResult(res.eligible ? `Eligible — wallet holds ${res.balance} ${pass.symbol} pass.` : `Wallet holds 0 ${pass.symbol} passes.`);
+    else if (!res.supportsErc5192) setCheckResult('This contract isn’t an ERC-5192 pass.');
+    else setCheckResult(res.eligible ? 'This wallet has a Curator Pass.' : 'This wallet has no Curator Pass.');
   };
 
   return (
     <>
       <p>
-        <b>{pass.name}</b> (<code>{pass.symbol}</code>) is an ERC-5192 soulbound MintPass ({`$${pass.annualUsd}/year or $${pass.threeYearUsd} for 3 years`}) for BSIP-18
-        directory voting and skipping captchas in communities that accept it.
+        {`Holders vote for the best collections on each topic, and can skip captchas in communities that accept it. It costs $${pass.annualUsd} a year, or $${pass.threeYearUsd} for three.`}
       </p>
-      <p className='hint'>
-        It never changes searching, downloading, reading, speed, or result order. A pass ties your public vote to a wallet address, so consider using a separate wallet.
-      </p>
+      <p className='hint'>It never changes searching, downloading or reading. Your votes are public and tied to a wallet address, so consider a separate wallet.</p>
       <div className='fit' data-kind={pass.contract ? 'made' : 'unknown'}>
         <p>
-          <strong>{pass.contract ? 'Contract configured.' : 'Awaiting contract deployment.'}</strong>{' '}
-          {pass.contract
-            ? `Active on ${pass.chainName} (${short(pass.contract)}).`
-            : 'Once Tom deploys the MintPass CPASS contract (or for local testnet rehearsal), enter its address below.'}
+          <strong>{pass.contract ? 'In use.' : 'Not available yet.'}</strong>{' '}
+          {pass.contract ? `The contract is ${short(pass.contract)} on ${pass.chainName}.` : 'Nobody can buy one yet. The settings below are for testing.'}
         </p>
       </div>
       <form className='connections' onSubmit={(e) => void saveConfig(e)}>
         <label>
-          CPASS ERC-5192 contract address
-          <input value={contract} onChange={({ target }) => setContract(target.value)} spellCheck={false} placeholder='0x… (leave empty until deployed)' />
+          Contract address (ERC-5192)
+          <input value={contract} onChange={({ target }) => setContract(target.value)} spellCheck={false} placeholder='0x…' />
         </label>
         <div className='row-fields'>
           <label>
@@ -544,7 +523,7 @@ export function CuratorPassDialog({ library }: { library: Library }) {
             <input value={chainId} onChange={({ target }) => setChainId(target.value)} placeholder='1 (Ethereum) or 84532 (Base Sepolia)' />
           </label>
           <label>
-            Ethereum RPC URL
+            Ethereum server (RPC)
             <input value={rpcUrl} onChange={({ target }) => setRpcUrl(target.value)} spellCheck={false} />
           </label>
         </div>
@@ -555,11 +534,11 @@ export function CuratorPassDialog({ library }: { library: Library }) {
       </form>
       <div className='subpanel'>
         <label>
-          Check wallet eligibility
+          Does a wallet have the pass?
           <input value={wallet} onChange={({ target }) => setWallet(target.value)} spellCheck={false} placeholder='0x wallet address' />
         </label>
         <button type='button' className='secondary' disabled={!wallet.trim()} onClick={() => void checkWallet()}>
-          Check CPASS balance
+          Check
         </button>
         {checkResult && <p className='hint'>{checkResult}</p>}
       </div>
@@ -577,7 +556,7 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (!slot) return <p>Directory slot not found.</p>;
+  if (!slot) return <p>This topic is no longer here.</p>;
 
   const castVote = async (event: FormEvent) => {
     event.preventDefault();
@@ -587,20 +566,20 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
     const matched = slot.candidates.find((c) => c.publicKey === targetKey);
     const targetName = (matched?.address ?? customName.trim().toLowerCase()) || undefined;
     if (!isKey(targetKey)) {
-      setError('Enter a valid community public key starting with 12D3KooW…');
+      setError('Enter the key of the community. It starts with 12D3KooW.');
       return;
     }
     if (targetName && !isName(targetName) && !isKey(targetName)) {
-      setError('Optional community name must end in .bso.');
+      setError('The name of a community ends in .bso.');
       return;
     }
     if (!pass.contract) {
-      setError('Configure or deploy the CPASS contract in Curator Pass settings first.');
+      setError('The Curator Pass isn’t available yet.');
       return;
     }
     const eth = getEthereum();
     if (!eth) {
-      setError('No EVM wallet detected in this window. Connect a browser wallet (or open the web app with a wallet extension) to sign your EIP-712 vote.');
+      setError('No Ethereum wallet found. Open this page in a browser that has one, then try again.');
       return;
     }
     setBusy(true);
@@ -609,7 +588,6 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
         await signSlotBallot({
           eth,
           passContract: pass.contract,
-          passSymbol: pass.symbol,
           chainId: pass.chainId,
           sourceId,
           code,
@@ -627,16 +605,13 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
 
   return (
     <>
-      <p>
-        Vote for a candidate or nominate a new community for <b>{slot.title}</b> using <b>{pass.name}</b> (<code>{pass.symbol}</code>). Per BSIP-19, live tallies are
-        shown without changing the snapshot winner until tally finalization is settled.
-      </p>
+      <p>Which community has the best collections on this topic? You need a {pass.name} in your Ethereum wallet. Your vote is public.</p>
       {!pass.contract && (
         <div className='fit' data-kind='unknown'>
           <p>
-            <strong>CPASS contract not configured yet.</strong>{' '}
+            <strong>The Curator Pass isn’t available yet.</strong>{' '}
             <button type='button' className='link' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
-              Configure Curator Pass
+              Curator Pass settings
             </button>
           </p>
         </div>
@@ -644,34 +619,38 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
       <form className='connections' onSubmit={(e) => void castVote(e)}>
         {slot.candidates.length > 0 && (
           <label>
-            Candidate
+            Community
             <select value={choiceKey} onChange={({ target }) => setChoiceKey(target.value)}>
               {slot.candidates.map((c) => (
                 <option key={c.address} value={c.publicKey ?? ''}>
                   {c.address}
-                  {c.publicKey ? ` (${short(c.publicKey)})` : ' (needs public key)'}
+                  {c.publicKey ? '' : ' (its key is missing)'}
                 </option>
               ))}
-              <option value='__custom__'>Nominate another community…</option>
+              <option value='__custom__'>Another community</option>
             </select>
           </label>
         )}
         {(choiceKey === '__custom__' || !slot.candidates.length || !choiceKey) && (
           <>
             <label>
-              Community public key (12D3KooW…)
+              Its key
               <input required value={customKey} onChange={({ target }) => setCustomKey(target.value)} spellCheck={false} placeholder='12D3KooW…' />
             </label>
             <label>
-              Community .bso name (optional)
+              Its name, if it has one
               <input value={customName} onChange={({ target }) => setCustomName(target.value)} spellCheck={false} placeholder='my-books.bso' />
             </label>
           </>
         )}
         {slot.contest && (
-          <p className='hint'>
-            <Mark /> Contest topic: <code>{slot.contest.topic}</code>
-          </p>
+          <details className='technical'>
+            <summary>Technical details</summary>
+            <dl>
+              <dt>Gossipsub topic</dt>
+              <dd>{slot.contest.topic}</dd>
+            </dl>
+          </details>
         )}
         {status && (
           <p className='verified-line' role='status'>
@@ -686,7 +665,7 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
         )}
         <div className='tools'>
           <button className='primary' disabled={busy}>
-            {busy ? 'Waiting for wallet…' : `Sign ${pass.symbol} vote`}
+            {busy ? 'Confirm in your wallet…' : 'Vote'}
           </button>
         </div>
       </form>

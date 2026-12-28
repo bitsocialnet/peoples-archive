@@ -8,6 +8,7 @@ const library: Library = {
   facets: (query) => call('facets', query),
   cover: (list, n) => call('cover', list, n),
   person: (address) => call('person', address),
+  find: (ids) => call('find', ids),
   onChange: (fn) => void ipcRenderer.on('archive:change', (_, view: View) => fn(view)),
 };
 const books: Books = {
@@ -27,11 +28,10 @@ const indexing: Indexing = {
   connections: () => call('connections'),
   setConnections: (connections) => call('set-connections', connections),
   mirrorList: (key, overrides) => call('mirror-list', key, overrides),
-  exportMirrorDraft: (request) => call('export-mirror-draft', request),
   continueList: (request) => call('continue-list', request),
-  publishList: (request) => call('publish-list', request),
   reportListing: (request) => call('report-listing', request),
-  inspectCollection: (url) => call('inspect-collection', url),
+  open: (address) => call('open', address),
+  addBooks: (request) => call('add-books', request),
   addDirectShard: (url, sha256) => call('add-direct-shard', url, sha256),
 };
 const directories: DirectoriesBridge = {
@@ -87,9 +87,9 @@ const bridge: Bridge = {
     read: (id) => call('read', id),
     reveal: (id) => call('reveal', id),
     saveSite: () => call('save-site'),
-    openGuide: (guide) => call('guide', guide),
+    openGuide: () => call('guide'),
     openPage: (address) => call('open-page', address),
-    pickPublishSource: (kind) => call('pick-publish-source', kind),
+    pickBooks: (kind) => call('pick-books', kind),
     openUrl: (url) => call('open-url', url),
     people,
     onSearch: (fn) => void ipcRenderer.on('archive:search', () => fn()),

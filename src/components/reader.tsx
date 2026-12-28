@@ -23,13 +23,30 @@ function blocksOf(body: string): Block[] {
       return { text: text.replace(/\s+/g, ' ') };
     });
 }
+// A scan starts with library stamps, and with whatever the machine saw in stains on the cover. The title page
+// comes after them. The original layout still shows everything.
+const STAMP = /\blibrar|public lib|digitized by|digitized for|microsoft corp|archive\.org\/details|books\.google|astor.{1,12}tilden/i;
+const WORD = /^[“"'([]*(?:\p{Lu}?[\p{Ll}’'-]+|[\p{Lu}’'.&-]+|\d+)[.,;:!?”"')\]]*$/u;
+function wordsIn({ text }: Block): number {
+  if (/\p{Lo}{3}/u.test(text)) return 2;
+  const marks = text.split(/\s+/);
+  const words = marks.filter((mark) => WORD.test(mark));
+  return words.length > marks.length * 0.6 ? words.filter((word) => /\p{L}{3}/u.test(word)).length : 0;
+}
+function fromStart(blocks: Block[]): Block[] {
+  const first = blocks.slice(0, 160).map(wordsIn);
+  const stamp = blocks.slice(0, 60).findLastIndex(({ text }) => text.length < 300 && STAMP.test(text));
+  // A smudge can look like two words, but not like a page of them.
+  const start = first.findIndex((words, i) => i > stamp && words > 1 && first.slice(i + 1, i + 6).filter(Boolean).length > 1);
+  return start > 0 ? blocks.slice(start) : blocks;
+}
 function split(text: string) {
   const start = /^\*\*\* START OF .+$/im.exec(text);
   const offset = start ? start.index + start[0].length : 0;
   const body = text.slice(offset);
   // Very long files and files without line breaks would make the page too heavy.
   const canFlow = body.length <= 2_000_000 && body.split(/\r?\n\s*\r?\n/, 12001).length < 12001;
-  return { header: text.slice(0, offset), body, canFlow, blocks: canFlow ? blocksOf(body) : [] };
+  return { header: text.slice(0, offset), body, canFlow, blocks: canFlow ? fromStart(blocksOf(body)) : [] };
 }
 const position = (pages: HTMLElement) => pages.scrollTop / Math.max(1, pages.scrollHeight - pages.clientHeight);
 const moveTo = (pages: HTMLElement, part: number) => pages.scrollTo(0, part * (pages.scrollHeight - pages.clientHeight));
@@ -166,7 +183,7 @@ function Pages({ reading: { book, text, digest } }: { reading: Reading }) {
           </span>{' '}
           Library
         </button>
-        <strong id='reader-title'>{`${book.title} · ${book.year}`}</strong>
+        <strong id='reader-title'>{[book.title, book.year].filter(Boolean).join(' · ')}</strong>
         <div className='reader-tools'>
           <button type='button' className='icon' aria-label='Decrease type size' onClick={() => resize(-1)}>
             A−

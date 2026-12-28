@@ -6,14 +6,14 @@ import { MAX_ABOUT, MAX_NAME, MAX_NOTE } from '../../profiles/profile.ts';
 import type { Note, Profile } from '../../profiles/profile.ts';
 import type { About, Option, People as Asking, PeopleInfo, Seen, Usage } from '../bridge.ts';
 import { linkToPerson, personAt } from '../lib/address.ts';
-import { bytes, day, lastSeen, plural, short } from '../lib/format.ts';
+import { bytes, day, lastSeen, plural } from '../lib/format.ts';
 import type { Library } from '../lib/library.ts';
 import type { Connections } from '../lib/network.ts';
 import { app, bridge, commit, useApp } from '../store.ts';
 import { Act } from './act.tsx';
-import { Mark } from './graphics.tsx';
-import { Fact } from './indexers.tsx';
-import { MyName, Rooms } from './talk.tsx';
+import { Badge } from './graphics.tsx';
+import { Fact } from './collections.tsx';
+import { Latest, MyName, Rooms } from './talk.tsx';
 
 const SHOWN = 3;
 const asking = (): Asking => {
@@ -73,17 +73,15 @@ function Card({ profile, children, notes }: { profile: Profile; children?: React
   const { key, name, about, seen } = profile;
   return (
     <article className='way person-card'>
-      <Mark />
+      <Badge name={name} id={key} round />
       <div>
         <h2>{name || 'No name'}</h2>
         {about && <p className='about'>{about}</p>}
         <p className='state'>
           <span>{lastSeen(seen)}</span>
-          {mac ? (
-            <code title={key}>{short(key)}</code>
-          ) : (
+          {!mac && (
             <a className='link' href={linkToPerson(key)}>
-              {short(key)}
+              Link to this profile
             </a>
           )}
         </p>
@@ -271,10 +269,10 @@ function Look({ people }: { people: PeopleInfo | null }) {
   const known = profile && (people?.own?.key === profile.key || people?.following.some((p) => p.key === profile.key));
   return (
     <section className='lately' id='look'>
-      <h2>Open somebody’s profile</h2>
+      <h2>Find somebody</h2>
       <form className='look' onSubmit={(event) => void look(event)}>
         <label>
-          Their address
+          The address of their profile
           <input
             name='address'
             required
@@ -282,7 +280,7 @@ function Look({ people }: { people: PeopleInfo | null }) {
             autoCapitalize='none'
             autoComplete='off'
             maxLength={120}
-            placeholder='12D3KooW… or name.bso'
+            placeholder='name.bso'
             defaultValue={app().mac ? '' : personAt(location.hash)}
           />
         </label>
@@ -344,7 +342,7 @@ export function Background({ people: { options } }: { people: PeopleInfo }) {
   );
 }
 const states: Record<PeopleInfo['node'], string> = {
-  off: 'Off. It starts when you have a profile, follow somebody or open a profile.',
+  off: 'Off. It starts when you make a profile, follow somebody or open a profile.',
   starting: 'Starting…',
   on: 'Running.',
   failed: 'It stopped. The app tries again within a minute.',
@@ -382,18 +380,17 @@ function Node({ people }: { people: PeopleInfo }) {
   );
 }
 
-export function PeoplePage({ library }: { library: Library }) {
+export function CommunityPage({ library }: { library: Library }) {
   const { people, me } = library;
   return (
-    <div className='indexers people-page'>
+    <div className='page community-page'>
       <header>
-        <h1>People</h1>
-        <p>
-          {people
-            ? 'Readers can have a page of their own here, which they host themselves. Following somebody also keeps their page online.'
-            : 'Readers write about books here under a name of their own, and some host a page with it in the Mac app. You can read all of it without an account.'}
-        </p>
+        <h1>Community</h1>
+        <p>What readers say about books.</p>
       </header>
+      <Latest library={library} />
+      <Rooms library={library} />
+      {!people && <MyName me={me} />}
       {people?.own && <Own own={people.own} />}
       {people && people.following.length > 0 && (
         <section id='following'>
@@ -406,10 +403,8 @@ export function PeoplePage({ library }: { library: Library }) {
           ))}
         </section>
       )}
-      {!people && <MyName me={me} />}
-      <Rooms library={library} />
-      <Look people={people} />
       {people && !people.own && <Create />}
+      <Look people={people} />
       {people && <Node people={people} />}
     </div>
   );

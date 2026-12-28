@@ -14,20 +14,34 @@ import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from 
 import type { Post } from './post.ts';
 
 const MAX_LISTS = 64;
+const LOCAL = 'local:';
 
 type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string };
 type Direct = { url: string; sha256: string };
-type Entry = { key: string; on: boolean; source?: Source; direct?: Direct; manifest?: string; gone?: boolean };
+// `local` is a list that the reader made from a file or a link. Its parts are only on this device.
+type Entry = { key: string; on: boolean; source?: Source; direct?: Direct; local?: true; manifest?: string; gone?: boolean };
+type Included = { manifest: string; base: string };
 export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
 // What the interface shows about a list that was found in a community.
 type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean };
 // `messages` is how many people wrote about a book there.
 export type Offer = { key: string; title: string; complete: boolean; fit: Fit; messages: number; lists: Found[] };
-export type Followed = { key: string; on: boolean; problem: Problem; checking: boolean; manifest?: Manifest; source?: Source & { post: Post }; direct?: Direct };
+export type Followed = {
+  key: string;
+  on: boolean;
+  problem: Problem;
+  checking: boolean;
+  manifest?: Manifest;
+  source?: Source & { post: Post };
+  direct?: Direct;
+  local?: true;
+};
 
 type Env = {
   // The manifest of the list that comes with the app, if there is one.
-  builtIn?: { manifest: string; base: string };
+  builtIn?: Included;
+  // Others that come with it. They stay off until the reader adds one.
+  extras?: ReadonlyMap<string, Included>;
   network: () => Pick<Asking, 'community' | 'standing' | 'text'>;
   fetch?: typeof fetch;
   save: (saved: string) => void | Promise<void>;
@@ -72,7 +86,8 @@ export class Following {
     try {
       const entries = JSON.parse(saved) as Entry[];
       this.entries = entries.filter((e) => {
-        if (e.key === BUILT_IN) return !!this.env.builtIn;
+        if (this.included(e.key)) return true;
+        if (e.local) return e.key.startsWith(LOCAL) && !!e.manifest && !!readManifest(e.manifest);
         if (e.direct && isPlace(e.direct.url) && e.direct.url.startsWith('https:') && e.key === 'direct:' + e.direct.url) return true;
         return !!e.source && keyOf(e.source.author, readPost(e.source.content).name) === e.key;
       });
@@ -89,21 +104,23 @@ export class Following {
   }
 
   view(): Followed[] {
-    return this.entries.map(({ key, on, source, direct, manifest, gone }) => ({
+    return this.entries.map(({ key, on, source, direct, local, manifest, gone }) => ({
       key,
       on,
       problem: gone ? 'gone' : (this.problems.get(key) ?? ''),
       checking: this.checking.has(key),
       ...(manifest && { manifest: this.read(manifest) }),
-      ...(key === BUILT_IN && this.env.builtIn && { manifest: this.read(this.env.builtIn.manifest) }),
+      ...(this.included(key) && { manifest: this.read(this.included(key)!.manifest) }),
       ...(source && { source: { ...source, post: readPost(source.content) } }),
       ...(direct && { direct }),
+      ...(local && { local }),
     }));
   }
   // What the search thread should hold now.
   lists(): Listed[] {
     return this.entries.flatMap(({ key, on, manifest, gone }): Listed[] => {
-      if (key === BUILT_IN) return this.env.builtIn ? [{ key, on, ...this.env.builtIn }] : [];
+      const included = this.included(key);
+      if (included) return [{ key, on, ...included }];
       return manifest && !gone ? [{ key, on, manifest }] : [];
     });
   }
@@ -111,30 +128,62 @@ export class Following {
   communities(): { key: string; title: string }[] {
     return this.entries.flatMap(({ source }) => (source ? [{ key: source.community, title: source.title }] : []));
   }
-  get hasBuiltIn(): boolean {
-    return !!this.entry(BUILT_IN);
+  // A list that comes with the app, whether or not the reader uses it.
+  private included(key: string): Included | undefined {
+    return key === BUILT_IN ? this.env.builtIn : this.env.extras?.get(key);
+  }
+  // The ones that the reader doesn't have, to offer them.
+  suggestions(): { key: string; manifest: Manifest }[] {
+    const keys = [BUILT_IN, ...(this.env.extras?.keys() ?? [])];
+    return keys.flatMap((key) => {
+      const included = this.included(key);
+      return included && !this.entry(key) ? [{ key, manifest: this.read(included.manifest) }] : [];
+    });
   }
   // Raw verified manifest text for a followed list, if already loaded.
   manifestOf(key: string): string | undefined {
-    if (key === BUILT_IN) return this.env.builtIn?.manifest;
-    return this.entry(key)?.manifest;
+    return this.included(key)?.manifest ?? this.entry(key)?.manifest;
   }
   sourceOfEntry(key: string): { community: string; title: string; author: string; cid: string; timestamp: number; post: Post } | undefined {
     const source = this.entry(key)?.source;
     return source ? { ...source, post: readPost(source.content) } : undefined;
   }
-  builtInBase(): string | undefined {
-    return this.env.builtIn?.base;
+  baseOf(key: string): string | undefined {
+    return this.included(key)?.base;
+  }
+  // The caller has kept its parts, which have no other place.
+  // With `instead`, it takes the place of an older version of itself.
+  addLocal(manifestText: string, digest: string, instead?: string): string | undefined {
+    const key = LOCAL + digest.slice(0, 32);
+    if (this.entry(key)) return key;
+    const old = this.entry(instead ?? '');
+    if (old?.local) {
+      readManifest(manifestText);
+      Object.assign(old, { key, on: true, manifest: manifestText });
+      this.problems.delete(instead ?? '');
+      this.commit();
+      return key;
+    }
+    if (this.entries.length >= MAX_LISTS) return undefined;
+    readManifest(manifestText);
+    this.entries.push({ key, on: true, local: true, manifest: manifestText });
+    this.commit();
+    return key;
+  }
+  localManifest(key: string): Manifest | undefined {
+    const entry = this.entry(key);
+    return entry?.local && entry.manifest ? readManifest(entry.manifest) : undefined;
   }
   // Follow a direct HTTPS catalogue or shard folder (verified by SHA-256).
-  addDirect(url: string, manifestText: string, digest: string): boolean {
+  addDirect(url: string, manifestText: string, digest: string): string | undefined {
     const clean = url.endsWith('/') ? url : url + '/';
     const key = 'direct:' + clean;
-    if (!isPlace(clean) || !clean.startsWith('https:') || this.entry(key) || this.entries.length >= MAX_LISTS) return false;
+    if (this.entry(key)) return key;
+    if (!isPlace(clean) || !clean.startsWith('https:') || this.entries.length >= MAX_LISTS) return undefined;
     readManifest(manifestText);
     this.entries.push({ key, on: true, direct: { url: clean, sha256: digest }, manifest: manifestText });
     this.commit();
-    return true;
+    return key;
   }
   hasDirect(url: string): boolean {
     const clean = url.endsWith('/') ? url : url + '/';
@@ -197,8 +246,7 @@ export class Following {
 
   add(key: string): boolean {
     if (this.entry(key) || this.entries.length >= MAX_LISTS) return false;
-    if (key === BUILT_IN) {
-      if (!this.env.builtIn) return false;
+    if (this.included(key)) {
       this.entries.push({ key, on: true });
       this.commit();
       return true;

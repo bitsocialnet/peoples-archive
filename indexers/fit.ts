@@ -49,7 +49,7 @@ export function fitOf(settings: Settings, posts: number, lists: number): Fit {
   const { features = {}, challenges = [], rules = [] } = settings;
   const notes: string[] = [];
   if (features.requirePostLink || features.requirePostLinkIsMedia) notes.push('It only takes posts with a link, so it refuses book lists.');
-  if (features.requirePostFlairs || features.requireAuthorFlairs) notes.push('It wants a label on every post or author, which the indexer tool can’t add.');
+  if (features.requirePostFlairs || features.requireAuthorFlairs) notes.push('It wants a label on every post or author, which this app can’t add yet.');
   if (features.pseudonymityMode === 'per-author') notes.push('It shows another key in place of the publisher’s own.');
   else if (features.pseudonymityMode)
     notes.push('It gives people a new key for each post, so nobody can tell that two lists come from the same person. Updates arrive as separate lists.');

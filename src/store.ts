@@ -9,7 +9,6 @@ import {
   indexerFor,
   isPublic,
   matchedBooks,
-  matchedIndexers,
   noChoices,
   nothingFound,
   publicRow,
@@ -19,7 +18,7 @@ import {
   savedCopy,
   wantsCatalogue,
 } from './lib/library.ts';
-import type { Book, Choices, Found, Indexer, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
+import type { Book, Choices, Found, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
 import { routeAt } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
@@ -29,12 +28,10 @@ export const ROW_LIMIT = 1200;
 
 export type Dialog =
   | { kind: 'connection' }
-  // For its book lists, or to read and write messages there.
-  | { kind: 'add'; address: string; talk?: boolean }
+  | { kind: 'add-collection'; address: string }
+  | { kind: 'add-community' }
   | { kind: 'drop'; list: List }
-  | { kind: 'continue'; list: List }
-  | { kind: 'publish' }
-  | { kind: 'collection' }
+  | { kind: 'share-collection'; list: List }
   | { kind: 'report-listing'; book: PublicRow }
   | { kind: 'directory-source' }
   | { kind: 'import-snapshot'; sourceId: string }
@@ -63,7 +60,6 @@ export type Shown = Scope & {
   // Whether the built-in catalogue is part of the list.
   searched: boolean;
   books: Book[];
-  indexers: Indexer[];
   book?: Book;
   selection: string;
   // The publisher whose offer of the chosen edition is used.
@@ -84,6 +80,9 @@ export type App = {
   selection: string;
   source: string;
   opened: boolean;
+  // A book opened from the home page, which can be far down the list behind it.
+  visited: Book | null;
+  classics: PublicRow[];
   // The format to offer first.
   format: Format;
   found: Found;
@@ -108,7 +107,9 @@ export const useApp = create<App>(() => ({
   selection: '',
   source: '',
   opened: false,
-  format: isFormat(preferred) ? preferred : window.archive ? 'pdf' : 'text',
+  visited: null,
+  classics: [],
+  format: isFormat(preferred) ? preferred : window.archive ? 'pdf' : 'epub',
   found: nothingFound,
   shown: null,
   look: restoreLook(),
@@ -136,19 +137,20 @@ const isPending = (scope: Scope, found: Found) => wantsCatalogue(scope) && found
 
 function show(state: App, scope: Scope): App {
   const { route, library, messages, filter, choices, query } = scope;
-  const { found, opened, look } = state;
+  const { found, opened, look, visited } = state;
   const searched = wantsCatalogue(scope);
-  const matched = route === 'indexes' ? [] : matchedBooks(scope);
-  const indexers = route === 'indexes' ? matchedIndexers(scope) : [];
+  const matched = route === 'collections' ? [] : matchedBooks(scope);
   const everything = !query.trim() && !choices.language && !choices.format && choices.period === '' && !choices.author;
   // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
   const only = library.lists.filter((l) => l.on && l.ready);
   const catalogue = !searched ? 0 : everything && only.length === 1 ? only[0].ready : found.total;
   // Books with messages can come first. The search finds them too.
   const first = new Set(searched ? matched.map((b) => b.id) : []);
-  const books = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
+  const listed = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
+  const isApart = searched && !!visited && visited.id === state.selection && !listed.some((b) => b.id === visited.id);
+  const books = isApart ? [visited, ...listed] : listed;
   const book = books.find((b) => b.id === state.selection) ?? books[0];
-  const selection = (route === 'indexes' ? indexers.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
+  const selection = (route === 'collections' ? library.indexes.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
   let { source } = state;
   if (book && !book.item) {
     // The copy on this Mac keeps the source it came from.
@@ -163,11 +165,10 @@ function show(state: App, scope: Scope): App {
     found,
     searched,
     books,
-    indexers,
     book,
     selection,
     source,
-    matches: (searched ? matched.filter((b) => !isPublic(b)) : matched).length + indexers.length + catalogue,
+    matches: (searched ? matched.filter((b) => !isPublic(b)) : matched).length + catalogue,
     filters: (route === 'browse' || route === 'saved') && look.layout === 'list' && !opened && (searched || library.rows.length + library.saved.length > 0),
   };
   return { ...state, filter, selection, source, shown };

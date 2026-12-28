@@ -34,6 +34,15 @@ export function looksRight(format: Format, data: Bytes): boolean {
   return !start.includes('\0');
 }
 
+// Gutenberg's older texts are from before UTF-8 was common.
+export function textOf(data: Bytes): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    return new TextDecoder('windows-1252').decode(data);
+  }
+}
+
 type Named = Pick<Book, 'id' | 'btih' | 'files'>;
 // `path` is the name of the file at archive.org.
 export type Sizes = Partial<Record<Format, { bytes: number; path: string }>>;

@@ -1,0 +1,347 @@
+// The collections that the reader searches: what each one is, and what can be done with it.
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { MirrorOutcome } from '../bridge.ts';
+import { linkTo } from '../lib/address.ts';
+import { day, number, plural, short } from '../lib/format.ts';
+import { isList, labels, topicName } from '../lib/library.ts';
+import type { Indexer, Library, List } from '../lib/library.ts';
+import { bridge, useApp } from '../store.ts';
+import type { Shown } from '../store.ts';
+import { Act } from './act.tsx';
+import { Badge, Dot, Icon } from './graphics.tsx';
+import type { IconName } from './graphics.tsx';
+import { isAway } from './sharing.tsx';
+
+export const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
+  </>
+);
+
+type Trial = Exclude<Indexer, List>;
+const about: Record<Trial['status'], string> = {
+  verified: 'Online, and it matches what its maker signed.',
+  unavailable: 'Its announcement is still up, but the collection itself can’t be fetched.',
+  cached: 'Whoever shared it may be offline. This Mac uses the copy it saved.',
+  checking: 'Checking it.',
+  invalid: 'It isn’t what its maker signed, so none of its books were added.',
+  conflict: 'Its maker signed two different versions as the same one, so neither was added.',
+};
+// Only what the reader might wonder about.
+const states: Partial<Record<List['status'], string>> = {
+  network: 'Nobody who has it answered. The app tries again when you open it.',
+  integrity: 'What arrived isn’t what was shared, so the app didn’t use it.',
+  format: 'The app can’t read this collection. A newer version of the app might.',
+  gone: 'It was taken down, so its books no longer show up.',
+  broken: 'It couldn’t be opened. Reopen the app to try again.',
+};
+const stateOf = ({ status, local }: List) =>
+  local && status === 'network' ? 'Its books are no longer on this device. Add them again from the same file or link.' : states[status];
+
+function ListFacts({ list: { key, created, rights, from, directUrl, local } }: { list: List }) {
+  const mac = useApp((s) => s.mac);
+  return (
+    <dl>
+      {rights && (
+        <>
+          <Fact label='Copyright'>{rights.basis}</Fact>
+          <Fact label='Country'>{`United States rules, books up to ${rights.publishedUpTo}. Other countries can differ.`}</Fact>
+        </>
+      )}
+      {created && <Fact label='Made on'>{created}</Fact>}
+      {from ? (
+        <>
+          <Fact label='Shared in'>{from.title || from.community}</Fact>
+          <Fact label='Shared on'>{day(from.timestamp)}</Fact>
+          <Fact label='Key of who shared it'>{from.author}</Fact>
+          <Fact label='Community'>{mac ? from.community : <a href={linkTo(from.community)}>{from.community}</a>}</Fact>
+          <Fact label='Comes from'>{from.at.length ? from.at.join(', ') : 'The post itself'}</Fact>
+          <Fact label='Bitsocial post'>{from.post}</Fact>
+          {from.sha256 && <Fact label='SHA-256'>{from.sha256}</Fact>}
+        </>
+      ) : (
+        <Fact label='Comes from'>{directUrl ?? (local ? 'You added it here' : `The app itself. Its books are on ${key === 'gutenberg' ? 'archive.org' : key}.`)}</Fact>
+      )}
+    </dl>
+  );
+}
+const TrialFacts = ({ indexer: i }: { indexer: Trial }) => (
+  <dl>
+    <Fact label='Key of who shared it'>{i.key}</Fact>
+    <Fact label='Bitsocial post'>{i.post}</Fact>
+    <Fact label='IPFS catalogue'>{i.cid}</Fact>
+    <Fact label='Revision'>{i.revision}</Fact>
+    <Fact label='Catalogue SHA-256'>{i.sha256}</Fact>
+  </dl>
+);
+
+// What can be done with one collection, behind one button. It closes on a choice, on Escape and on a click elsewhere.
+function Menu({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = ({ target }: Event) => {
+      if (target instanceof Node && !box.current?.contains(target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('focusin', away);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('focusin', away);
+    };
+  }, [open]);
+  return (
+    <div
+      className='menu'
+      ref={box}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        box.current?.querySelector('button')?.focus();
+      }}
+    >
+      <button type='button' className='icon' aria-label={label} title='More' aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name='more' />
+      </button>
+      {open && (
+        <div className='items' onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+const Item = ({ icon, onClick, children }: { icon: IconName; onClick: () => void; children: ReactNode }) => (
+  <button type='button' className='quiet' onClick={onClick}>
+    <Icon name={icon} />
+    {children}
+  </button>
+);
+
+// The collection that comes with the app is no exception.
+function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of: number; onFacts: () => void; onSaid: (said: string) => void }) {
+  const { key, name, on, from, local } = list;
+  const save = async () => {
+    onSaid('Preparing a copy…');
+    const saved = await bridge.mirrorList(key).catch((): MirrorOutcome => ({ ok: false, reason: 'worker' }));
+    if (saved.ok)
+      onSaid(
+        `Saved a copy with ${plural(saved.count ?? list.count, 'book')}.${saved.missingParts ? ' Some of the collection hadn’t loaded yet, so it isn’t complete.' : ''}`,
+      );
+    else onSaid(saved.reason === 'cancelled' ? '' : 'Wait until the collection has loaded, then try again.');
+  };
+  return (
+    <div className='manage'>
+      <label className='switch'>
+        <input type='checkbox' role='switch' checked={on} onChange={({ target }) => void bridge.turn(key, target.checked)} aria-label={'Search ' + name} />
+        {on ? 'On' : 'Off'}
+      </label>
+      <Menu label={'More about ' + name}>
+        {at > 0 && (
+          <Act className='quiet' on='move-up' value={key}>
+            <Icon name='up' />
+            Move up
+          </Act>
+        )}
+        {at < of - 1 && (
+          <Act className='quiet' on='move-down' value={key}>
+            <Icon name='down' />
+            Move down
+          </Act>
+        )}
+        {(from || local || list.directUrl) && list.status !== 'network' && list.status !== 'gone' && (
+          <Act className='quiet' on='share-collection' value={key}>
+            <Icon name='upload' />
+            {from ? 'Share it too' : 'Share with others'}
+          </Act>
+        )}
+        <Item icon='download' onClick={() => void save()}>
+          Download a copy
+        </Item>
+        {from && (
+          <Item icon='copy' onClick={() => void navigator.clipboard?.writeText(linkTo(from.community)).then(() => onSaid('Link copied.'))}>
+            Copy link
+          </Item>
+        )}
+        <Item icon='info' onClick={onFacts}>
+          Technical details
+        </Item>
+        <Act className='quiet' on='ask-drop' value={key}>
+          <Icon name='close' />
+          Remove
+        </Act>
+      </Menu>
+    </div>
+  );
+}
+
+function Own({ list, selected, at, of }: { list: List; selected: boolean; at: number; of: number }) {
+  const { key, name, status, available, count, ready, local, from } = list;
+  const [facts, setFacts] = useState(false);
+  const [said, setSaid] = useState('');
+  const state = stateOf(list);
+  // A row says how it is only when that isn’t what everybody expects.
+  const now = status === 'loading' ? `${labels.loading}, ${number(ready)} of ${number(count)}` : status === 'ready' ? '' : labels[status];
+  return (
+    <article className={available ? 'collection' : 'collection away'} data-key={key} data-selected={selected || undefined}>
+      <Badge name={name} id={key} />
+      <div>
+        <h2>{name}</h2>
+        {list.about && <p>{list.about}</p>}
+        <p className='statusline'>
+          {available > 0 ? (
+            <Act className='link' on='filter' value={key} aria-label={`See ${plural(count, 'book')} in ${name}`}>
+              {plural(count, 'book')}
+            </Act>
+          ) : (
+            <span>{plural(count, 'book')}</span>
+          )}
+          {local && <span>Only on this device</span>}
+          {from && <span>{`From ${from.title || short(from.community)}`}</span>}
+          {now && (
+            <span className='now'>
+              <Dot status={status} />
+              {now}
+            </span>
+          )}
+        </p>
+        {state && <p className='state'>{state}</p>}
+        {isAway(list) && (
+          <Act className='secondary' on='share-collection' value={key} aria-label={'Bring back ' + name}>
+            Bring it back
+          </Act>
+        )}
+        {said && (
+          <p className='hint' role='status'>
+            {said}
+          </p>
+        )}
+        {facts && (
+          <div className='about-it'>
+            <ListFacts list={list} />
+            <button type='button' className='link' onClick={() => setFacts(false)}>
+              Hide technical details
+            </button>
+          </div>
+        )}
+      </div>
+      <Manage list={list} at={at} of={of} onFacts={() => setFacts(true)} onSaid={setSaid} />
+    </article>
+  );
+}
+const FromTrial = ({ indexer: i, selected }: { indexer: Trial; selected: boolean }) => (
+  <article className={i.available ? 'collection' : 'collection away'} data-key={i.key} data-selected={selected || undefined}>
+    <Badge name={i.name} id={i.key} />
+    <div>
+      <h2>{i.name}</h2>
+      <p>{about[i.status]}</p>
+      <p className='statusline'>
+        {i.available > 0 ? (
+          <Act className='link' on='filter' value={i.key} aria-label={`See ${plural(i.count, 'edition')} in ${i.name}`}>
+            {plural(i.count, 'edition')}
+          </Act>
+        ) : (
+          <span>{plural(i.count, 'edition')}</span>
+        )}
+        <span className='now'>
+          <Dot status={i.status} />
+          {labels[i.status]}
+        </span>
+      </p>
+      <details className='technical'>
+        <summary>Technical details</summary>
+        <TrialFacts indexer={i} />
+      </details>
+    </div>
+  </article>
+);
+
+// What comes with the app and is not in use yet.
+function Suggested({ library: { suggestions } }: { library: Library }) {
+  if (!suggestions.length) return null;
+  return (
+    <section className='lately'>
+      <h2>Suggested</h2>
+      {suggestions.map(({ key, name, about: what, count }) => (
+        <article key={key} className='collection' data-key={key}>
+          <Badge name={name} id={key} />
+          <div>
+            <h3>{name}</h3>
+            <p>{what}</p>
+            <p className='statusline'>
+              <span>{plural(count, 'book')}</span>
+            </p>
+          </div>
+          <Act className='secondary' on='add-list' value={key} aria-label={'Add ' + name}>
+            Add
+          </Act>
+        </article>
+      ))}
+    </section>
+  );
+}
+// Topics show up once a community has put collections in one.
+function Topics({ library: { directories } }: { library: Library }) {
+  const filled = directories.slots.filter((s) => s.candidates.length || s.nominations.length);
+  if (!filled.length) return null;
+  return (
+    <section className='lately'>
+      <h2>By topic</h2>
+      <p>Readers vote for the best collections on each topic.</p>
+      <div className='tools'>
+        {filled.map((slot) => (
+          <Act key={slot.sourceId + slot.code} className='secondary' on='topics'>
+            {topicName(slot.title)}
+          </Act>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Collections({ shown: { library, selection } }: { shown: Shown }) {
+  const mac = useApp((s) => s.mac);
+  const { lists } = library;
+  return (
+    <div className='page collections-page'>
+      <header>
+        <h1>Collections</h1>
+        <p>{library.indexes.length ? 'These are the books you search. Add more from anywhere.' : 'Add a collection to have books to search.'}</p>
+        <div className='tools'>
+          <Act className='primary' on='add-collection'>
+            <Icon name='plus' />
+            Add a collection
+          </Act>
+          {lists.some((l) => l.from) && (
+            <Act className='quiet' on='check-lists'>
+              <Icon name='refresh' />
+              Check for new versions
+            </Act>
+          )}
+        </div>
+      </header>
+      {library.indexes.map((i) =>
+        isList(i) ? (
+          <Own key={i.key} list={i} selected={i.key === selection} at={lists.findIndex((l) => l.key === i.key)} of={lists.length} />
+        ) : (
+          <FromTrial key={i.key} indexer={i} selected={i.key === selection} />
+        ),
+      )}
+      <Suggested library={library} />
+      <Topics library={library} />
+      {mac && library.trial === 'idle' && (
+        <section className='lately'>
+          <h2>See how it survives</h2>
+          <p>Three collections start on this Mac, and the first one goes offline. You can still find and get its books.</p>
+          <Act className='secondary' on='connect'>
+            Try it
+          </Act>
+        </section>
+      )}
+    </div>
+  );
+}

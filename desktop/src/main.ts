@@ -1,24 +1,20 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, Menu, Tray } from 'electron';
-import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pictureAt } from '../../catalogue/covers.ts';
-import { isFormat, isOpenUrl, validBook } from '../../catalogue/format.ts';
-import type { Book } from '../../catalogue/format.ts';
-import { importDoab } from '../../catalogue/importers/doab.ts';
-import { importGutenbergCsv } from '../../catalogue/importers/gutenberg.ts';
-import { importArxivAtom, importOpenAlex } from '../../catalogue/importers/openalex.ts';
-import { importOpds } from '../../catalogue/importers/opds.ts';
+import { isFormat, isOpenUrl } from '../../catalogue/format.ts';
 import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import type { SignedVoteBundle, VoteEntry } from '../../directories/voting.ts';
 import { booksIn, torrentOf } from '../../indexers/make.ts';
-import type { ContinueRequest, MirrorDraftRequest, PublishListRequest, ReportListingRequest } from '../../indexers/lists.ts';
+import type { AddBooksRequest, ContinueRequest, ReportListingRequest } from '../../indexers/lists.ts';
+import { booksInFile } from '../../indexers/source.ts';
+import type { Found } from '../../indexers/source.ts';
 import { optionNames } from '../../src/bridge.ts';
 import type { Draft, Said, View } from '../../src/bridge.ts';
-import { FileLists } from '../../src/lib/formats.ts';
+import { FileLists, textOf } from '../../src/lib/formats.ts';
 import { readConnections, readerTrackers } from '../../src/lib/network.ts';
-import { indexerGuide } from '../../src/lib/project.ts';
 import { MAX_TORRENT, openTorrent } from '../../src/lib/torrent.ts';
 import { readKeyFile } from '../../talk/key.ts';
 import { Controller } from './controller.ts';
@@ -113,6 +109,48 @@ const draftIn = (given: unknown): Draft => {
     ...(parent !== undefined && { parent: said(parent, 100) }),
   };
 };
+
+// Never replaces a file that is already there, unless it holds the same torrent.
+function saveBeside(root: string, raw: Buffer): string {
+  for (let n = 1; ; n++) {
+    const name = basename(root) + (n > 1 ? ' ' + n : '') + '.torrent';
+    const path = join(dirname(root), name);
+    if (!existsSync(path)) writeFileSync(path, raw, { flag: 'wx' });
+    else if (!readFileSync(path).equals(raw)) continue;
+    return name;
+  }
+}
+
+// The reader chooses a folder of books, or files that list some.
+async function pickBooks(parent: BrowserWindow, folder: boolean): Promise<Found | false> {
+  const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
+    message: folder ? 'Choose a folder of books.' : 'Choose a list of books, or a torrent.',
+    properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'],
+    ...(!folder && { filters: [{ name: 'Lists and torrents', extensions: ['torrent', 'json', 'ndjson', 'jsonl', 'xml', 'atom', 'csv'] }] }),
+  });
+  if (canceled || !filePaths[0]) return false;
+  if (!folder) {
+    const found = await Promise.all(filePaths.map(async (path) => booksInFile(path, new Uint8Array(await readFile(path)))));
+    return { books: found.flatMap((f) => f.books), skipped: found.reduce((n, f) => n + f.skipped, 0), name: found[0].name };
+  }
+  const [root] = filePaths;
+  const isBook = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
+  const files = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && isBook.test(f.name) && !f.name.startsWith('.'))
+    .map((f) => relative(root, join(f.parentPath, f.name)).split(sep).join('/'))
+    .sort()
+    .map((path) => ({ path, bytes: statSync(join(root, path)).size }));
+  if (!files.length) return { books: [], skipped: 0, name: basename(root) };
+  async function* blocks() {
+    for (const { path } of files) yield* createReadStream(join(root, path)) as AsyncIterable<Uint8Array>;
+  }
+  const raw = await torrentOf(basename(root), files, blocks(), readerTrackers);
+  if (raw.length > MAX_TORRENT) throw Error('too many books for one torrent');
+  // Next to the folder, so the reader can share the books from any BitTorrent app.
+  const torrent = saveBeside(root, raw);
+  const { books, skipped } = booksIn(await openTorrent(new Uint8Array(raw)), new Map());
+  return { books, skipped: skipped.length, name: basename(root).slice(0, 60), torrent };
+}
 
 function openWindow(): void {
   if (window && !window.isDestroyed()) {
@@ -281,8 +319,8 @@ async function start() {
               : undefined;
           const bundle = await lists.mirror(arg, overrides);
           const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-            message: `Choose where to save the mirror folder for “${bundle.name}”.`,
-            buttonLabel: 'Save mirror here',
+            message: `Choose where to save “${bundle.name}”.`,
+            buttonLabel: 'Save here',
             properties: ['openDirectory', 'createDirectory'],
           });
           if (canceled || !filePaths[0]) return { ok: false, reason: 'cancelled' };
@@ -290,7 +328,7 @@ async function start() {
             bundle.name
               .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
               .trim()
-              .slice(0, 60) || 'catalogue-mirror';
+              .slice(0, 60) || 'collection';
           const out = join(filePaths[0], folderName);
           mkdirSync(out, { recursive: true });
           for (const file of bundle.files) await writeFile(join(out, file.path), file.data);
@@ -314,54 +352,20 @@ async function start() {
           }),
         );
       }
-      case 'export-mirror-draft': {
-        if (!window) return { ok: false, reason: 'format' };
-        const req = (arg ?? {}) as Partial<MirrorDraftRequest>;
-        if (typeof req.name !== 'string' || !Array.isArray(req.books)) return { ok: false, reason: 'format' };
-        try {
-          const cleanBooks = req.books.filter((b): b is Book => validBook(b));
-          const bundle = await lists.mirrorDraft({
-            name: req.name.slice(0, 60),
-            about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
-            books: cleanBooks,
-            created: typeof req.created === 'string' ? req.created.slice(0, 20) : undefined,
-          });
-          const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-            message: `Choose where to save the mirror folder for “${bundle.name}”.`,
-            buttonLabel: 'Save mirror here',
-            properties: ['openDirectory', 'createDirectory'],
-          });
-          if (canceled || !filePaths[0]) return { ok: false, reason: 'cancelled' };
-          const folderName =
-            bundle.name
-              .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
-              .trim()
-              .slice(0, 60) || 'catalogue-mirror';
-          const out = join(filePaths[0], folderName);
-          mkdirSync(out, { recursive: true });
-          for (const file of bundle.files) await writeFile(join(out, file.path), file.data);
-          shell.showItemInFolder(join(out, 'manifest.json'));
-          return { ok: true, count: bundle.count, missingParts: 0 };
-        } catch (error) {
-          return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
-        }
+      case 'open':
+        return lists.open(String(arg ?? ''));
+      case 'add-books': {
+        const req = (arg ?? {}) as Partial<AddBooksRequest>;
+        if (typeof req.name !== 'string' || !Array.isArray(req.books)) return { ok: false, reason: 'empty' };
+        return lists.addBooks({
+          name: req.name.slice(0, 60),
+          about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
+          books: req.books,
+          ...(typeof req.into === 'string' && { into: req.into }),
+        });
       }
-      case 'publish-list': {
-        const req = (arg ?? {}) as Partial<PublishListRequest>;
-        if (typeof req.name !== 'string' || typeof req.community !== 'string' || !Array.isArray(req.books)) return { reason: 'format' };
-        const cleanBooks = req.books.filter((b): b is Book => validBook(b));
-        return told(
-          lists.publishList({
-            name: req.name.slice(0, 60),
-            about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
-            books: cleanBooks,
-            community: req.community.slice(0, 120),
-            created: typeof req.created === 'string' ? req.created.slice(0, 20) : undefined,
-            at: Array.isArray(req.at) ? req.at.filter((x): x is string => typeof x === 'string').slice(0, 8) : undefined,
-            pinIpfs: req.pinIpfs !== false,
-          }),
-        );
-      }
+      case 'find':
+        return Array.isArray(arg) ? lists.find(arg.filter((id): id is string => typeof id === 'string').slice(0, 50)).catch(() => []) : [];
       case 'report-listing': {
         const req = (arg ?? {}) as Partial<ReportListingRequest>;
         if (typeof req.listKey !== 'string' || typeof req.bookId !== 'string' || typeof req.title !== 'string' || typeof req.reason !== 'string')
@@ -376,87 +380,10 @@ async function start() {
           }),
         );
       }
-      case 'inspect-collection':
-        return lists.inspectCollection(String(arg ?? ''));
       case 'add-direct-shard':
         return lists.addDirectShard(String(arg ?? ''), typeof key === 'string' ? key : undefined);
-      case 'pick-publish-source': {
-        if (!window) return false;
-        const kind = arg === 'folder' || arg === 'torrent' || arg === 'import' ? arg : 'torrent';
-        const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-          message:
-            kind === 'folder'
-              ? 'Choose a folder of books to pack into a torrent and list.'
-              : kind === 'torrent'
-                ? 'Choose one or more BitTorrent (.torrent) files.'
-                : 'Choose an open-access catalogue file (OPDS JSON/XML, Project Gutenberg CSV, DOAB CSV, OpenAlex JSON/NDJSON, or arXiv Atom XML).',
-          properties: kind === 'folder' ? ['openDirectory'] : ['openFile', 'multiSelections'],
-          ...(kind === 'torrent' && { filters: [{ name: 'Torrents', extensions: ['torrent'] }] }),
-          ...(kind === 'import' && { filters: [{ name: 'Open-access feeds', extensions: ['json', 'ndjson', 'jsonl', 'xml', 'atom', 'csv'] }] }),
-        });
-        if (canceled || !filePaths.length) return false;
-        try {
-          const collected: Book[] = [];
-          let skipped = 0;
-          let suggestedName: string | undefined;
-          if (kind === 'folder') {
-            const folder = filePaths[0];
-            suggestedName = basename(folder).slice(0, 60);
-            const isBook = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
-            const files = readdirSync(folder, { recursive: true, withFileTypes: true })
-              .filter((f) => f.isFile() && isBook.test(f.name) && !f.name.startsWith('.'))
-              .map((f) => relative(folder, join(f.parentPath, f.name)).split(sep).join('/'))
-              .sort()
-              .map((path) => ({ path, bytes: statSync(join(folder, path)).size }));
-            if (!files.length) return { books: [], skipped: 0, name: suggestedName };
-            async function* blocks() {
-              for (const { path } of files) yield* createReadStream(join(folder, path)) as AsyncIterable<Uint8Array>;
-            }
-            const raw = await torrentOf(basename(folder), files, blocks(), readerTrackers);
-            if (raw.length > MAX_TORRENT) return false;
-            // Save the generated .torrent alongside the folder so the publisher can seed it.
-            await writeFile(join(dirname(folder), basename(folder) + '.torrent'), raw);
-            const parsed = await openTorrent(new Uint8Array(raw));
-            const found = booksIn(parsed, new Map());
-            collected.push(...found.books);
-            skipped += found.skipped.length;
-          } else if (kind === 'torrent') {
-            for (const file of filePaths) {
-              const parsed = await openTorrent(new Uint8Array(await readFile(file)));
-              if (parsed.closed) {
-                skipped++;
-                continue;
-              }
-              const found = booksIn(parsed, new Map());
-              collected.push(...found.books);
-              skipped += found.skipped.length;
-              suggestedName ??= parsed.name.slice(0, 60);
-            }
-          } else {
-            for (const file of filePaths) {
-              const text = await readFile(file, 'utf8');
-              const trimmed = text.trimStart();
-              let res: { books: Book[]; skipped: number };
-              if (trimmed.startsWith('<')) {
-                res = /arxiv\.org\/abs\//i.test(trimmed) ? importArxivAtom(trimmed) : importOpds(trimmed);
-              } else if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-                res = trimmed.includes('"publications"') ? importOpds(trimmed) : trimmed.includes('"open_access"') ? importOpenAlex(trimmed) : importDoab(trimmed);
-              } else {
-                const head = trimmed.slice(0, 300).toLowerCase();
-                res = head.includes('text#') ? importGutenbergCsv(trimmed) : importDoab(trimmed);
-              }
-              collected.push(...res.books);
-              skipped += res.skipped;
-              suggestedName ??= basename(file)
-                .replace(/\.[^.]+$/, '')
-                .slice(0, 60);
-            }
-          }
-          return { books: collected, skipped, ...(suggestedName && { name: suggestedName }) };
-        } catch {
-          return false;
-        }
-      }
+      case 'pick-books':
+        return window ? pickBooks(window, arg === 'folder') : false;
       case 'open-url': {
         if (!isOpenUrl(arg)) return false;
         await shell.openExternal(arg);
@@ -613,7 +540,7 @@ async function start() {
         if (typeof arg !== 'string' || !isFormat(key)) return false;
         try {
           const path = await archive.items.open(arg, key);
-          if (action === 'read-item') return key === 'text' && (await readFile(path, 'utf8'));
+          if (action === 'read-item') return key === 'text' && textOf(new Uint8Array(await readFile(path)));
           if (action === 'open-item') return !(await shell.openPath(path)) || 'app';
           shell.showItemInFolder(path);
           return true;
@@ -648,10 +575,7 @@ async function start() {
         }
       }
       case 'guide':
-        if (arg === 'mirror') return !(await shell.openPath(join(website, 'how-to-host.txt')));
-        if (arg !== 'indexer') return false;
-        await shell.openExternal(indexerGuide);
-        return true;
+        return !(await shell.openPath(join(website, 'how-to-host.txt')));
       default:
         return false;
     }

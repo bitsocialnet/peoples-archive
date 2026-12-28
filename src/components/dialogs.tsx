@@ -10,11 +10,11 @@ import type { Dialog as Content } from '../store.ts';
 import { giveUp } from '../writing.ts';
 import { Act } from './act.tsx';
 import { AddDirectorySourceDialog, CuratorPassDialog, ImportSnapshotDialog, VoteSlotDialog } from './directories.tsx';
-import { AddIndexer, ConnectionSettings, DropList } from './indexing.tsx';
-import { Fact } from './indexers.tsx';
+import { AddCollection, AddCommunity, ConnectionSettings, DropList } from './adding.tsx';
+import { Fact } from './collections.tsx';
 import { Icon } from './graphics.tsx';
 import { DeleteProfile } from './people.tsx';
-import { CollectionDialog, ContinueListDialog, PublishListDialog, ReportListingDialog } from './publishing.tsx';
+import { ReportBook, ShareCollection, isAway } from './sharing.tsx';
 import { Forget, MakeName, Questions, TakeBack } from './talk.tsx';
 
 // `page` tells one content from the next, which starts at the top.
@@ -43,7 +43,7 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
         <p className='hint'>
           {book.btih
             ? 'Every file is checked against the torrent ID below, so it doesn’t matter who sent it.'
-            : 'Open-access file fetched directly over HTTPS from its listed publisher.'}
+            : 'This file comes straight from the site that publishes it.'}
           {!book.listed && ' The archive marks this book as out of copyright in the United States. Other countries can differ.'}
         </p>
         <dl>
@@ -70,7 +70,7 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
                   {file.sha256}
                 </Fact>,
                 <Fact key={format + '-origin'} label='Received'>
-                  {book.btih ? bytes(file.readers) + ' from readers' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`) : 'Direct HTTPS open access'}
+                  {book.btih ? bytes(file.readers) + ' from readers' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`) : 'The site that publishes it'}
                 </Fact>,
               ]
             );
@@ -117,13 +117,13 @@ function Share({ book }: { book: Book }) {
         </p>
       ) : (
         <p>
-          Share your verified copy of <b>{book.title}</b>
-          {` (${book.year}) with BitTorrent peers on this Mac. Sharing stops when you click Stop or quit.`}
+          Share your copy of <b>{book.title}</b>
+          {` (${book.year}) inside the private trial on this Mac. Sharing stops when you click Stop or quit.`}
         </p>
       )}
       <Act className='primary' on='share' value={book.id}>
         <Icon name='upload' />
-        {isPublic(book) ? 'Start sharing' : 'Start seeding'}
+        Start sharing
       </Act>
     </>
   );
@@ -142,12 +142,15 @@ const Remove = ({ book }: { book: Book }) => (
 
 const TrialRunning = ({ library }: { library: Library }) => (
   <>
-    <p>Temporary PKC, IPFS and BitTorrent peers are running on this Mac. The original indexer and its seed have stopped.</p>
-    <p>Quit the app to shut down the trial. Downloaded books and saved catalogues stay on this Mac.</p>
-    <dl>
-      <Fact label='Directory'>{library.title}</Fact>
-      <Fact label='Community public key'>{library.directory}</Fact>
-    </dl>
+    <p>Everything runs on this Mac. The first collection has gone offline, and the others still have its books.</p>
+    <p>Quit the app to end the trial. Books you downloaded stay on this Mac.</p>
+    <details className='technical'>
+      <summary>Technical details</summary>
+      <dl>
+        <Fact label='Community'>{library.title}</Fact>
+        <Fact label='Community public key'>{library.directory}</Fact>
+      </dl>
+    </details>
   </>
 );
 function Connection({ library }: { library: Library }) {
@@ -163,47 +166,52 @@ function Connection({ library }: { library: Library }) {
   };
   return (
     <>
-      <p>Discover signed catalogues through a trusted local PKC node. Your search terms stay on this Mac.</p>
-      <form id='connect' onSubmit={(event) => void connect(event)}>
-        <label>
-          Directory public key
-          <input
-            id='directory'
-            name='directory'
-            required
-            spellCheck={false}
-            maxLength={128}
-            autoComplete='off'
-            placeholder='12D3KooW…'
-            defaultValue={library.directory}
-          />
-        </label>
-        <label>
-          Local PKC RPC
-          <input id='rpc' name='rpc' required type='password' maxLength={320} placeholder='ws://127.0.0.1:port/key' autoComplete='off' />
-        </label>
-        <p className='hint'>The credential lasts for this session. This build uses local BitTorrent peers.</p>
-        <p id='connect-error' className='error' hidden={!refused}>
-          Check the directory key and authenticated local WebSocket address.
-        </p>
-        <button className='primary' disabled={isBusy(library) || library.status === 'syncing'}>
-          Connect and refresh
-        </button>
-      </form>
       {!library.connected && library.trial === 'idle' && (
-        <Act className='secondary trial-button' on='trial'>
-          Start private trial
-        </Act>
+        <>
+          <p>Three collections start on this Mac, and the first one goes offline. Then you find a copy that survived and download it.</p>
+          <Act className='primary trial-button' on='trial'>
+            Start private trial
+          </Act>
+        </>
       )}
+      <details className='technical' open={library.connected || library.trial !== 'idle' || undefined}>
+        <summary>Use my own Bitsocial node</summary>
+        <form id='connect' onSubmit={(event) => void connect(event)}>
+          <label>
+            Community public key
+            <input
+              id='directory'
+              name='directory'
+              required
+              spellCheck={false}
+              maxLength={128}
+              autoComplete='off'
+              placeholder='12D3KooW…'
+              defaultValue={library.directory}
+            />
+          </label>
+          <label>
+            Address of your node, with its key
+            <input id='rpc' name='rpc' required type='password' maxLength={320} placeholder='ws://127.0.0.1:port/key' autoComplete='off' />
+          </label>
+          <p className='hint'>The app forgets the address when you quit. Your searches stay on this Mac.</p>
+          <p id='connect-error' className='error' hidden={!refused}>
+            Check the community key, and that the address of your node starts with ws://127.0.0.1.
+          </p>
+          <button className='primary' disabled={isBusy(library) || library.status === 'syncing'}>
+            Connect
+          </button>
+        </form>
+      </details>
     </>
   );
 }
 
 function describe(content: Content, library: Library): { title: string; body: ReactNode } {
-  if (content.kind === 'proof') return { title: 'File details', body: <Proof {...content} library={library} /> };
-  if (content.kind === 'share') return { title: isPublic(content.book) ? 'Share this book?' : 'Seed this book?', body: <Share {...content} /> };
-  if (content.kind === 'add')
-    return { title: content.talk ? 'Add a community' : 'Add an indexer', body: <AddIndexer address={content.address} talk={content.talk} library={library} /> };
+  if (content.kind === 'proof') return { title: 'Technical details', body: <Proof {...content} library={library} /> };
+  if (content.kind === 'share') return { title: 'Share this book?', body: <Share {...content} /> };
+  if (content.kind === 'add-collection') return { title: 'Add a collection', body: <AddCollection key={content.address} address={content.address} library={library} /> };
+  if (content.kind === 'add-community') return { title: 'Add a community', body: <AddCommunity library={library} /> };
   if (content.kind === 'me') {
     const { me } = library;
     return { title: me && !me.kept ? 'Keep your key safe' : 'Write under a name', body: <MakeName me={me} draft={content.draft} /> };
@@ -211,23 +219,21 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'forget') return { title: 'Remove your key?', body: library.me && <Forget me={library.me} /> };
   if (content.kind === 'asked') return { title: 'One more step', body: <Questions key={JSON.stringify(content.asked)} asked={content.asked} /> };
   if (content.kind === 'take-back') return { title: 'Delete your message?', body: <TakeBack cid={content.cid} /> };
-  if (content.kind === 'drop') return { title: 'Remove this indexer?', body: <DropList list={content.list} /> };
-  if (content.kind === 'continue') return { title: 'Continue this indexer', body: <ContinueListDialog list={content.list} library={library} /> };
-  if (content.kind === 'publish') return { title: 'Publish a list', body: <PublishListDialog library={library} /> };
-  if (content.kind === 'collection') return { title: 'Browse sharded collection', body: <CollectionDialog /> };
-  if (content.kind === 'report-listing') return { title: 'Report this listing', body: <ReportListingDialog book={content.book} library={library} /> };
-  if (content.kind === 'directory-source') return { title: 'Add directory source', body: <AddDirectorySourceDialog /> };
-  if (content.kind === 'import-snapshot') return { title: 'Import BSIP-19 snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };
-  if (content.kind === 'curator-pass') return { title: 'Curator Pass (CPASS)', body: <CuratorPassDialog library={library} /> };
-  if (content.kind === 'vote-slot')
-    return { title: `Vote for /${content.code}/`, body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };
+  if (content.kind === 'drop') return { title: 'Remove this collection?', body: <DropList list={content.list} /> };
+  if (content.kind === 'share-collection')
+    return { title: isAway(content.list) ? 'Bring this collection back' : 'Share this collection', body: <ShareCollection list={content.list} library={library} /> };
+  if (content.kind === 'report-listing') return { title: 'Report a problem', body: <ReportBook book={content.book} library={library} /> };
+  if (content.kind === 'directory-source') return { title: 'Add a source of topics', body: <AddDirectorySourceDialog /> };
+  if (content.kind === 'import-snapshot') return { title: 'Import a snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };
+  if (content.kind === 'curator-pass') return { title: 'Curator Pass', body: <CuratorPassDialog library={library} /> };
+  if (content.kind === 'vote-slot') return { title: 'Vote', body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
   if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };
   if (content.kind === 'remove') return { title: 'Remove this book?', body: <Remove book={content.book} /> };
   if (content.kind === 'connection')
     return library.trial === 'ready'
       ? { title: 'Private trial', body: <TrialRunning library={library} /> }
-      : { title: 'Bitsocial connection', body: <Connection library={library} /> };
+      : { title: 'Private trial', body: <Connection library={library} /> };
   if (content.reason === 'app')
     return {
       title: 'No app for this format',
@@ -237,7 +243,7 @@ function describe(content: Content, library: Library): { title: string; body: Re
     };
   if (content.reason === 'window')
     return { title: 'Couldn’t open this copy', body: <p>The browser didn’t open a new tab, or the saved file has changed. Save it as a file instead.</p> };
-  return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or its digest has changed. Reopen the app and download the book again.</p> };
+  return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or has changed. Reopen the app and download the book again.</p> };
 }
 export function Modal() {
   const content = useApp((s) => s.dialog);
