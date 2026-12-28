@@ -206,6 +206,17 @@ export class Talk {
       },
     );
   }
+  // Publish an arbitrary signed post (used for indexer announcements, takeovers, and listing reports)
+  // through the same challenge/answer pipeline as messages.
+  publishRaw(community: string, post: { title: string; text: string }, onDone?: (step: Extract<Step, { cid: string }>) => void): Promise<Said> {
+    const by = this.env.me();
+    if (!by || !community.trim() || !post.text.trim()) return Promise.resolve({ reason: 'format' });
+    return this.send(
+      by,
+      (network) => network.say(community, { title: post.title.slice(0, 300), text: post.text }, by),
+      (step) => onDone?.(step),
+    );
+  }
   answer(answers: string[]): Promise<Said> {
     const { sending } = this;
     if (!sending?.answered) return Promise.resolve({ reason: 'stopped' });

@@ -24,7 +24,21 @@ The third rule matters. The archive's year is sometimes that of the first volume
 
 ## Format
 
-`peoples-archive/catalogue/3` suits a list of three books or of millions. The built-in catalogue uses it, and so does every list that an [indexer](../indexers/README.md) posts. `peoples-archive/index/1`, which the private trial uses, is older and stops at 256.
+`peoples-archive/catalogue/3` and `peoples-archive/catalogue/4` suit a list of three books or of millions. The built-in catalogue uses `catalogue/3`, and every list that an [indexer](../indexers/README.md) posts uses `catalogue/3` (for BitTorrent-backed items) or `catalogue/4` (adding open-access HTTPS file locators, optional file SHA-256 digests, and DOIs). `peoples-archive/index/1`, which the private trial uses, is older and stops at 256.
+
+## Open-access importers and sharded collections
+
+Build ready-to-publish catalogues (or sharded `peoples-archive/collection/1` sets) from modern open-access and public-domain sources:
+
+```sh
+corepack yarn catalogue:import gutenberg default local/gutenberg --shard-by language
+corepack yarn catalogue:import opds https://standardebooks.org/feeds/opds/all local/standard-ebooks --namespace se
+corepack yarn catalogue:import openalex works.ndjson local/openalex --shard-by year --shard-size 100000
+corepack yarn catalogue:import arxiv feed.xml local/arxiv
+corepack yarn catalogue:import doab doab.csv local/doab
+```
+
+Use `--shard-by size|language|year` and `--shard-size <n>` to split large datasets into independently verifiable shards (`collection.json` + per-shard `manifest.json` and `.part` files) that load smoothly on both Mac and web. Readers can open any hosted `collection.json` or mirrored `manifest.json` directly inside the app via **Indexers → Browse collection** and subscribe only to the shards they want.
 
 **The manifest** is a small JSON file that names the parts.
 

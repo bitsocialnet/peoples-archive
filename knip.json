@@ -1,17 +1,17 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
-    "catalogue/{archive-org,build}.ts",
+    "catalogue/{archive-org,build,import}.ts",
     "cross-app/{actor,check,collect,identity,indexer,infinipedia,relay,snapshot}.ts",
     "desktop/src/{main,preload,store-worker,network-worker,host-worker}.ts",
     "desktop/lab/*.ts",
     "desktop/tests/*.ts",
     "handoff/*.ts",
-    "scripts/{start-dev,check-pinned-versions,icons}.ts",
+    "scripts/{start-dev,check-pinned-versions,icons,export-directory-files}.ts",
     "study/*.ts",
     "profiles/*.test.ts",
     "talk/*.test.ts",
-    "tests/{web,indexers,torrent.test}.ts"
+    "tests/{web,indexers,torrent.test,directories-e2e}.ts"
   ],
   "ignoreBinaries": ["uv"],
   "ignoreDependencies": ["assert", "buffer", "events", "portless"],

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Books, Bridge, Indexing, Library, People, Talking, View } from '../../src/bridge.ts';
+import type { Books, Bridge, DirectoriesBridge, Indexing, Library, People, Talking, View } from '../../src/bridge.ts';
 
 const call = (...args: unknown[]) => ipcRenderer.invoke('archive:action', ...args);
 const library: Library = {
@@ -26,6 +26,29 @@ const indexing: Indexing = {
   check: () => call('check'),
   connections: () => call('connections'),
   setConnections: (connections) => call('set-connections', connections),
+  mirrorList: (key, overrides) => call('mirror-list', key, overrides),
+  exportMirrorDraft: (request) => call('export-mirror-draft', request),
+  continueList: (request) => call('continue-list', request),
+  publishList: (request) => call('publish-list', request),
+  reportListing: (request) => call('report-listing', request),
+  inspectCollection: (url) => call('inspect-collection', url),
+  addDirectShard: (url, sha256) => call('add-direct-shard', url, sha256),
+};
+const directories: DirectoriesBridge = {
+  refresh: (force) => call('directories', 'refresh', [force]),
+  addSource: (input) => call('directories', 'add-source', [input]),
+  toggleSource: (id, enabled) => call('directories', 'toggle-source', [id, enabled]),
+  removeSource: (id) => call('directories', 'remove-source', [id]),
+  followSlot: (sourceId, code, mode) => call('directories', 'follow-slot', [sourceId, code, mode]),
+  resolveWinner: (sourceId, code, choice) => call('directories', 'resolve-winner', [sourceId, code, choice]),
+  setAutoSwitch: (sourceId, code, enabled) => call('directories', 'set-auto-switch', [sourceId, code, enabled]),
+  importSnapshot: (sourceId, rawJson) => call('directories', 'import-snapshot', [sourceId, rawJson]),
+  setPassConfig: (config) => call('directories', 'set-pass', [config]),
+  checkPass: (wallet) => call('directories', 'check-pass', [wallet]),
+  recordVote: (sourceId, code, bundle) => call('directories', 'record-vote', [sourceId, code, bundle]),
+  syncContest: (sourceId, code) => call('directories', 'sync-contest', [sourceId, code]),
+  prepareVote: (sourceId, code, votes) => call('directories', 'prepare-vote', [sourceId, code, votes]),
+  publishVote: (sourceId, code, payload) => call('directories', 'publish-vote', [sourceId, code, payload]),
 };
 const talking: Talking = {
   join: (community) => call('join', community),
@@ -53,6 +76,7 @@ const bridge: Bridge = {
   ...books,
   ...indexing,
   ...talking,
+  directories,
   desktop: {
     trial: () => call('trial'),
     connect: (directory, rpc) => call('connect', { directory, rpc }),
@@ -65,6 +89,8 @@ const bridge: Bridge = {
     saveSite: () => call('save-site'),
     openGuide: (guide) => call('guide', guide),
     openPage: (address) => call('open-page', address),
+    pickPublishSource: (kind) => call('pick-publish-source', kind),
+    openUrl: (url) => call('open-url', url),
     people,
     onSearch: (fn) => void ipcRenderer.on('archive:search', () => fn()),
     onSettings: (fn) => void ipcRenderer.on('archive:settings', () => fn()),

@@ -5,6 +5,7 @@ const pages: [Route, string][] = [
   ['browse', '#browse'],
   ['saved', '#saved'],
   ['indexes', '#indexers'],
+  ['directories', '#directories'],
   ['keep', '#keep'],
   ['people', '#people'],
 ];

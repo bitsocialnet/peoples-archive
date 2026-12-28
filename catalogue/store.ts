@@ -61,12 +61,18 @@ export class Store {
       CREATE TABLE IF NOT EXISTS part (i INTEGER PRIMARY KEY, sha256 TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS book (n INTEGER PRIMARY KEY, id TEXT NOT NULL, title TEXT NOT NULL,
         author TEXT NOT NULL, volume TEXT NOT NULL, year INTEGER NOT NULL, language TEXT NOT NULL, btih BLOB NOT NULL,
-        formats INTEGER NOT NULL, files TEXT NOT NULL);
+        formats INTEGER NOT NULL, files TEXT NOT NULL, doi TEXT NOT NULL DEFAULT '');
       CREATE INDEX IF NOT EXISTS by_year ON book (year, n);
       CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(line, content='', detail=none, columnsize=0,
         prefix='1 2 3', tokenize='unicode61 remove_diacritics 2');
       CREATE TEMP TABLE hidden (n INTEGER PRIMARY KEY);
       CREATE TEMP TABLE other (id TEXT PRIMARY KEY) WITHOUT ROWID;`);
+    // Upgrade older cached SQLite files in place without discarding parts.
+    const cols = this.db.prepare('PRAGMA table_info(book)').all();
+    if (!cols.some((c) => c.name === 'doi')) {
+      this.db.exec("ALTER TABLE book ADD COLUMN doi TEXT NOT NULL DEFAULT '';");
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS by_doi ON book (doi) WHERE doi != '';");
     this.withdrawn = new Set(this.manifest.withdrawn);
     // The parts already here must be the ones this manifest starts with.
     const known = this.db.prepare('SELECT sha256 FROM part ORDER BY i').all();
@@ -86,16 +92,28 @@ export class Store {
   insert(books: readonly Book[]): void {
     const part = this.next;
     if (!part || books.length !== part.count) throw Error('Part integrity');
-    const book = this.prepare('INSERT INTO book VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const book = this.prepare('INSERT INTO book VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const words = this.prepare('INSERT INTO words (rowid, line) VALUES (?, ?)');
     this.db.exec('BEGIN');
     try {
       books.forEach((b, i) => {
-        if (this.withdrawn.has(b.btih)) return;
+        if ((b.btih && this.withdrawn.has(b.btih)) || this.withdrawn.has(b.id)) return;
         const n = this.parts * PART_ROWS + i + 1;
         const formats = b.formats.reduce((all, format) => all | bit(format), 0);
-        book.run(n, b.id, b.title, b.author, b.volume, b.year, b.language, fromHex(b.btih), formats, b.files ? JSON.stringify(b.files) : '');
-        words.run(n, `${b.title} ${b.author} ${b.volume} ${b.year || ''}`);
+        book.run(
+          n,
+          b.id,
+          b.title,
+          b.author,
+          b.volume,
+          b.year,
+          b.language,
+          b.btih ? fromHex(b.btih) : new Uint8Array(0),
+          formats,
+          b.files ? JSON.stringify(b.files) : '',
+          b.doi ?? '',
+        );
+        words.run(n, `${b.title} ${b.author} ${b.volume} ${b.year || ''} ${b.doi ?? ''}`);
       });
       this.prepare('INSERT INTO part VALUES (?, ?)').run(this.parts, part.sha256);
       this.db.exec('COMMIT');
@@ -125,12 +143,14 @@ export class Store {
       .all(after)
       .map((row) => this.row(row));
   }
-  private row({ formats, files, ...row }: Row): StoredBook {
+  private row({ formats, files, doi, ...row }: Row): StoredBook {
+    const rawBtih = row.btih as Uint8Array;
     return {
       ...(row as StoredBook),
-      btih: toHex(row.btih as Uint8Array),
+      btih: rawBtih.length ? toHex(rawBtih) : '',
       formats: formatNames.filter((name) => Number(formats) & bit(name)),
       ...(files ? { files: JSON.parse(String(files)) as ListedFile[] } : {}),
+      ...(doi ? { doi: String(doi) } : {}),
     };
   }
 
@@ -166,10 +186,14 @@ export class Store {
     return this.count('SELECT count(*) AS n FROM book');
   }
 
-  // Every word must match; the last may be unfinished.
+  // Every word must match; the last may be unfinished. A pasted DOI URL strips its prefix.
   private where({ text = '', language = '', period = '', author = '', format = '', whole = false }: Partial<Filters> & { whole?: boolean }, skip?: FacetName) {
+    const cleaned = text
+      .trim()
+      .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
+      .replace(/^doi:\s*/i, '');
     const terms =
-      text
+      cleaned
         .normalize('NFC')
         .toLowerCase()
         .match(/[\p{L}\p{N}\p{M}\p{Co}]+/gu)

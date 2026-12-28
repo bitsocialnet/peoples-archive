@@ -42,6 +42,18 @@ export async function send(draft: Draft): Promise<void> {
 }
 export const takeBack = (cid: string): Promise<void> => follow(cid, () => bridge.takeBack(cid));
 export const reply = (answers: string[]): Promise<void> => follow(useWriting.getState().sending, () => bridge.answer(answers));
+// Run any community publish action (continuing/publishing an indexer list or reporting a listing)
+// through the same challenge/answer dialog flow as messages.
+export async function runSigned<T extends Said>(key: string, work: () => Promise<T>): Promise<T> {
+  useWriting.setState({ sending: key, problem: undefined });
+  const said = await work().catch((): T => ({ reason: 'worker' }) as T);
+  if ('asked' in said) {
+    commit({ dialog: { kind: 'asked', asked: said.asked } });
+    return said;
+  }
+  useWriting.setState({ sending: '' });
+  return said;
+}
 // Closing the question means the message is not sent. It stays in its box.
 export function giveUp(): void {
   if (!useWriting.getState().sending) return;

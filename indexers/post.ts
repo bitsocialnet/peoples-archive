@@ -59,10 +59,11 @@ export function agree(post: Post, text: string): Manifest {
   return manifest;
 }
 
-export type Fetching = { text: (cid: string) => Promise<string>; signal?: AbortSignal };
-async function fetchBytes(url: string, bytes: number, signal?: AbortSignal): Promise<Bytes> {
+export type Fetching = { text: (cid: string) => Promise<string>; signal?: AbortSignal; fetch?: typeof fetch };
+async function fetchBytes(url: string, bytes: number, signal?: AbortSignal, customFetch?: typeof fetch): Promise<Bytes> {
   const limit = AbortSignal.timeout(60_000);
-  const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: signal ? AbortSignal.any([signal, limit]) : limit });
+  const fetcher = customFetch ?? fetch;
+  const response = await fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: signal ? AbortSignal.any([signal, limit]) : limit });
   if (!response.ok || !response.body) throw Error('network');
   const data = new Uint8Array(bytes);
   let at = 0;
@@ -96,25 +97,26 @@ async function firstOf(tries: (() => Promise<Bytes>)[], digest: string): Promise
 }
 const folders = (post: Post) => (post.at ?? []).filter((place) => place.startsWith('https:'));
 
-export async function getManifest(post: Post, { text, signal }: Fetching): Promise<string> {
+export async function getManifest(post: Post, { text, signal, fetch: customFetch }: Fetching): Promise<string> {
   if (post.list !== undefined) return manifestOf(post);
   const { sha256: digest, bytes, at } = post;
   const tries = at.map(
-    (place) => () => (place.startsWith('ipfs:') ? text(place.slice(5)).then((t) => new TextEncoder().encode(t)) : fetchBytes(place + 'manifest.json', bytes, signal)),
+    (place) => () =>
+      place.startsWith('ipfs:') ? text(place.slice(5)).then((t) => new TextEncoder().encode(t)) : fetchBytes(place + 'manifest.json', bytes, signal, customFetch),
   );
   return new TextDecoder('utf-8', { fatal: true }).decode(await firstOf(tries, digest));
 }
-export async function getPart(post: Post, manifest: Manifest, index: number, { text, signal }: Fetching): Promise<Bytes> {
+export async function getPart(post: Post, manifest: Manifest, index: number, { text, signal, fetch: customFetch }: Fetching): Promise<Bytes> {
   const part = manifest.parts.at(index);
   if (!part || part.bytes > MAX_PART_BYTES) throw Error('format');
   const { sha256: digest, bytes, cid } = part;
   if (post.list !== undefined) return firstOf([() => Promise.resolve(fromBase64(post.list))], digest);
-  const tries = folders(post).map((base) => () => fetchBytes(`${base}${digest}.part`, bytes, signal));
+  const tries = folders(post).map((base) => () => fetchBytes(`${base}${digest}.part`, bytes, signal, customFetch));
   if (cid) tries.push(async () => fromBase64(await text(cid)));
   return firstOf(tries, digest);
 }
-export const getPack = (post: Post, pack: Pick<Pack, 'sha256' | 'bytes'>, signal?: AbortSignal): Promise<Bytes> =>
+export const getPack = (post: Post, pack: Pick<Pack, 'sha256' | 'bytes'>, signal?: AbortSignal, customFetch?: typeof fetch): Promise<Bytes> =>
   firstOf(
-    folders(post).map((base) => () => fetchBytes(`${base}${pack.sha256}.covers`, pack.bytes, signal)),
+    folders(post).map((base) => () => fetchBytes(`${base}${pack.sha256}.covers`, pack.bytes, signal, customFetch)),
     pack.sha256,
   );

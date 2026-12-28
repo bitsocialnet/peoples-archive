@@ -46,7 +46,7 @@ Here First Editions is gone. Its signed announcement is still on Bitsocial, but 
 
 Your last verified copy of each catalogue stays searchable offline. **Seed book** shares a book you have downloaded, for up to 24 hours, so the next reader can get it from you.
 
-**Add an indexer** takes the address of any Bitsocial community and shows the book lists posted there. The app says whether the community is made for book lists, judging by its own settings and posts, and leaves the choice to you. You decide which lists to search and in what order. You can turn off or remove any of them, including the built-in one. **To publish a list of your own, follow the [indexer guide](indexers/README.md).**
+**Add an indexer** takes the address of any Bitsocial community and shows the book lists posted there. The app says whether the community is made for book lists, judging by its own settings and posts, and leaves the choice to you. You decide which lists to search and in what order. You can turn off or remove any of them, including the built-in one. From the same page you can **Publish a list** directly from `.torrent` files or open-access feeds, **Browse collection** to subscribe to individual shards of a hosted `collection.json` (verified by SHA-256), **Mirror** any followed catalogue for offline backup, or **Continue list** to republish an offline indexer under your own key. Under **Directories**, BSIP-19 slots (`/books/`, `/textbooks/`, `/papers/`, `/comics/`, `/reference/`) discover communities through live BSIP-18 (`CPASS`) pubsub voting or any third-party directory URL you add, merging lists from the top three ranked communities without needing a central repository. **To publish or mirror from the command line, follow the [indexer guide](indexers/README.md).**
 
 ## What Readers Say
 
@@ -169,10 +169,9 @@ You can replay two of them in a browser without installing anything. Download [c
 
 ## What Is Missing
 
-- **A public community.** Someone has to run the first one, and at least two people should publish lists in it. Everything about indexers, messages and profiles is tested on private networks only.
+- **A public community and deployed `CPASS` contract.** Someone has to run the first public community and deploy the `CPASS` MintPass contract (see [the pass deployment checklist](research/proposals.md#3-the-peoples-archive-pass)). Directories work without `bitsocialnet/lists` via live BSIP-18 pubsub voting, though `corepack yarn directories:export` can also generate optional static Format 1 files. Everything about indexers, messages, live voting, and profiles is tested on private networks only.
 - **Seeders.** Browsers can't connect to most home computers. A few people with servers have to run a [seeder](profiles/README.md#in-a-browser).
 - **More readers sharing.** In our tests every public book came from archive.org, because no reader was sharing it. **Share book** changes that one book at a time.
-- **Restarting an indexer in one click.** Anyone may take over with the [indexer tool](indexers/README.md), but not yet from the app.
 - **Routers and trackers that don't share a company.** All five routers and one of the two trackers are behind Cloudflare.
 - **Other platforms.** Windows and Linux are not built.
 - **Independent people.** No one outside the project has run an indexer, and [no study with readers](research/field-study.md) has taken place.
@@ -203,8 +202,9 @@ Search stays on your computer. Downloading or seeding over BitTorrent shows your
 
 | Folder | What is in it |
 | --- | --- |
-| [catalogue](catalogue/README.md) | The public-domain catalogue: where it comes from, its rules and its format |
-| [indexers](indexers/README.md) | The tool and guide for publishing a book list, and how the apps read one |
+| [catalogue](catalogue/README.md) | The public-domain catalogue, `catalogue/4` open-access format, sharding, and OA importers |
+| [directories](directories/) | BSIP-19 Format 1 directory slots, pluggable directory sources, and BSIP-18 `CPASS` voting |
+| [indexers](indexers/README.md) | The tool and guide for publishing, mirroring, and continuing a book list, and how the apps read one |
 | [profiles](profiles/README.md) | Profiles that people host themselves |
 | [talk](talk/) | Messages about books: which book one is about, the key that people write with, and sending them |
 | [src](src/) | The interface, shared by the Mac app and the web app |
@@ -227,7 +227,10 @@ The interface uses React, Vite and strict TypeScript, like the other Bitsocial a
 | `corepack yarn test:offline` | Turns the website off and checks that the installed app and a mirror still work |
 | `corepack yarn test:profiles` | Runs profiles on several nodes on this Mac, with their owners going offline |
 | `corepack yarn test:talk` | Writes, answers and deletes messages in Chrome, on a phone-sized page and in the Mac app, all on this Mac. Needs `electron:build` first |
-| `corepack yarn indexer` | Makes and posts a book list |
+| `corepack yarn test:directories` | Exercises decentralized BSIP-19 Directories, `CPASS` config, pluggable sources, Mirror `.zip` export, in-app OPDS publishing, and the sharded `collection.json` picker in Chrome |
+| `corepack yarn catalogue:import` | Builds `catalogue/4` lists or sharded collections from Gutenberg, OPDS, OpenAlex, arXiv, or DOAB |
+| `corepack yarn directories:export` | Exports optional static BSIP-19 Format 1 files and the BSIP-18 `CPASS` criteria manifest |
+| `corepack yarn indexer` | Makes, checks, mirrors, continues and posts a book list |
 | `corepack yarn icons` | Draws the web app’s icons again from `public/mark.svg` |
 | `corepack yarn type-check`, `lint`, `format`, `knip` | Checks and formats the code |
 

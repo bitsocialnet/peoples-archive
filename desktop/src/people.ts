@@ -251,6 +251,12 @@ export class People {
   }
   usage = async (): Promise<Usage | false> => (this.state === 'on' && this.node ? this.node.kubo.usage() : false);
 
+  async pinIpfs(text: string): Promise<string> {
+    await this.open();
+    if (!this.node) throw Error('ipfs');
+    return this.node.kubo.addText(text);
+  }
+
   keyFile(): { name: string; text: string } | undefined {
     const writer = this.writer();
     return writer && keyFile(writer);

@@ -1,7 +1,8 @@
-import { isFormat } from '../../catalogue/format.ts';
+import { isDirectBook, isFormat } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import { facetNames, isOrder } from '../../catalogue/store.ts';
 import type { FacetName, Filters } from '../../catalogue/store.ts';
+import { DirectoryRegistry } from '../../directories/registry.ts';
 import type { Facets, FoundBooks, IndexInfo, Job, Message, View } from '../../src/bridge.ts';
 import { sizesIn } from '../../src/lib/formats.ts';
 import type { FileLists, Sizes } from '../../src/lib/formats.ts';
@@ -20,6 +21,7 @@ import type { Trial } from './trial.ts';
 
 // Books from the built-in catalogue are named after their archive.org item.
 const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format', 'size', 'disk'];
+const emptyDirectories = new DirectoryRegistry({ save: () => {}, changed: () => {} }).view();
 // The interface's requests arrive over IPC, so nothing about them is taken for granted.
 type Unchecked = Record<string, unknown>;
 type Task = { abort: AbortController; done: Promise<unknown> };
@@ -94,12 +96,13 @@ export class Controller {
       me: this.people?.me ?? null,
       saved: [
         ...this.library.rows().map((row) => ({ ...row, canSeed: !!this.activeSwarm(row.id) })),
-        ...this.items.rows().map(({ book, files, lists }) => ({ ...toPublicBook(book), lists, files, canSeed: true })),
+        ...this.items.rows().map(({ book, files, lists }) => ({ ...toPublicBook(book), lists, files, canSeed: !isDirectBook(book) })),
       ],
       damaged: this.library.damaged + this.items.damaged,
       job: this.job,
       problem: this.problem,
       people: this.people?.view() ?? null,
+      directories: this.shelf?.directories.view() ?? emptyDirectories,
     };
   }
   update(): void {

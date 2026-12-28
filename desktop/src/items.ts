@@ -8,9 +8,22 @@
 // A torrent from another indexer can hold several books. Then the folder is
 // named after the book’s ID, which is the torrent ID with a number.
 import { createHash } from 'node:crypto';
-import { constants, cpSync, createReadStream, existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { bookOnly, endings, isFormat, validBook } from '../../catalogue/format.ts';
+import {
+  constants,
+  cpSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { bookOnly, endings, isDirectBook, isFormat, validBook } from '../../catalogue/format.ts';
 import type { Book, Format } from '../../catalogue/format.ts';
 import type { SavedFile, SavedFiles } from '../../src/bridge.ts';
 import { MAX_TORRENT, readTorrent } from '../../src/lib/torrent.ts';
@@ -21,8 +34,9 @@ import type { Report } from './library.ts';
 // `lists` are the lists that had the book when it was saved.
 type Saved = { book: Book; files: SavedFiles; lists?: string[]; folder: string };
 const formatsOf = (files: SavedFiles) => Object.keys(files).filter(isFormat);
-const folderOf = ({ id, btih, files }: Book) => (files ? id : btih);
+const folderOf = ({ id, btih, files }: Book) => (btih ? (files ? id : btih) : createHash('sha256').update(id).digest('hex').slice(0, 40));
 const listedPath = ({ files }: Book, format: Format) => files?.find((f) => f.format === format)?.path;
+const MAX_DIRECT_BYTES = 2 * 1024 ** 3;
 // What the worker needs to find each format: the path in the list, if there is one.
 const wanted = (book: Book, formats: Format[]) => Object.fromEntries(formats.map((f) => [f, listedPath(book, f) ?? null]));
 // On a Mac this shares the data on disk until either copy changes.
@@ -107,22 +121,90 @@ export class Items {
     if (!validBook(book) || !book.formats.includes(format)) throw Error('integrity');
     const known = this.saved.get(book.id);
     if (known?.files[format]) throw Error('Unavailable');
-    const same = known?.book.btih === book.btih ? known : undefined;
+    const same = known && known.book.id === book.id && known.book.btih === book.btih ? known : undefined;
     const stage = mkdtempSync(join(ensure(this.home), '.receive-'));
     try {
       const folder = join(stage, 'item');
       if (same) clone(same.folder, folder);
       else ensure(folder);
-      const { path, bytes, sha256, archive, readers } = await job(
-        this.runtime,
-        'public.py',
-        folder,
-        { action: 'fetch', book: { id: book.id, btih: book.btih }, files: wanted(book, [format]), trackers },
-        { idle: 120000, report, signal },
-      );
-      signal.throwIfAborted();
-      if (typeof path !== 'string' || typeof sha256 !== 'string' || !count(bytes) || !count(archive) || !count(readers)) throw Error('integrity');
-      const file: SavedFile = { path, bytes, sha256, archive, readers };
+      let file: SavedFile;
+      if (isDirectBook(book)) {
+        const listed = book.files?.find((f) => f.format === format);
+        if (!listed?.url) throw Error('format');
+        report({ event: 'connecting' });
+        const reply = await fetch(listed.url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!reply.ok || !reply.body) throw Error(reply.status === 404 || reply.status === 403 ? 'gone' : 'network');
+        const expected = Number(reply.headers.get('content-length')) || listed.bytes || 0;
+        if (expected > MAX_DIRECT_BYTES) throw Error('size');
+        const dest = join(folder, listed.path);
+        mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
+        const out = createWriteStream(dest, { mode: 0o600 });
+        let writeError: Error | undefined;
+        out.on('error', (err) => {
+          writeError ??= err;
+        });
+        const hash = createHash('sha256');
+        let bytes = 0;
+        if (expected) report({ event: 'found', bytes: expected });
+        const reader = reply.body.getReader();
+        try {
+          for (;;) {
+            if (writeError) throw writeError;
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (writeError) throw writeError;
+            bytes += value.length;
+            if (bytes > MAX_DIRECT_BYTES) throw Error('size');
+            hash.update(value);
+            if (!out.write(value)) {
+              await new Promise<void>((resolve, reject) => {
+                if (writeError) return reject(writeError);
+                const onDrain = () => {
+                  out.off('error', onErr);
+                  resolve();
+                };
+                const onErr = (err: Error) => {
+                  out.off('drain', onDrain);
+                  reject(err);
+                };
+                out.once('drain', onDrain);
+                out.once('error', onErr);
+              });
+            }
+            report({ event: 'progress', done: bytes, total: Math.max(expected, bytes), readers: 0 });
+          }
+          if (writeError) throw writeError;
+          await new Promise<void>((resolve, reject) => {
+            if (writeError) return reject(writeError);
+            const onErr = (err: Error) => reject(err);
+            out.once('error', onErr);
+            out.end(() => {
+              out.off('error', onErr);
+              if (writeError) reject(writeError);
+              else resolve();
+            });
+          });
+        } catch (error) {
+          await reader.cancel().catch(() => {});
+          out.destroy();
+          throw error;
+        }
+        signal.throwIfAborted();
+        const digest = hash.digest('hex');
+        if (listed.sha256 && digest !== listed.sha256) throw Error('integrity');
+        file = { path: listed.path, bytes, sha256: digest, archive: bytes, readers: 0 };
+      } else {
+        const { path, bytes, sha256, archive, readers } = await job(
+          this.runtime,
+          'public.py',
+          folder,
+          { action: 'fetch', book: { id: book.id, btih: book.btih }, files: wanted(book, [format]), trackers },
+          { idle: 120000, report, signal },
+        );
+        signal.throwIfAborted();
+        if (typeof path !== 'string' || typeof sha256 !== 'string' || !count(bytes) || !count(archive) || !count(readers)) throw Error('integrity');
+        file = { path, bytes, sha256, archive, readers };
+      }
       checkFile(folder, book, format, file);
       const record = bookOnly(book);
       const files: SavedFiles = { ...same?.files, [format]: file };
@@ -134,7 +216,7 @@ export class Items {
       if (existsSync(destination)) renameSync(destination, join(stage, 'previous'));
       renameSync(folder, destination);
       this.saved.set(book.id, { book: record, files, lists, folder: destination });
-      return { bytes, archive, readers };
+      return { bytes: file.bytes, archive: file.archive, readers: file.readers };
     } finally {
       rmSync(stage, { recursive: true, force: true });
     }
@@ -143,7 +225,7 @@ export class Items {
   // Share a clone, so nothing BitTorrent does can change the saved copy.
   async share(id: string, trackers: string[], report: Report, signal: AbortSignal) {
     const saved = this.saved.get(id);
-    if (!saved) throw Error('Unknown book');
+    if (!saved || isDirectBook(saved.book)) throw Error('Unknown book');
     const formats = formatsOf(saved.files);
     for (const format of formats) await this.open(id, format);
     const stage = mkdtempSync(join(this.home, '.seed-'));

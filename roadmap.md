@@ -23,10 +23,11 @@ Last reviewed December 27, 2026.
 | Pages hosted at home, in browsers | Seeders with a public address pass them on | Software exists. [How it works](profiles/README.md#in-a-browser) | Several people who run a seeder, none of them on Forge servers |
 | Writing about books | Messages and replies on a book's page, in any community that the reader adds | **Built** in both apps. Tested on a private network, in the engines of Chrome, Safari and Firefox | The first public community |
 | A name in the web app | A key that the person makes on their first message, and keeps in a file. The Mac app can turn it into a profile | **Built** | |
-| Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Slots such as `/fiction/` that communities compete for | Not started | Decision 1, and approval to change `bitsocialnet/lists` |
-| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | Holders vote on each slot, and skip captchas where a community allows it | [Rehearsed on one Mac](research/proposals.md#what-we-rehearsed). Nothing deployed | Decisions 2 and 4 |
-| Taking over an indexer | Continue a list that went offline, in one click | Not started. The tool can already publish any list again | |
-| Reports and rules | Report one listing, and a short policy for our defaults | Not started | Legal advice on the policy |
+| Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Decentralized starter slots (`/books/`, `/textbooks/`, `/papers/`, `/comics/`, `/reference/`), top-3 list merging, change-of-winner notices, and optional pluggable BSIP-19 Format 1 HTTPS sources (no `bitsocialnet/lists` GitHub repo required) | **Built** in both apps, with shipped local slots, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities (and optional `bitsocialnet/lists` mirror if desired) |
+| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 `Ballot` signing, and live `@bitsocial/pubsub-voting` gossipsub tallies & nominations over the Bitsocial node | **Built** in both apps (configurable contract/RPC for testnet/mainnet; verified in two-peer pubsub tests) | Tom deploys the MintPass `CPASS` contract (see [proposals.md](research/proposals.md#3-the-peoples-archive-pass)), adds a mint page, and finalizes BSIP-19 tally rules (Decision 4) |
+| Taking over an indexer & in-app publishing | Publish lists from folders, `.torrent` files, or open-access feeds; export verified mirrors; continue any offline indexer under your own key (with Kubo IPFS pinning on Mac) | **Built** in both apps and `corepack yarn indexer` | |
+| Open-access catalogues & sharding | `catalogue/4` direct open-access HTTPS locators with SHA-256 & DOI search, sharded collections (`collection.json`), in-app **Browse collection** shard picker, and importers for Gutenberg, OPDS 1.2/2.0, OpenAlex, arXiv, and DOAB | **Built** in both apps and `corepack yarn catalogue:import` | |
+| Reports and rules | Report one listing to its indexer’s community, and a short policy for our defaults | **Report flow built** in both apps; policy waits on review | Legal advice on the policy |
 | Installers | A signed Mac app, then Windows and Linux | Not started | An Apple Developer ID |
 
 ## Rules we have settled
@@ -46,7 +47,7 @@ Last reviewed December 27, 2026.
 - **Each Bitsocial client has its own default communities, directories and pass**, so that groups of users don't mix too much. Any community can still be opened by its address from any client.
 - **Only the People's Archive pass counts in our directories.** It is for voting, and for posting without a captcha in communities that accept it. It never changes searching, downloading, reading, speed or the order of results.
 - **The pass pays for the work of Tom and Rinse**, through the Safe they already use for .bso fees. That Safe is theirs and not Forge's. A lawyer looks at this before anything is deployed.
-- The namespace uses [format 1 of BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md#format-1). Rankings live in `bitsocialnet/lists` and a copy ships inside the app, so slots open when GitHub does not.
+- The namespace uses [format 1 of BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md#format-1), with **no required dependency on `bitsocialnet/lists`**. Starter slots ship inside the app and discover nominated communities directly over live BSIP-18 (`@bitsocial/pubsub-voting`) gossipsub topics; anyone can also add third-party BSIP-19 HTTPS directory sources in-app or export static files with `corepack yarn directories:export`.
 - **The app reads lists from the first three communities in a slot, in rank order, and merges them.** Losing the winner then costs no books. A community that cannot be reached is skipped for new lists, and its last verified lists stay searchable.
 - The slot still opens one community, the winner, for reading and writing posts. Links and subscriptions name a community by its address.
 - Votes are shown from day one. They do not pick the winner until BSIP-19 settles how a live count becomes a ranking.
@@ -76,7 +77,7 @@ Last reviewed December 27, 2026.
 
 ## Decisions still open
 
-1. **Which slots?** `/fiction/` and `/papers/` are the examples so far. The first catalogue covers every subject, so it needs a general slot such as `/books/`, or has to be split.
+1. **Which slots?** Shipped starter slots are `/books/`, `/textbooks/`, `/papers/`, `/comics/`, and `/reference/` (exportable via `corepack yarn directories:export` if we also publish a static mirror). Confirm starter slots before mainnet `CPASS` voting starts.
 2. **What does the pass cost?** It is called People's Archive Curator Pass. [Proposed](research/proposals.md#3-the-peoples-archive-pass): symbol `CPASS`, and $30 a year or $60 for three. None of this can change after deployment.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
@@ -97,7 +98,7 @@ Last reviewed December 27, 2026.
 1. ~~The catalogue, downloads, formats, covers, public indexers, offline use, mirrors, and self-hosted profiles.~~ Done on December 27, 2026.
 2. The first test on the public network: one community, one indexer and one profile, with a seeder that is not on a Forge server. **Next, after Tom's approval.**
 3. ~~Writing about books from the Mac app and the web app.~~ Done on December 27, 2026.
-4. Directories, our pass and voting, and reports.
+4. ~~Directories, live BSIP-18 pass voting client, indexer takeover/mirroring, sharded OA collections, and reports.~~ Software done on December 27, 2026; waiting on `CPASS` contract deployment and legal policy review.
 5. Installers, policy, and a test with people outside the project.
 
 Announce it when a stranger can install the app or open the site, find a book, read it, make a profile and reply to someone.

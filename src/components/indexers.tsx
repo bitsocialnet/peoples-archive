@@ -1,7 +1,9 @@
 // Who publishes the lists, what the app knows about each one, and which ones it uses.
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { BUILT_IN } from '../../catalogue/format.ts';
-import { day, number, short } from '../lib/format.ts';
+import type { MirrorOutcome } from '../bridge.ts';
+import { day, number, plural, short } from '../lib/format.ts';
 import { linkTo } from '../lib/address.ts';
 import { isList, labels, subjectId } from '../lib/library.ts';
 import type { Indexer, Library, List } from '../lib/library.ts';
@@ -36,7 +38,7 @@ const states: Partial<Record<List['status'], string>> = {
   broken: 'This list couldn’t be loaded. Reopen the app to try again.',
 };
 
-function ListFacts({ list: { key, created, rights, from } }: { list: List }) {
+function ListFacts({ list: { key, created, rights, from, directUrl } }: { list: List }) {
   const mac = useApp((s) => s.mac);
   return (
     <dl>
@@ -57,6 +59,8 @@ function ListFacts({ list: { key, created, rights, from } }: { list: List }) {
           <Fact label='Bitsocial post'>{from.post}</Fact>
           {from.sha256 && <Fact label='SHA-256'>{from.sha256}</Fact>}
         </>
+      ) : directUrl ? (
+        <Fact label='Direct mirror / shard'>{directUrl}</Fact>
       ) : (
         <Fact label='Comes from'>{`The app itself. Its books are on ${key}.`}</Fact>
       )}
@@ -72,9 +76,31 @@ const TrialFacts = ({ indexer: i }: { indexer: Trial }) => (
     <Fact label='Catalogue SHA-256'>{i.sha256}</Fact>
   </dl>
 );
-// Order, on or off, and remove. The list that comes with the app is no exception.
+// Order, on or off, mirror, continue, share link, and remove. The list that comes with the app is no exception.
 function Manage({ list, at, of }: { list: List; at: number; of: number }) {
-  const { key, name, on } = list;
+  const { key, name, on, status, from } = list;
+  const [mirrorMsg, setMirrorMsg] = useState('');
+  const [mirroring, setMirroring] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const offline = status === 'network' || status === 'gone';
+
+  const saveMirror = async () => {
+    if (!bridge.mirrorList) return;
+    setMirroring(true);
+    setMirrorMsg('');
+    const res = await bridge.mirrorList(key).catch((): MirrorOutcome => ({ ok: false, reason: 'worker' }));
+    setMirroring(false);
+    if (res.ok) setMirrorMsg(`Saved mirror (${plural(res.count ?? list.count, 'book')}${res.missingParts ? `, ${res.missingParts} parts missing` : ''}).`);
+    else if (res.reason !== 'cancelled') setMirrorMsg('Wait for the list to finish loading before mirroring.');
+  };
+
+  const copyLink = async () => {
+    if (!from) return;
+    await navigator.clipboard?.writeText(linkTo(from.community)).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <div className='manage'>
       {of > 1 && (
@@ -91,9 +117,32 @@ function Manage({ list, at, of }: { list: List; at: number; of: number }) {
         <input type='checkbox' role='switch' checked={on} onChange={({ target }) => void bridge.turn(key, target.checked)} aria-label={'Use ' + name} />
         {on ? 'On' : 'Off'}
       </label>
+      {bridge.continueList && (
+        <Act className={offline ? 'secondary' : 'quiet'} on='continue-list' value={key} aria-label={'Continue ' + name}>
+          <Icon name='upload' />
+          Continue list
+        </Act>
+      )}
+      {bridge.mirrorList && (
+        <button type='button' className='quiet' disabled={mirroring} onClick={() => void saveMirror()} aria-label={'Mirror ' + name}>
+          <Icon name='download' />
+          {mirroring ? 'Mirroring…' : 'Mirror'}
+        </button>
+      )}
+      {from && (
+        <button type='button' className='quiet' onClick={() => void copyLink()} aria-label={'Copy link to ' + name}>
+          <Icon name={copied ? 'check' : 'copy'} />
+          {copied ? 'Copied' : 'Share link'}
+        </button>
+      )}
       <Act className='quiet' on='ask-drop' value={key} aria-label={'Remove ' + name}>
         Remove
       </Act>
+      {mirrorMsg && (
+        <span className='hint' role='status'>
+          {mirrorMsg}
+        </span>
+      )}
     </div>
   );
 }
@@ -181,6 +230,22 @@ export function Indexers({ shown: { library, indexers, selection } }: { shown: S
           <Act className='primary' on='add-indexer'>
             <Icon name='plus' />
             Add an indexer
+          </Act>
+          {bridge.publishList && (
+            <Act className='secondary' on='publish-indexer'>
+              <Icon name='upload' />
+              Publish a list
+            </Act>
+          )}
+          {bridge.inspectCollection && (
+            <Act className='secondary' on='browse-collection'>
+              <Icon name='books' />
+              Browse collection
+            </Act>
+          )}
+          <Act className='quiet' on='directories'>
+            <Icon name='compass' />
+            Browse directories
           </Act>
           {lists.some((l) => l.from) && (
             <Act className='quiet' on='check-lists'>
