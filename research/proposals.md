@@ -50,12 +50,11 @@ Tom chose **People's Archive Curator Pass** on December 27, 2026. It says whose 
 
 ### Where the money goes (decided)
 
-Tom decided on December 27, 2026 that the pass funds him and Rinse, through the Safe they already use for .bso fees. The Safe belongs to them and not to Forge, so the project still doesn't depend on the company. The payout address can be moved later, by that Safe alone.
+Tom decided on December 27–28, 2026 that the pass always funds him and Rinse through the Safe they already use for .bso fees. That Safe belongs to Tom and Rinse (not Forge), so no separate Safe is needed. The payout address can still be moved later by that Safe alone.
 
-Two things to settle before deployment:
+One thing to settle before deployment:
 
 - **Legal advice.** Whoever earns from a library is an easier target than a library that nobody earns from. Courts in the United States look at that when they decide who answers for other people's infringement. Our own list has only public-domain books, but anyone can publish another list.
-- **A Safe of its own, with the same signers.** It costs one small transaction. If anyone ever goes after this project's income, the money from .bso names and the other passes is not in the same place.
 
 ### What we rehearsed
 
@@ -76,7 +75,7 @@ On December 27, 2026, on a copy of MintPass at `38181a4`, on chains that existed
 
 **Checklist for Tom before public `CPASS` launch (external to this repo):**
 
-1. Complete legal review and decide whether to create a dedicated Safe with the same signers for `CPASS` proceeds.
+1. Complete legal review (`CPASS` proceeds go to Tom and Rinse's existing Safe).
 2. Confirm final `CPASS` pricing/plans and add the entry to [`bitsocialnet/mintpass`](https://github.com/bitsocialnet/mintpass) (`deploy/config.ts`).
 3. Deploy the MintPass contract (first on a testnet such as Base Sepolia, then mainnet) and set its deployed address & chain ID in `CURATOR_PASS` (`directories/shipped.ts`) — until then, testers can paste any testnet contract address directly in **Directories → Curator Pass (CPASS)**.
 4. Publish a purchase/mint page for buying a pass (or link to the MintPass UI).
