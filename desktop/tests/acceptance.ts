@@ -46,7 +46,7 @@ async function exercise(session: Session) {
     await button('Library').click();
   };
   if (mode === 'offline') {
-    await page.getByText('Offline catalogues', { exact: true }).waitFor();
+    await page.getByText('Saved collections', { exact: true }).waitFor();
     await expectText(page.locator('#heading'), 'On this Mac');
     assert.equal(await results.count(), 1);
     await capture('saved');
@@ -63,17 +63,17 @@ async function exercise(session: Session) {
   assert.equal(await page.locator('.publisher').count(), 3);
   assert.equal(await page.locator('.publisher .verified').count(), 2);
   assert.equal(await page.locator('.publisher .unavailable').count(), 1);
-  await expectText(page.locator('#footer'), '2 of 3 catalogues verified');
+  await expectText(page.locator('#footer'), '2 of 3 collections online');
   await capture('browse');
-  await page.locator('#nav [data-value=indexes]').click();
-  const gone = page.locator('.indexer', { hasText: 'First Editions' });
-  await expectText(gone, 'could not be retrieved');
-  assert.equal(await gone.getByRole('button', { name: 'Browse' }).count(), 0);
-  assert.equal(await page.locator('.indexer:not(.away)').count(), 2);
-  await capture('indexers');
+  await page.locator('#nav [data-value=collections]').click();
+  const gone = page.locator('.collection', { hasText: 'First Editions' });
+  await expectText(gone, 'can’t be fetched');
+  assert.equal(await gone.getByRole('button').count(), 0);
+  assert.equal(await page.locator('.collection:not(.away)[data-key^="12D3"]').count(), 2);
+  await capture('collections');
   await gone.locator('summary').click();
-  await expectText(gone, 'Publisher key');
-  // The home page counts how many indexers list each edition.
+  await expectText(gone, 'Key of who shared it');
+  // The home page counts how many collections list each edition.
   await button('People’s Archive, home').click();
   await expectText(page.locator('.home'), 'How safe is the library?');
   await capture('home');
@@ -82,10 +82,10 @@ async function exercise(session: Session) {
   assert.equal(await results.count(), 2);
   await search.fill('frankenstein 1818');
   assert.equal(await results.count(), 1);
-  const select = page.getByRole('combobox', { name: 'Catalogue source' });
+  const select = page.getByRole('combobox', { name: 'Get it from' });
   assert.equal(await select.locator('option').count(), 2);
   await select.selectOption({ label: 'Riverbank Books' });
-  await button('File details').click();
+  await button('Technical details').click();
   await expectText(page.locator('#modal'), 'Riverbank Books');
   await button('Close').click();
   await search.fill('gutenberg 46');
@@ -97,7 +97,7 @@ async function exercise(session: Session) {
   await expectText(card, 'Gutenberg #42324');
   assert.equal(await select.locator('option').count(), 1);
   assert.equal(await select.locator('option:checked').innerText(), 'Northstar Library');
-  await button('Verify source').click();
+  await button('Technical details').click();
   await expectText(page.locator('#modal'), pin);
   await capture('source');
   await button('Close').click();
@@ -109,7 +109,7 @@ async function exercise(session: Session) {
   await resize(session, width, height);
   await button('Download with BitTorrent').click();
   await button('Read book').waitFor();
-  await expectText(card, '465,869 bytes via BitTorrent');
+  await expectText(card, '455.0 KB with BitTorrent');
   const names = readdirSync(savedAt);
   assert.equal(names.length, 1);
   const folder = join(savedAt, names[0]);
@@ -141,29 +141,29 @@ async function exercise(session: Session) {
     sha256: digest(body),
   });
   // At this point both fixture seeds for this edition have stopped.
-  await button('Seed book').click();
-  await button('Start seeding').click();
+  await button('Share book').click();
+  await button('Start sharing').click();
   await page.locator('#seed-peer').waitFor();
   await capture('seeding');
   await report('seed');
   await button('Stop').click();
   await page.getByText(/Sharing stopped/).waitFor();
   await expectText(card, '455.0 KB sent');
-  // The other book's only seed has also gone away. The catalogue still exists.
+  // The other book's only seed has also gone away. The collection still exists.
   await search.fill('Dickens 1843');
   assert.equal(await results.count(), 1);
   await button('Download with BitTorrent').click();
   await button('Stop').click();
   await page.getByText('Transfer cancelled.', { exact: true }).waitFor();
   await button('Download with BitTorrent').click();
-  await page.getByText(/No seed responded/).waitFor();
+  await page.getByText(/Nobody who has it answered/).waitFor();
   await capture('missing-seed');
   assert.deepEqual(readdirSync(savedAt), names);
   assert.deepEqual(readdirSync(join(profile, 'library')).sort(), ['books', 'catalogue.json']);
   await report('missing', { pg: 46, saved: 1 });
   await search.fill('42324');
-  await button('Seed book').click();
-  await button('Start seeding').click();
+  await button('Share book').click();
+  await button('Start sharing').click();
   await page.locator('#seed-peer').waitFor();
   // Quit while the app is seeding. Its staging clone must be gone on exit.
 }

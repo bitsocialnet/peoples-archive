@@ -44,12 +44,16 @@ const first = await post(/Reading Room: Not clear if it’s for book lists\. .*n
 assert.match(first, /^Qm/);
 console.log('The tool made a list and posted it, answering the community’s question');
 
-const indexer = (page: Page, name: string) => page.locator('.indexer', { hasText: name });
+const collection = (page: Page, name: string) => page.locator('.collection', { hasText: name });
 const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+const more = async (page: Page, name: string, choice: string) => {
+  await press(page, 'More about ' + name);
+  await collection(page, name).locator('.menu').getByRole('button', { name: choice, exact: true }).click();
+};
 async function follow(page: Page, others: number, capture: (name: string) => Promise<unknown>, open: () => Promise<unknown>): Promise<void> {
-  // The reader's own node, through the dialog.
+  // The reader's own node, in the settings.
   await open();
-  await press(page, 'Add an indexer');
+  await page.evaluate(() => document.querySelector<HTMLElement>('#settings')?.click());
   await press(page, 'Change connections');
   await capture('connections');
   await page.locator('#modal input[name=node]').fill('http://example.org');
@@ -58,39 +62,39 @@ async function follow(page: Page, others: number, capture: (name: string) => Pro
   await press(page, 'Save');
   await page.locator('#modal').waitFor({ state: 'hidden' });
 
-  await press(page, 'Add an indexer');
-  await page.locator('#community').fill('not an address');
-  await press(page, 'Look for lists');
-  await page.getByText('That isn’t a community address.').waitFor();
-  await page.locator('#community').fill(community);
-  await press(page, 'Look for lists');
-  await page.locator('.offers h3', { hasText: 'Reading Room' }).waitFor();
-  await page.locator('.fit', { hasText: 'Made for book lists. Its only post is a book list.' }).waitFor();
-  await page.getByText('Its rules').click();
+  await press(page, 'Add a collection');
+  await page.locator('#source-link').fill('not an address');
+  await press(page, 'Look');
+  await page.getByText('That isn’t a web link or a community address.').waitFor();
+  await page.locator('#source-link').fill(community);
+  await press(page, 'Look');
+  await page.locator('.offers h3', { hasText: 'Shared in Reading Room' }).waitFor();
+  await page.getByText('Check who shared these').click();
   await capture('found');
   await press(page, 'Add Early comics');
-  await page.getByText('Added', { exact: true }).waitFor();
+  await page.getByText('Early comics is added').waitFor();
   await page.keyboard.press('Escape');
-  const added = indexer(page, 'Early comics');
-  await added.getByText('Ready', { exact: true }).waitFor();
-  assert.match(await added.innerText(), /Newspaper strips[\s\S]*Posted in Reading Room[\s\S]*1\s*book/);
-  await capture('indexers');
+  const added = collection(page, 'Early comics');
+  const books = (n: number) => added.getByRole('button', { name: `See ${n} book${n === 1 ? '' : 's'} in Early comics` });
+  await books(1).waitFor();
+  assert.match(await added.innerText(), /Newspaper strips[\s\S]*1 book[\s\S]*From Reading Room/);
+  await capture('collections');
 
   // Its book is in the search, next to the others.
-  await added.getByRole('button', { name: 'Browse Early comics' }).click();
+  await books(1).click();
   await page.locator('#count', { hasText: /^1 book$/ }).waitFor();
   await page.locator('#results .book', { hasText: 'Little Nemo' }).first().waitFor();
   await open();
-  assert.equal(await page.locator('.indexer').count(), others + 1);
+  assert.equal(await page.locator('.collection .manage').count(), others + 1);
   if (others) {
-    await press(page, 'Move Early comics up');
-    await page.waitForFunction(() => document.querySelector('.indexer h2')?.textContent === 'Early comics');
+    await more(page, 'Early comics', 'Move up');
+    await page.waitForFunction(() => document.querySelector('.collection h2')?.textContent === 'Early comics');
   }
-  await page.getByRole('switch', { name: 'Use Early comics' }).click();
+  await page.getByRole('switch', { name: 'Search Early comics' }).click();
   await added.getByText('Turned off').waitFor();
-  assert.equal(await added.getByRole('button', { name: /Browse/ }).count(), 0);
-  await page.getByRole('switch', { name: 'Use Early comics' }).click();
-  await added.getByText('Ready', { exact: true }).waitFor();
+  assert.equal(await added.getByRole('button', { name: /^See / }).count(), 0);
+  await page.getByRole('switch', { name: 'Search Early comics' }).click();
+  await books(1).waitFor();
 }
 // A community publishes what it accepted a little later, so look more than once.
 async function check(page: Page, expected: Locator): Promise<void> {
@@ -100,12 +104,14 @@ async function check(page: Page, expected: Locator): Promise<void> {
   }
   assert.ok(await expected.isVisible(), 'nothing changed');
 }
-const update = (page: Page) => check(page, page.locator('.indexer .tally', { hasText: '2' }));
+const update = (page: Page) => check(page, collection(page, 'Early comics').getByRole('button', { name: /^See 2 books/ }));
 async function withdrawn(page: Page): Promise<void> {
-  await check(page, indexer(page, 'Early comics').getByText('Withdrawn', { exact: true }));
-  await press(page, 'Remove Early comics');
-  await press(page, 'Remove indexer');
-  await indexer(page, 'Early comics').waitFor({ state: 'detached' });
+  await check(page, collection(page, 'Early comics').getByText('Taken down', { exact: true }));
+  // Whoever still has it can bring it back, under a name of their own.
+  await collection(page, 'Early comics').getByRole('button', { name: 'Bring back Early comics' }).waitFor();
+  await more(page, 'Early comics', 'Remove');
+  await press(page, 'Remove collection');
+  await collection(page, 'Early comics').waitFor({ state: 'detached' });
 }
 
 process.env.VITE_TRACKERS = '';
@@ -125,22 +131,25 @@ try {
   page.on('request', (request) => {
     if (!/^(?:https?|wss?):\/\/127\.0\.0\.1:|^(?:blob|data):/.test(request.url())) problems.push('Asked ' + request.url());
   });
-  await page.goto(address + '#indexers');
+  await page.goto(address + '#collections');
   const link = (to: string) => page.evaluate((hash) => (location.hash = hash), to);
-  const shot = (name: string) => page.screenshot({ path: join(screens, `indexers-${name}.png`) });
-  const run = follow(page, 1, shot, () => link('#indexers'));
+  const shot = (name: string) => page.screenshot({ path: join(screens, `shared-${name}.png`) });
+  const run = follow(page, 1, shot, () => link('#collections'));
   await run.catch(async (error: unknown) => {
     await shot('failed');
     throw error;
   });
   // The choice survives a reload, and the list too.
   await page.reload();
-  await indexer(page, 'Early comics').getByText('Ready', { exact: true }).waitFor();
+  await collection(page, 'Early comics')
+    .getByRole('button', { name: /^See 1 book / })
+    .waitFor();
   // The built-in list is no exception.
-  await press(page, 'Remove Internet Archive');
-  await press(page, 'Remove indexer');
-  await press(page, 'Put back the Internet Archive list');
-  await indexer(page, 'Internet Archive').waitFor();
+  await more(page, 'Internet Archive', 'Remove');
+  await press(page, 'Remove collection');
+  await page.getByRole('switch', { name: 'Search Internet Archive' }).waitFor({ state: 'detached' });
+  await press(page, 'Add Internet Archive');
+  await page.getByRole('switch', { name: 'Search Internet Archive' }).waitFor();
   console.log('Web app: found it, added it, searched it, moved it, turned it off and on, and kept it after a reload');
 
   const profile = join(folder, 'mac');
@@ -149,12 +158,8 @@ try {
     await follow(
       mac,
       0,
-      (name) => capture('indexers-' + name),
-      () =>
-        mac
-          .locator('nav')
-          .getByRole('button', { name: /Indexers/ })
-          .click(),
+      (name) => capture('collections-' + name),
+      () => mac.locator('#nav [data-value=collections]').click(),
     );
     console.log('Mac app: the same');
 

@@ -107,8 +107,8 @@ async function works(when: string) {
   await page.locator('#results .book').click();
   // Downloaded the first time, while the site is already gone. After that it is saved.
   const get = page.getByRole('button', { name: 'Download plain text' });
-  const read = page.getByRole('button', { name: 'Read text' });
-  await get.or(read).waitFor();
+  const read = page.getByRole('button', { name: 'Read', exact: true });
+  await read.waitFor();
   if (await get.isVisible()) await get.click();
   await read.click();
   await page.locator('#pages', { hasText: 'Line 200 of A kept book' }).waitFor();
@@ -117,8 +117,8 @@ async function works(when: string) {
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update().catch(() => {}));
   await page.reload();
   await page.locator('#results .book').first().waitFor();
-  await page.locator('#nav [data-value=indexes]').click();
-  await page.locator('.indexer .statusline', { hasText: 'Ready' }).waitFor();
+  await page.locator('#nav [data-value=collections]').click();
+  await page.locator('.collection .statusline', { hasText: '2 books' }).waitFor();
   assert.deepEqual(await versions(page), [versionOf(first)]);
   await page.close();
   console.log('Opens, searches and reads ·', when);
@@ -157,7 +157,8 @@ try {
   await page.waitForFunction(async (name) => (await caches.keys()).includes(name), 'app-' + versionOf(second));
   await page.waitForFunction(async () => {
     const { installing, waiting, active } = (await navigator.serviceWorker.getRegistration()) ?? {};
-    return !installing && !waiting && active?.state === 'activated';
+    // Until it has taken over this page too, the files still come from the one before.
+    return !installing && !waiting && active?.state === 'activated' && navigator.serviceWorker.controller === active;
   });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download the site' }).click();

@@ -6,10 +6,11 @@
 //
 // It never shares anything.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
+import { readManifest } from '../../catalogue/format.ts';
 import type { Manifest } from '../../catalogue/format.ts';
 import { app, buttons, desktop, overflowing, resize } from './client.ts';
 import type { Session } from './client.ts';
@@ -104,10 +105,10 @@ async function browse(session: Session) {
   assert.ok(both > 0 && both < expected);
   console.log('Five layouts at two sizes · French', expected, '· French before 1800', both);
 
-  await page.locator('#nav [data-value=indexes]').click();
-  await page.locator('.indexer', { hasText: 'Internet Archive' }).getByText('Ready', { exact: true }).waitFor();
-  await page.locator('.indexer summary').click();
-  await page.getByText(/dated 1930 or earlier/).waitFor();
+  await page.locator('#nav [data-value=collections]').click();
+  await page.getByRole('button', { name: 'More about Internet Archive' }).click();
+  await page.getByRole('button', { name: 'Technical details' }).click();
+  await page.getByText(/books up to 1930/).waitFor();
   await capture('library-source');
   // The app carries the website, and puts it together for whoever wants to host it.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -122,9 +123,31 @@ async function browse(session: Session) {
   const site = join(profile, 'peoples-archive');
   const { files } = JSON.parse(readFileSync(join(site, 'files.json'), 'utf8')) as { files: string[] };
   const listed = [...manifest.parts.map((p) => p.sha256 + '.part'), 'manifest.json'];
-  assert.deepEqual(readdirSync(join(site, 'catalogue')).sort(), listed.sort());
+  const gutenberg = join(app, 'Contents/Resources/catalogue/gutenberg/manifest.json');
+  const parts = existsSync(gutenberg) ? readManifest(readFileSync(gutenberg, 'utf8')).parts : [];
+  const suggested = parts.length ? ['gutenberg', 'gutenberg/manifest.json', ...parts.map((p) => `gutenberg/${p.sha256}.part`)] : [];
+  assert.deepEqual(readdirSync(join(site, 'catalogue'), { recursive: true }).toSorted(), [...listed, ...suggested].toSorted());
   for (const file of files) assert.ok(readFileSync(join(site, file)).length, file);
   console.log('Saved the website ·', files.length, 'files and the list of books');
+  // A folder of the reader's own books. A file that has the torrent's name already stays as it is.
+  const shelf = join(profile, 'My shelf');
+  mkdirSync(shelf);
+  for (const book of ['Jane Austen - Emma (1815).txt', 'Mary Shelley - Mathilda (1959).txt']) writeFileSync(join(shelf, book), book.repeat(50));
+  writeFileSync(shelf + '.torrent', 'somebody else’s');
+  await session.client.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
+  }, shelf);
+  await page.locator('#nav [data-value=collections]').click();
+  await page.getByRole('button', { name: 'Add a collection' }).first().click();
+  await page.getByRole('button', { name: 'Choose a folder of books' }).click();
+  await page.getByRole('button', { name: 'Add 2 books' }).click();
+  await page.getByText('open “My shelf 2.torrent” in a BitTorrent app').waitFor();
+  assert.equal(readFileSync(shelf + '.torrent', 'utf8'), 'somebody else’s');
+  assert.ok(readFileSync(shelf + ' 2.torrent').includes('Emma'));
+  await capture('library-folder');
+  await page.getByRole('button', { name: 'See the books' }).click();
+  await settled('2 books');
+  console.log('Added a folder of books, and kept the file next to it');
   // The home page leads to one period, and to one book.
   await page.getByRole('button', { name: 'People’s Archive, home' }).click();
   const [first, name] = [page.locator('.share').first(), page.locator('.card strong').first()];
@@ -165,7 +188,7 @@ async function download({ page, capture }: Session) {
   await capture('library-formats');
   await page.getByRole('radio', { name: 'Plain text' }).check();
   await button('Download plain text').click();
-  await button('Read text').waitFor({ timeout: 60000 });
+  await button('Save text file').waitFor({ timeout: 60000 });
   await page.getByRole('radio', { name: 'Pages (PDF)' }).check();
   await button('Download PDF').click();
   await button('Open PDF').waitFor({ timeout: 60000 });
@@ -176,7 +199,7 @@ async function download({ page, capture }: Session) {
   assert.equal(files.pdf.sha256, '6f738cd6f7c50952181c5e9f4609aeb4b322d4df98734eb678e9ad353ded880b');
   assert.equal(files.text.sha256, 'db4ab3a01bffe3f8e1996c58308846c7f5626505ac6d6bb6f1505d768724e132');
   assert.deepEqual(readdirSync(join(profile, 'library')).sort(), ['books', 'items']);
-  await button('File details').click();
+  await button('Technical details').click();
   await page.getByText(btih).waitFor();
   await button('Close').click();
   await button('Share book').click();
@@ -200,7 +223,7 @@ async function reopened({ client, page, capture }: Session) {
   await page.locator('#nav [data-value=saved]').click();
   assert.equal(await page.locator('#facets label', { hasText: 'Internet Archive' }).locator('small').innerText(), '1');
   await page.locator('#results .book').click();
-  await button('Read text').click();
+  await button('Read').click();
   await page.locator('#body-start').waitFor();
   assert.match(await page.locator('#body-start').innerText(), /Eastern Star/i);
   await capture('library-reading');
@@ -251,7 +274,8 @@ try {
     null,
     async (session) => {
       const started = Date.now();
-      await session.page.getByText(everything + '.').waitFor();
+      // The two books from the folder are still there.
+      await session.page.getByText((manifest.count + 2).toLocaleString('en-US') + ' books.').waitFor();
       console.log('Second start: every book after', Date.now() - started, 'ms');
       if (network) await reopened(session);
     },

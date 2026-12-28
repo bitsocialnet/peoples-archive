@@ -97,7 +97,9 @@ async function reader(archive: Archive, prepare?: () => void): Promise<{ page: P
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
     // Chrome reports each address that the stand-in refuses.
-    if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text())) problems.push(message.text());
+    // This site doesn’t come with Project Gutenberg’s list either.
+    if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text()) && !message.location().url.endsWith('/gutenberg/manifest.json'))
+      problems.push(message.text());
   });
   await page.goto(address + '#browse');
   return { page, asked, covers };
@@ -105,11 +107,17 @@ async function reader(archive: Archive, prepare?: () => void): Promise<{ page: P
 const pick = async (page: Page, { book }: Item) => page.getByRole('button', { name: book.title }).first().click();
 const get = async (page: Page, wanted: Item) => {
   await pick(page, wanted);
-  await page.getByRole('button', { name: 'Download plain text' }).click();
+  await page.getByRole('button', { name: 'Read', exact: true }).click();
 };
-const saved = (page: Page) => page.getByText('Verified in this browser').waitFor();
+const saved = (page: Page) => page.getByText('Checked: exactly the file it should be').waitFor();
+// The text opens as soon as it has arrived.
+const arrived = async (page: Page) => {
+  await page.locator('#pages').waitFor();
+  await page.keyboard.press('Escape');
+  await saved(page);
+};
 const origin = async (page: Page) => {
-  await page.getByRole('button', { name: 'File details' }).click();
+  await page.getByRole('button', { name: 'Technical details' }).click();
   const text = await page.locator('#modal dl').innerText();
   await page.getByRole('button', { name: 'Close' }).click();
   return text;
@@ -166,7 +174,7 @@ async function formats() {
   const choices = page.locator('.formats label');
   await choices.filter({ hasText: /EPUB\)\s*293\.0 KB/ }).waitFor();
   // The archive says DjVu too, but the torrent doesn’t hold it.
-  assert.equal(await choices.count(), 3);
+  assert.equal(await choices.count(), 2);
   await page.screenshot({ path: join(screens, 'formats.png') });
   await page.getByRole('radio', { name: 'Pages (PDF)' }).check();
   await page.getByRole('button', { name: 'Download PDF' }).click();
@@ -266,11 +274,12 @@ async function story() {
   // One reader gets a book from the archive, reads it, and finds it again later.
   const one = await reader('online');
   await get(one.page, long);
-  await saved(one.page);
+  await one.page.locator('#pages', { hasText: 'Line 9000 of The long test book' }).waitFor();
+  await arrived(one.page);
   assert.deepEqual(one.asked, ['cors _archive.torrent', 'download _djvu.txt']);
   assert.match(await origin(one.page), /\n0 B from readers, 6[\d.]+ KB from archive\.org/);
   await one.page.screenshot({ path: join(screens, 'saved.png') });
-  await one.page.getByRole('button', { name: 'Read text' }).click();
+  await one.page.getByRole('button', { name: 'Read', exact: true }).click();
   await one.page.locator('#pages', { hasText: 'Line 9000 of The long test book' }).waitFor();
   await one.page.keyboard.press('Escape');
   await one.page.reload();
@@ -291,7 +300,7 @@ async function story() {
   const two = await reader('offline');
   let started = performance.now();
   await get(two.page, long);
-  await saved(two.page);
+  await arrived(two.page);
   assert.match(await origin(two.page), /B from readers, 0 B from archive\.org/);
   await one.page.locator('.working', { hasText: /[1-9][\d.]* KB sent/ }).waitFor();
   assert.equal(one.asked.length, 2);
@@ -317,7 +326,7 @@ async function story() {
   const three = await reader('offline');
   started = performance.now();
   await get(three.page, long);
-  await saved(three.page);
+  await arrived(three.page);
   assert.match(await origin(three.page), /B from readers, 0 B from archive\.org/);
   console.log('Mac app to browser · archive.org offline ·', seconds(started));
   sharing.stop();
@@ -335,7 +344,7 @@ async function story() {
 
   await three.page.getByRole('button', { name: 'Remove' }).click();
   await three.page.getByRole('button', { name: 'Remove book' }).click();
-  await three.page.getByRole('button', { name: 'Download plain text' }).waitFor();
+  await three.page.getByText(/^Comes from other readers/).waitFor();
   await three.page.reload();
   await three.page.locator('#nav [data-value=saved]').click();
   await three.page.getByText('Your books live here').waitFor();
@@ -359,18 +368,18 @@ async function altered() {
     } as RTCDataChannel['send'];
   });
   await get(liar.page, short);
-  await saved(liar.page);
+  await arrived(liar.page);
   await share(liar.page);
   const { page } = await reader('offline');
   await get(page, short);
   await liar.page.locator('.working', { hasText: /[1-9][\d.]* KB sent/ }).waitFor();
   await page.waitForTimeout(1500);
-  assert.equal(await page.getByText('Verified in this browser').count(), 0);
+  assert.equal(await page.getByText('Checked: exactly the file it should be').count(), 0);
   const honest = await reader('online');
   await get(honest.page, short);
-  await saved(honest.page);
+  await arrived(honest.page);
   await share(honest.page);
-  await saved(page);
+  await arrived(page);
   assert.ok((await origin(page)).includes(digest(short.text)));
   console.log('Refused · altered text from a reader · then the right one from another');
 }
