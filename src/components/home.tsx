@@ -107,7 +107,7 @@ function Size({ library }: { library: Library }) {
     <p className='hint'>
       {lists.some((l) => l.on) ? 'No books could be loaded. Check your connection, then try again.' : 'You have no collection turned on. '}
       {!lists.some((l) => l.on) && (
-        <Act className='link' on={lists.length ? 'route' : 'add-collection'} value='collections'>
+        <Act className='link' on={lists.length ? 'route' : 'add-collection'} {...(lists.length > 0 && { value: 'collections' })}>
           {lists.length ? 'Turn one on' : 'Add a collection'}
         </Act>
       )}

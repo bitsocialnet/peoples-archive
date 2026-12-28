@@ -132,10 +132,44 @@ try {
   await other.getByRole('switch', { name: 'Search Internet Archive' }).click();
   await other.getByRole('button', { name: 'Add Project Gutenberg' }).click();
   await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
+  // Its books arrive a moment after its name, and then it is kept.
+  await other.waitForFunction(
+    () =>
+      new Promise<boolean>((done) => {
+        const opening = indexedDB.open('library');
+        opening.onsuccess = () => {
+          const asked = opening.result.transaction('settings').objectStore('settings').get('catalogue-gutenberg');
+          asked.onsuccess = () => {
+            opening.result.close();
+            done(!!asked.result);
+          };
+        };
+      }),
+  );
   await alone.route('**/manifest.json', (route) => route.abort());
   await other.reload({ waitUntil: 'domcontentloaded' });
   await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
+  // Without any collection, the home page offers to add one.
+  await alone.unroute('**/manifest.json');
+  await other.reload({ waitUntil: 'domcontentloaded' });
+  for (const name of ['Internet Archive', 'Project Gutenberg']) {
+    await other.getByRole('button', { name: 'More about ' + name }).click();
+    await other.getByRole('button', { name: 'Remove', exact: true }).click();
+    await other.getByRole('button', { name: 'Remove collection' }).click();
+    await other.getByRole('switch', { name: 'Search ' + name }).waitFor({ state: 'detached' });
+  }
+  await other.getByRole('button', { name: 'People’s Archive, home' }).click();
+  await other.locator('.home').getByRole('button', { name: 'Add a collection', exact: true }).click();
+  assert.equal(await other.getByLabel('A link to books').inputValue(), '');
   await alone.close();
+  // A report goes to whoever can do something about it.
+  const reported = async (title: string, words: string) => {
+    await page.locator('#results .book', { hasText: title }).first().click();
+    await press('Report a problem');
+    await page.locator('#modal').getByText(words).waitFor();
+    await close();
+  };
+  await reported('The Moonstone', 'comes from the Project Gutenberg collection');
 
   // A link that leads nowhere, then one to a folder with two parts.
   await page.locator('#nav [data-value=collections]').click();
@@ -154,6 +188,7 @@ try {
   await press('See the books');
   await page.locator('#results .book').first().waitFor();
   await finds('10.48550/arXiv.2501.00001', 'Distributed Open Libraries');
+  await reported('Distributed Open Libraries', 'at books.example');
 
   // A list of books on somebody’s site, one book from a link, and a file.
   await page.locator('#nav [data-value=collections]').click();
@@ -186,7 +221,7 @@ try {
   await press('Add 1 book');
   await page.getByText('1 book is now part of your search.').waitFor();
   await press('See the books');
-  await page.locator('#results .book', { hasText: 'Algebra Volume 1' }).first().waitFor();
+  await reported('Algebra Volume 1', 'which only you have');
   // Inside one collection the search says so, and leads out of it.
   await page.getByPlaceholder('Search in My old books').fill('time machine wells');
   await press('Search all your books');

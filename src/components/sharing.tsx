@@ -169,7 +169,8 @@ const REASONS = ['The title, author or year is wrong', 'The file is broken or un
 
 export function ReportBook({ book, library }: { book: PublicRow; library: Library }) {
   const mac = useApp((s) => s.mac);
-  const communityLists = library.lists.filter((l) => l.from && (book.lists ?? [book.list]).includes(l.key));
+  const lists = library.lists.filter((l) => (book.lists ?? [book.list]).includes(l.key));
+  const communityLists = lists.filter((l) => l.from);
   const [listKey, setListKey] = useState(communityLists[0]?.key ?? '');
   const [reason, setReason] = useState(REASONS[0]);
   const [details, setDetails] = useState('');
@@ -190,12 +191,30 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
     else if ('reason' in res) setError(explain(res.reason));
   };
 
+  const ours = lists.find((l) => !l.local && !l.directUrl);
+  if (!communityLists.length && !ours) {
+    const [list] = lists;
+    return (
+      <>
+        <p>
+          <b>{book.title}</b>{' '}
+          {!list
+            ? 'came from a collection that isn’t here any more.'
+            : list.directUrl
+              ? `comes from “${list.name}”, at ${new URL(list.directUrl).hostname}. Only the people who run that site can correct it.`
+              : `is in “${list.name}”, which only you have. If something is wrong, remove that collection and add the book again.`}
+        </p>
+        <Act className='primary' on='close'>
+          Done
+        </Act>
+      </>
+    );
+  }
   if (!communityLists.length) {
     return (
       <>
         <p>
-          <b>{book.title}</b> comes from the Internet Archive collection. If its date or copyright is wrong, tell us, and the next version of the collection leaves it
-          out.
+          <b>{book.title}</b> comes from the {ours?.name} collection. If its date or copyright is wrong, tell us, and the next version of the collection leaves it out.
         </p>
         <Act className='primary' on='open-source-url' value={issues}>
           Tell us on GitHub
