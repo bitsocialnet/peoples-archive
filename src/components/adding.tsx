@@ -25,7 +25,7 @@ const SAMPLE = 4;
 type Offered = Exclude<Looked, { reason: string }>;
 // What the reader is about to add. A community has collections to choose from.
 type Pending = Exclude<Opened, { kind: 'error' }> | { kind: 'community'; found: Offered };
-type Added = { key: string; name: string; count: number; torrent?: string };
+type Added = { key: string; name: string; count: number; torrent?: string; missed?: string[] };
 
 const problems: Record<
   Extract<Looked, { reason: string }>['reason'] | Extract<Opened, { reason: string }>['reason'] | 'full' | 'gone' | 'disk' | 'integrity' | 'network' | 'file' | 'files',
@@ -189,12 +189,20 @@ function Confirm({ found, library, onAdded }: FoundProps) {
     if (found.kind === 'collection') {
       const chosen = parts.filter((s) => picked.has(s.folder));
       let first = '';
-      for (const { folder, sha256 } of chosen) {
+      let books = 0;
+      let reason: keyof typeof problems = 'worker';
+      const missed: string[] = [];
+      for (const { folder, sha256, name, count: size } of chosen) {
         const added = await bridge.addDirectShard(found.baseUrl + folder, sha256);
-        if (!added.ok) return added.reason;
-        first ||= added.key;
+        if (added.ok) {
+          first ||= added.key;
+          books += size;
+        } else {
+          reason = added.reason;
+          missed.push(name);
+        }
       }
-      return { key: first, name: found.collection.name, count: chosen.reduce((n, s) => n + s.count, 0) };
+      return first ? { key: first, name: found.collection.name, count: books, missed } : reason;
     }
     const book = found.kind === 'file' ? bookAt(found, typed) : undefined;
     const books = found.kind === 'books' ? found.books : book ? [book] : [];
@@ -311,13 +319,14 @@ function Confirm({ found, library, onAdded }: FoundProps) {
   );
 }
 
-const Done = ({ added: { key, name, count, torrent }, isLocal }: { added: Added; isLocal: boolean }) => (
+const Done = ({ added: { key, name, count, torrent, missed }, isLocal }: { added: Added; isLocal: boolean }) => (
   <div className='found' role='status'>
     <h3>
       <Icon name='check' />
       {name} is added
     </h3>
     <p>{`${plural(count, 'file')} ${count === 1 ? 'is' : 'are'} now part of your search.`}</p>
+    {!!missed?.length && <p className='error'>{`Not added: ${missed.join(', ')}. Add the link again to try once more.`}</p>}
     {torrent && (
       <p>
         To let others get {count === 1 ? 'it' : 'them'}, open “{torrent}” in a BitTorrent app and keep it running. The file is next to your folder.

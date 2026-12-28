@@ -2,6 +2,7 @@
 // telling whoever shared a book that something is wrong with it.
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { BUILT_IN } from '../../catalogue/format.ts';
 import { isPlace } from '../../indexers/post.ts';
 import { count as countOf } from '../lib/kinds.ts';
 import { holds } from '../lib/library.ts';
@@ -170,7 +171,7 @@ const REASONS = ['The title, author or year is wrong', 'The file is broken or un
 
 export function ReportBook({ book, library }: { book: PublicRow; library: Library }) {
   const mac = useApp((s) => s.mac);
-  const lists = library.lists.filter((l) => (book.lists ?? [book.list]).includes(l.key));
+  const lists = library.lists.filter((l) => (book.lists ?? [book.list ?? BUILT_IN]).includes(l.key));
   const communityLists = lists.filter((l) => l.from);
   const [listKey, setListKey] = useState(communityLists[0]?.key ?? '');
   const [reason, setReason] = useState(REASONS[0]);

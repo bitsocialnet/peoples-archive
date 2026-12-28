@@ -3,6 +3,7 @@
 import { author, language, title } from '../text.ts';
 import { isDoi, isOpenUrl, validBook } from '../format.ts';
 import type { Book, ListedFile, Rights } from '../format.ts';
+import { element, elements } from './xml.ts';
 
 export const OPENALEX_RIGHTS: Rights = {
   basis: 'Open-access scholarly works from OpenAlex with verified open PDF URLs and Creative Commons or public-domain licenses.',
@@ -140,15 +141,14 @@ export function importOpenAlex(input: string, options: { requireOpenLicense?: bo
 }
 
 function xmlTag(xml: string, name: string): string {
-  const m = new RegExp(`<(?:[\\w-]+:)?${name}\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?${name}>`, 'i').exec(xml);
-  return m ? m[1].replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replace(/\s+/g, ' ').trim() : '';
+  return element(xml, name).replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replace(/\s+/g, ' ').trim();
 }
 
 export function importArxivAtom(xmlText: string, options: { limit?: number } = {}): { books: Book[]; skipped: number } {
   const books: Book[] = [];
   const seen = new Set<string>();
   let skipped = 0;
-  for (const [, entry] of xmlText.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)) {
+  for (const entry of elements(xmlText, 'entry')) {
     if (options.limit && books.length >= options.limit) break;
     const rawId = xmlTag(entry, 'id');
     const arxivId = /arxiv\.org\/abs\/([A-Za-z0-9._/-]+?)(?:v\d+)?$/i.exec(rawId)?.[1];
@@ -162,8 +162,8 @@ export function importArxivAtom(xmlText: string, options: { limit?: number } = {
       skipped++;
       continue;
     }
-    const authors = [...entry.matchAll(/<author\b[^>]*>[\s\S]*?<name>([\s\S]*?)<\/name>[\s\S]*?<\/author>/gi)]
-      .map((m) => m[1].replace(/\s+/g, ' ').trim())
+    const authors = [...elements(entry, 'author')]
+      .map((one) => element(one, 'name').replace(/\s+/g, ' ').trim())
       .filter(Boolean)
       .slice(0, 3);
     const published = xmlTag(entry, 'published');
