@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
@@ -125,4 +126,32 @@ test('a saved file stays inside its own folder', () => {
   assert.equal(safePath(b, 'pdf', 'item1/part/scan.PDF'), true);
   for (const path of ['item1.pdf', '../item1/a.pdf', 'item1/../../a.pdf', '/item1/a.pdf', 'item1//a.pdf', 'item1/a.txt', 'item1\\a.pdf', 'item2/a.pdf', null])
     assert.equal(safePath(b, 'pdf', path), false, String(path));
+});
+
+test('upgrades a pre-v4 SQLite cache in place without discarding indexed parts', (t) => {
+  const file = join(folder(t), 'legacy.sqlite');
+  const legacy = new DatabaseSync(file);
+  legacy.exec(`CREATE TABLE kept (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE part (i INTEGER PRIMARY KEY, sha256 TEXT NOT NULL);
+    CREATE TABLE book (n INTEGER PRIMARY KEY, id TEXT NOT NULL, title TEXT NOT NULL,
+      author TEXT NOT NULL, volume TEXT NOT NULL, year INTEGER NOT NULL, language TEXT NOT NULL, btih BLOB NOT NULL,
+      formats INTEGER NOT NULL, files TEXT NOT NULL);
+    CREATE INDEX by_year ON book (year, n);
+    CREATE VIRTUAL TABLE words USING fts5(line, content='', detail=none, columnsize=0,
+      prefix='1 2 3', tokenize='unicode61 remove_diacritics 2');`);
+  const partDigest = createHash('sha256').update(packed[0]).digest('hex');
+  legacy.prepare('INSERT INTO part VALUES (0, ?)').run(partDigest);
+  legacy
+    .prepare('INSERT INTO book VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('item1', 'Frankenstein, or, The Modern Prometheus', 'Mary Shelley', '', 1831, 'eng', Buffer.from(first[0].btih, 'hex'), 3, '');
+  legacy.prepare('INSERT INTO words (rowid, line) VALUES (1, ?)').run('Frankenstein, or, The Modern Prometheus Mary Shelley  1831');
+  legacy.close();
+
+  const upgraded = new FileStore(file, manifest());
+  assert.equal(upgraded.parts, 1);
+  assert.equal(upgraded.ready, 3);
+  assert.deepEqual(ids(upgraded.search({ text: 'frankenstein' })), ['item1']);
+  upgraded.add(packed[1]);
+  assert.equal(upgraded.complete, true);
+  upgraded.close();
 });

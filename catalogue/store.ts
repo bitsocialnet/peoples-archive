@@ -63,7 +63,6 @@ export class Store {
         author TEXT NOT NULL, volume TEXT NOT NULL, year INTEGER NOT NULL, language TEXT NOT NULL, btih BLOB NOT NULL,
         formats INTEGER NOT NULL, files TEXT NOT NULL, doi TEXT NOT NULL DEFAULT '');
       CREATE INDEX IF NOT EXISTS by_year ON book (year, n);
-      CREATE INDEX IF NOT EXISTS by_doi ON book (doi) WHERE doi != '';
       CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(line, content='', detail=none, columnsize=0,
         prefix='1 2 3', tokenize='unicode61 remove_diacritics 2');
       CREATE TEMP TABLE hidden (n INTEGER PRIMARY KEY);
@@ -71,8 +70,9 @@ export class Store {
     // Upgrade older cached SQLite files in place without discarding parts.
     const cols = this.db.prepare('PRAGMA table_info(book)').all();
     if (!cols.some((c) => c.name === 'doi')) {
-      this.db.exec("ALTER TABLE book ADD COLUMN doi TEXT NOT NULL DEFAULT ''; CREATE INDEX IF NOT EXISTS by_doi ON book (doi) WHERE doi != '';");
+      this.db.exec("ALTER TABLE book ADD COLUMN doi TEXT NOT NULL DEFAULT '';");
     }
+    this.db.exec("CREATE INDEX IF NOT EXISTS by_doi ON book (doi) WHERE doi != '';");
     this.withdrawn = new Set(this.manifest.withdrawn);
     // The parts already here must be the ones this manifest starts with.
     const known = this.db.prepare('SELECT sha256 FROM part ORDER BY i').all();
