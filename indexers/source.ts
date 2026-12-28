@@ -123,7 +123,8 @@ export async function readUpTo(reply: Response, limit: number): Promise<Uint8Arr
 export async function openLink(typed: string, fetcher: typeof fetch): Promise<Opened> {
   const text = typed.trim();
   if (/^magnet:/i.test(text)) return { kind: 'error', reason: 'magnet' };
-  const address = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : 'https://' + text;
+  // “example.org:8443” names a port and no scheme.
+  const address = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(text) ? text : 'https://' + text;
   if (!isOpenUrl(address) || !new URL(address).hostname.includes('.')) return { kind: 'error', reason: 'address' };
   const { pathname } = new URL(address);
   const path = decoded(pathname);

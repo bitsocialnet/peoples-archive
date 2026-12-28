@@ -29,6 +29,7 @@ test('the app finds out what a link leads to', async () => {
     'https://books.example/shelf/manifest.json': manifest,
     'https://books.example/feed.json': feed,
     'https://books.example/page.html': '<p>Hello</p>',
+    'https://books.example:8443/feed.json': feed,
   });
   for (const typed of ['books.example/shelf', 'https://books.example/shelf/', ' https://books.example/shelf/manifest.json ']) {
     const opened = await openLink(typed, fetcher);
@@ -38,6 +39,7 @@ test('the app finds out what a link leads to', async () => {
   const listed = await openLink('books.example/feed.json', fetcher);
   assert.ok(listed.kind === 'books');
   assert.deepEqual([listed.name, listed.books.map((b) => b.title)], ['feed', ['Walden']]);
+  assert.equal((await openLink('books.example:8443/feed.json', fetcher)).kind, 'books');
   // One book needs no request, and the reader can correct its name.
   assert.deepEqual(await openLink('https://books.example/files/The-Time_Machine.epub', fetcher), {
     kind: 'file',
