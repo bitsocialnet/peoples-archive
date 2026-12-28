@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { SAMPLE, imageType, isWhitePage, pictureAt } from '../../catalogue/covers.ts';
 import { bridge, useApp } from '../store.ts';
-import { isPublic } from './library.ts';
+import { isPublic, kindAs } from './library.ts';
 import type { Book } from './library.ts';
 
 // Whether a picture is worth showing, once it has loaded.
@@ -23,7 +23,8 @@ export function useCover(book: Book): Picture | undefined {
   const [, look] = useState(0);
   const [packed, setPacked] = useState<{ id: string; url: string }>();
   const [failed, setFailed] = useState('');
-  const wanted = on && isPublic(book) ? book : undefined;
+  // A program looks like nothing in particular.
+  const wanted = on && isPublic(book) && book.kind !== 'software' ? book : undefined;
   const id = wanted?.id ?? '';
   const link = wanted && pictureAt(wanted.item);
   useEffect(() => {
@@ -51,7 +52,8 @@ export function useCover(book: Book): Picture | undefined {
     src,
     shown: looked.get(id) === true,
     onLoad: ({ currentTarget }) => {
-      if (!looked.has(id)) looked.set(id, isCover(currentTarget));
+      // An empty page says nothing about a book. The first page of a paper is meant to be white.
+      if (!looked.has(id)) looked.set(id, kindAs(book) !== 'book' || isCover(currentTarget));
       look((n) => n + 1);
     },
     onError: () => setFailed(src),

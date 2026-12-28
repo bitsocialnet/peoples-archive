@@ -18,6 +18,8 @@ const policy = (desktop: boolean) =>
     "style-src 'self'",
     // Covers of the books that the Internet Archive scanned.
     "img-src 'self' data: blob: https://archive.org",
+    // What a reader saved, played on its page.
+    desktop ? "media-src 'none'" : 'media-src blob:',
     "font-src 'self'",
     desktop ? "connect-src 'none'" : "connect-src 'self' https: wss: ws://127.0.0.1:* ws://localhost:*",
     desktop ? "worker-src 'none'" : "worker-src 'self'",
@@ -47,8 +49,9 @@ const page = (desktop: boolean): Plugin => ({
 const published = (name: string) => name.replace(/\.json\.gz$/, '.part');
 const catalogue = (): Plugin => {
   const folder = resolve(import.meta.dirname, 'local/catalogue/build');
-  // Project Gutenberg's books, which catalogue/gutenberg.ts lists. The app offers them to the reader.
-  const gutenberg = resolve(import.meta.dirname, 'local/catalogue/gutenberg');
+  // Lists that the app offers to the reader. catalogue/gutenberg.ts and catalogue/highlights.ts make them.
+  const extras = ['gutenberg', 'highlights'];
+  const extra = (name: string) => resolve(import.meta.dirname, 'local/catalogue', name);
   let output = '';
   return {
     name: 'catalogue',
@@ -58,12 +61,12 @@ const catalogue = (): Plugin => {
     configureServer: ({ middlewares }) => {
       // The catalogue's source code is in a folder of the same name, so leave other requests alone.
       middlewares.use('/catalogue', (request, response, next) => {
-        const [, inside, name] = /^\/(gutenberg\/)?(manifest\.json|[a-f0-9]{64}\.(?:part|covers))$/.exec(request.url ?? '') ?? [];
+        const [, inside, name] = /^\/(?:(gutenberg|highlights)\/)?(manifest\.json|[a-f0-9]{64}\.(?:part|covers))$/.exec(request.url ?? '') ?? [];
         if (!name) {
           next();
           return;
         }
-        const file = join(inside ? gutenberg : folder, name.replace(/\.part$/, '.json.gz'));
+        const file = join(inside ? extra(inside) : folder, name.replace(/\.part$/, '.json.gz'));
         if (!existsSync(file)) {
           response.writeHead(404).end();
           return;
@@ -82,7 +85,7 @@ const catalogue = (): Plugin => {
         for (const name of readdirSync(from)) cpSync(join(from, name), join(to, published(name)));
       };
       copy(folder, join(output, 'catalogue'));
-      if (existsSync(join(gutenberg, 'manifest.json'))) copy(gutenberg, join(output, 'catalogue/gutenberg'));
+      for (const name of extras) if (existsSync(join(extra(name), 'manifest.json'))) copy(extra(name), join(output, 'catalogue', name));
     },
   };
 };

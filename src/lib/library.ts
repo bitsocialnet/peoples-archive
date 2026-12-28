@@ -1,11 +1,12 @@
 // What to show for a search and its filters. Nothing here touches the page.
-import { BUILT_IN } from '../../catalogue/format.ts';
-import type { Format } from '../../catalogue/format.ts';
+import { BUILT_IN, kindOf, kinds } from '../../catalogue/format.ts';
+import type { Format, Kind } from '../../catalogue/format.ts';
 import type { Question } from '../../catalogue/shelves.ts';
 import type { FacetName, Order } from '../../catalogue/store.ts';
 import type { BookRow, CatalogueInfo, Edition, Facets, IndexInfo, ListInfo, Message, PublicBook, View } from '../bridge.ts';
 import { clean, languageName, plural } from './format.ts';
 import { formatNames } from './formats.ts';
+import { onlyKind } from './kinds.ts';
 
 type Named = { key: string; name: string };
 // Two kinds of collection: one the reader added, and one from a private trial.
@@ -25,10 +26,12 @@ export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'si
 export type Choices = { author: string; local: boolean; talk: boolean; language: string; period: string; format: Format | '' };
 export const noChoices: Choices = { author: '', local: false, talk: false, language: '', period: '', format: '' };
 // Everything that decides which books are listed. `filter` is the key of one indexer.
+// `kind` is the page of one kind of file, or nothing for all of them.
 export type Scope = {
   library: Library;
   messages: Messages;
   route: Route;
+  kind: Kind | '';
   filter: string;
   choices: Choices;
   query: string;
@@ -77,6 +80,21 @@ export function byBook(talk: readonly Message[]): Messages {
   return messages;
 }
 
+// A text from a private trial is always a book.
+export const kindAs = (book: Book): Kind => (isPublic(book) ? kindOf(book) : 'book');
+// What a list holds, as far as it has loaded. Nothing means several kinds, or that nobody can say yet.
+export const holds = ({ mixed, kinds: held }: Pick<ListInfo, 'mixed' | 'kinds'>): Kind | '' => (mixed ? onlyKind(held) : 'book');
+export const holdsAll = (library: Library): Kind | '' => {
+  const held = new Set([...library.lists.filter((l) => l.on).map(holds), ...(library.rows.length ? ['book' as const] : [])]);
+  return held.size === 1 ? [...held][0] : '';
+};
+// How many files of each kind the reader can search now.
+export const heldBy = ({ lists, rows }: Library): number[] =>
+  kinds.map((kind, i) => lists.reduce((n, l) => n + (l.on ? (l.kinds[i] ?? 0) : 0), kind === 'book' ? rows.length : 0));
+// What the web app would still fetch if the reader asks, unless none of it can be of this kind.
+export const restOf = ({ catalogue, lists }: Library, kind: Kind | ''): number | undefined =>
+  !kind || kind === 'book' || lists.some((l) => l.on && l.mixed && l.ready < l.count) ? catalogue?.rest : undefined;
+
 export const savedCopy = (library: Library, id: string): Book | undefined => library.saved.find((b) => b.id === id);
 export const indexerFor = (library: Library, key: string): Indexer | undefined => library.indexes.find((i) => i.key === key);
 // What messages call this book.
@@ -101,12 +119,13 @@ export const wantsCatalogue = ({ library, route, filter, choices }: Scope): bool
   !choices.local;
 
 const orders: Partial<Record<Sort, Order>> = { title: 'title', author: 'author', new: 'new', old: 'old' };
-export const question = ({ query, choices, sort, filter }: Scope): Omit<Question, 'offset'> => ({
+export const question = ({ query, kind, choices, sort, filter }: Scope): Omit<Question, 'offset'> => ({
   text: query.trim(),
   language: choices.language,
   period: choices.period === '' ? '' : Number(choices.period),
   author: choices.author,
   format: choices.format,
+  kind,
   list: filter,
   order: orders[sort] ?? 'used',
 });
@@ -141,13 +160,14 @@ export function answer(asked: ReturnType<typeof question>, lists: ListInfo[], ca
 
 // Every row that fits the search and the filters, except the one filter named here.
 export type Skip = 'filter' | 'local' | 'talk' | FacetName;
-export function matchedBooks({ library, messages, route, filter, choices, query, sort }: Scope, skip?: Skip): Book[] {
+export function matchedBooks({ library, messages, route, kind, filter, choices, query, sort }: Scope, skip?: Skip): Book[] {
   const terms = clean(query).split(' ');
   const own = choices.local ? library.saved.filter(isPublic) : [];
   // A search only finds a page of books at a time, so those with messages come from here.
   const talked = (choices.talk || sort === 'talk') && !choices.local ? library.talked : [];
   const rows = route === 'saved' ? library.saved : [...library.rows, ...own, ...talked];
   const results = rows.filter((b) => {
+    if (kind && skip !== 'kind' && kindAs(b) !== kind) return false;
     if (filter && skip !== 'filter' && !b.sources.some((s) => s.key === filter)) return false;
     if (choices.author && skip !== 'author' && b.author !== choices.author) return false;
     if (choices.local && skip !== 'local' && !savedCopy(library, b.id)) return false;
@@ -175,9 +195,9 @@ export function matchedBooks({ library, messages, route, filter, choices, query,
   });
 }
 
-export function kindOf(b: Book, size: (n: number) => string): string {
+export function described(b: Book, size: (n: number) => string): string {
   if (!isPublic(b)) return `Plain text, ${size(b.bytes)}, Gutenberg #${b.pg}`;
-  const volume = b.volume && 'Volume ' + b.volume.replace(/^v(?:ol)?\.?\s*/i, '');
+  const volume = b.volume && (b.kind ? b.volume : 'Volume ' + b.volume.replace(/^v(?:ol)?\.?\s*/i, ''));
   return [volume, b.language && languageName(b.language), b.formats.map((f) => formatNames[f][0]).join(', ')].filter(Boolean).join(' · ');
 }
 // Directories call a topic “/books/ - Books & Literature”. Readers only need its name.

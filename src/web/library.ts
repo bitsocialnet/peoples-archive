@@ -3,8 +3,6 @@
 // shares books, and talks to the communities where people post lists and messages.
 import { BUILT_IN, bookOnly, endings, isDirectBook, toHex } from '../../catalogue/format.ts';
 import type { Format } from '../../catalogue/format.ts';
-import { facetNames } from '../../catalogue/store.ts';
-import type { FacetName } from '../../catalogue/store.ts';
 import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
 import { DirectoryRegistry } from '../../directories/registry.ts';
@@ -12,8 +10,8 @@ import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
 import type { Asking } from '../../indexers/network.ts';
-import type { Bridge, Facets, Job, Place, View } from '../bridge.ts';
-import { FileLists, WEB_LIMIT, sizesIn, textOf } from '../lib/formats.ts';
+import type { Bridge, Job, Place, View } from '../bridge.ts';
+import { mediaTypes, FileLists, WEB_LIMIT, sizesIn, textOf } from '../lib/formats.ts';
 import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
@@ -28,7 +26,7 @@ import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
 const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format', 'size', 'disk', 'browser'];
-const types: Partial<Record<Format, string>> = { text: 'text/plain;charset=utf-8', pdf: 'application/pdf', epub: 'application/epub+zip' };
+const types: Partial<Record<Format, string>> = { ...mediaTypes, text: 'text/plain;charset=utf-8', pdf: 'application/pdf', epub: 'application/epub+zip' };
 const itemOf = (id: string) => id.slice(PUBLIC.length);
 
 function saveAs(data: Blob, name: string): void {
@@ -292,10 +290,7 @@ export async function openLibrary(): Promise<Bridge> {
     },
     cover: (list, n) => lists.cover(list, n),
     find: lists.find,
-    facets: async (query) => {
-      const groups = await Promise.all(facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await questions.ask('facet', name, query)]));
-      return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await questions.ask('counts', query) };
-    },
+    facets: (query, only) => lists.facets(query, only),
     onChange: (fn) => {
       listener = fn;
     },
@@ -388,13 +383,17 @@ export async function openLibrary(): Promise<Bridge> {
       return true;
     },
     browser: {
-      // Browsers show PDFs themselves. Nothing else has a program here.
+      // Browsers show PDFs themselves, in a window of their own.
       openItem: async (item) => {
         const copy = await open(item, 'pdf');
         if (!copy) return false;
         const address = URL.createObjectURL(blob('pdf', copy.data));
         setTimeout(() => URL.revokeObjectURL(address), 60_000);
         return !!window.open(address);
+      },
+      file: async (item, format) => {
+        const copy = await open(item, format).catch(() => undefined);
+        return copy ? blob(format, copy.data) : false;
       },
       exportItem: async (item, format) => {
         const copy = await open(item, format);

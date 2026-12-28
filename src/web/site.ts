@@ -42,7 +42,7 @@ async function comes(base: string, name: string): Promise<Included | undefined> 
 const settingOf = (key: string) => (key === BUILT_IN ? 'catalogue' : 'catalogue-' + key);
 export const included = (): Promise<Included | undefined> => comes(catalogue, settingOf(BUILT_IN));
 // Lists that come with the site and wait until the reader adds them. Their address here is also their key.
-const offered = ['gutenberg'];
+const offered = ['gutenberg', 'highlights'];
 export async function extras(): Promise<Map<string, Included>> {
   const found = await Promise.all(offered.map(async (key) => [key, await comes(`${catalogue}${key}/`, settingOf(key))] as const));
   return new Map(found.flatMap(([key, list]) => (list ? [[key, list] as const] : [])));

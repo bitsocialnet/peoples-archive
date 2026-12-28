@@ -18,7 +18,7 @@ let open: Open[] = [];
 let asked = Date.now();
 let timer: NodeJS.Timeout | undefined;
 const post = (message: FromSearch) => parentPort?.postMessage(message);
-const progress = ({ key, store }: Open) => post({ event: 'progress', list: key, ready: store.ready, complete: store.complete });
+const progress = ({ key, store }: Open) => post({ event: 'progress', list: key, ready: store.ready, kinds: store.tally, complete: store.complete });
 const nameOf = ({ key, manifest }: Listed) => createHash('sha256').update(`${key}\n${manifest}`).digest('hex').slice(0, 16) + '.sqlite';
 const remove = (name: string) => {
   for (const end of ['', '-wal', '-shm']) rmSync(join(home, name + end), { force: true });

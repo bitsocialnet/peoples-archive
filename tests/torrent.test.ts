@@ -63,7 +63,7 @@ test('notices a file that is not what its name says', () => {
   const starts = {
     epub: zip, pdf: '%PDF-1.7', text: 'Once', mobi: kindle, azw3: kindle, djvu: 'AT&TFORM', cbz: zip, cbr: 'Rar!\u001A\u0007', fb2: '<?xml', daisy: zip,
     mp3: 'ID3', flac: 'fLaC', ogg: 'OggS', m4a: box, wav: 'RIFF1234WAVE', mp4: box, webm: matroska, ogv: 'OggS', mkv: matroska, avi: 'RIFF1234AVI ',
-    jpg: '\u00FF\u00D8\u00FF', png: '\u0089PNG', tiff: 'II*\0', zip, targz: '\u001F\u008B', iso: '\0',
+    jpg: '\u00FF\u00D8\u00FF', png: '\u0089PNG', tiff: 'II*\0', zip, targz: '\u001F\u008B', iso: '\0', bundle: '# v2 git bundle\n',
   }; // prettier-ignore
   assert.deepEqual(Object.keys(starts).toSorted(), [...allFormats].toSorted());
   for (const [format, start] of Object.entries(starts)) {

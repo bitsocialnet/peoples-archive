@@ -1,10 +1,20 @@
 import { useCover } from '../lib/covers.ts';
-import { isPublic } from '../lib/library.ts';
+import { isPublic, kindAs } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
 
 const paths = {
   home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   books: 'M4 4v16m4-16v16m4-16v16m3-15 4-1 3 15-4 1z',
+  research: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6m-6 4h6',
+  music: 'M9 18V5l10-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm10-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  film: 'M4 5h16v14H4zM8 5v14m8-14v14M4 9.700h4m-4 4.600h4m8-4.600h4m-4 4.600h4',
+  images: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.1',
+  software: 'm8 7-5 5 5 5m8-10 5 5-5 5M13.500 5l-3 14',
+  // Every kind of file at once.
+  all: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  play: 'M7 4.500v15L19.500 12Z',
+  // A disk, for what is kept in this browser.
+  saved: 'M6 3h12v18l-6-4.500L6 21z',
   mac: 'M4 17V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11M2 18h20l-1 2H3z',
   nodes: 'M12 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm12 0a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm-6-13v4m-6 3v-3h12v3',
   search: 'M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 0 1 15 0Zm-2.2 5.3L21 21',
@@ -67,40 +77,56 @@ export function Badge({ name, id, round }: { name: string; id: string; round?: b
 }
 export const Dot = ({ status }: { status: string }) => <span className={'dot ' + status} aria-hidden='true' />;
 
-// The book's own cover, if there is a picture of it. Until it has loaded, and
-// otherwise, a plain cloth binding. The file digest picks one of the theme's six cloths, so
-// an edition keeps its place in the set. The longest word decides the title size.
+// The file's own picture, if there is one. Until it has loaded, and otherwise, a plain
+// shape that says what kind of file it is: a cloth binding, a sheet of paper, a record in its
+// sleeve, a frame of film, a photograph or a print-out. The file digest picks one of the
+// theme's six cloths, so an edition keeps its place in the set.
+const Title = ({ book, title }: { book: Book; title: string }) => (
+  <span>
+    <b>{title}</b>
+    <i>{book.author}</i>
+    <i>{book.year || ''}</i>
+  </span>
+);
 export function Cover({ book }: { book: Book }) {
+  const kind = kindAs(book);
   const picture = useCover(book);
   // Old title pages run on for lines. A binding shows the part before the first colon.
   const [main] = book.title.split(/\s*[:;]\s|,\s(?:or|by|with|being|containing)\b/i);
   const title = main.length > 64 ? main.slice(0, 62).replace(/\s+\S*$/, '') + '…' : main;
+  // The longest word decides the size of the title.
   const longest = Math.max(...title.split(/[\s-]/).map((word) => word.length));
-  const size = Math.min(title.length > 34 ? 9 : title.length > 20 ? 11 : 14, Math.floor(134 / longest));
-  const cloth = parseInt((isPublic(book) ? book.btih : book.sha256).slice(3, 8), 16) % 6;
+  const size = Math.max(5, Math.min(title.length > 34 ? 9 : title.length > 20 ? 11 : 14, Math.floor(134 / longest)));
+  const cloth = parseInt((isPublic(book) ? book.btih || book.id.replace(/[^a-f0-9]/g, '') : book.sha256).slice(3, 8), 16) % 6 || 0;
+  const shown = picture?.shown;
+  const image = picture && (
+    <img
+      key={picture.src}
+      src={picture.src}
+      onLoad={picture.onLoad}
+      onError={picture.onError}
+      crossOrigin='anonymous'
+      referrerPolicy='no-referrer'
+      loading='lazy'
+      decoding='async'
+      alt=''
+      draggable={false}
+    />
+  );
+  if (kind === 'book')
+    return (
+      <span className={shown ? 'cover pictured' : `cover cloth-${cloth} type-${size}`} aria-hidden='true'>
+        {image}
+        {!shown && <Title book={book} title={title} />}
+      </span>
+    );
   return (
-    <span className={picture?.shown ? 'cover pictured' : `cover cloth-${cloth} type-${Math.max(5, size)}`} aria-hidden='true'>
-      {picture && (
-        <img
-          key={picture.src}
-          src={picture.src}
-          onLoad={picture.onLoad}
-          onError={picture.onError}
-          crossOrigin='anonymous'
-          referrerPolicy='no-referrer'
-          loading='lazy'
-          decoding='async'
-          alt=''
-          draggable={false}
-        />
-      )}
-      {!picture?.shown && (
-        <span>
-          <b>{title}</b>
-          <i>{book.author}</i>
-          <i>{book.year || ''}</i>
-        </span>
-      )}
+    <span className={`cover of-${kind} type-${size}${shown ? ' pictured' : ''}`} aria-hidden='true'>
+      {/* The sleeve is the only part in the theme's cloth. */}
+      <span className={kind === 'music' ? `face cloth-${cloth}` : 'face'}>
+        {image}
+        {!shown && <Title book={book} title={title} />}
+      </span>
     </span>
   );
 }

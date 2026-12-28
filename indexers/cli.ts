@@ -19,10 +19,11 @@ import type { Book } from '../catalogue/format.ts';
 import { defaults, isNode, readerTrackers } from '../src/lib/network.ts';
 import { MAX_TORRENT, openTorrent } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
+import { fromArchive } from './archive.ts';
 import { booksIn, shareable, stemOf } from './files.ts';
 import type { Details } from './files.ts';
-import { archiveBook, listOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
-import type { ArchiveItem, Made } from './make.ts';
+import { listOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
+import type { Made } from './make.ts';
 import { verdicts } from './fit.ts';
 import type { Asked } from '../src/bridge.ts';
 import { newPrivateKey, publicKeyOf } from '../talk/key.ts';
@@ -79,24 +80,6 @@ async function ask(question: string): Promise<string> {
   process.stdout.write(question + ' ');
   const { done, value } = (await lines.next()) as { done?: boolean; value: string };
   return done ? stop('No answer.') : value.trim();
-}
-
-// Archive.org's own record of an item, and its torrent.
-async function get(url: string): Promise<Uint8Array<ArrayBuffer>> {
-  for (let attempt = 1; ; attempt++) {
-    const reply = await fetch(url, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
-    if (reply?.ok) return new Uint8Array(await reply.arrayBuffer());
-    if (attempt === 3) throw Error(reply ? `archive.org answered ${reply.status}.` : 'archive.org didn’t answer.');
-    await new Promise((done) => setTimeout(done, 1500 * attempt));
-  }
-}
-async function fromArchive(id: string): Promise<Book> {
-  const record = JSON.parse(new TextDecoder().decode(await get(`https://archive.org/metadata/${id}`))) as { metadata?: ArchiveItem; files?: { name: string }[] };
-  if (!record.metadata) throw Error('archive.org has no such item.');
-  if (String(record.metadata['access-restricted-item']) === 'true') throw Error('archive.org only lends this one.');
-  const name = `${id}_archive.torrent`;
-  if (!record.files?.some((f) => f.name === name)) throw Error('It has no torrent.');
-  return archiveBook(await openTorrent(await get(`https://archive.org/download/${id}/${name}`)), record.metadata);
 }
 
 // A picture next to a book, with the same name. It has to be small, because readers get many at once.

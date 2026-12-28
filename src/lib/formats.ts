@@ -30,6 +30,7 @@ export const formatNames: Record<Format, [short: string, long: string]> = {
   zip: ['ZIP', 'Files (ZIP)'],
   targz: ['TAR.GZ', 'Files (TAR.GZ)'],
   iso: ['ISO', 'Disc image (ISO)'],
+  bundle: ['Git', 'Source code (Git bundle)'],
 };
 
 // What a browser may be able to play or show in the page.
@@ -80,6 +81,7 @@ export function looksRight(format: Format, data: Bytes): boolean {
   if (format === 'targz') return begins(0x1f, 0x8b);
   // A disc image starts with 32 KB that can hold anything.
   if (format === 'iso') return true;
+  if (format === 'bundle') return /^# v\d git bundle\n/.test(start);
   return !start.includes('\0');
 }
 

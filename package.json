@@ -16,6 +16,7 @@
     "catalogue:fetch": "node catalogue/archive-org.ts",
     "catalogue:build": "node catalogue/build.ts",
     "catalogue:gutenberg": "node catalogue/gutenberg.ts",
+    "catalogue:highlights": "node catalogue/highlights.ts",
     "catalogue:import": "node catalogue/import.ts",
     "directories:export": "node scripts/export-directory-files.ts",
     "indexer": "node indexers/cli.ts",

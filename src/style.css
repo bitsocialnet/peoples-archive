@@ -279,6 +279,19 @@ code {
 #bar button[aria-current='page'] {
   background: color-mix(in srgb, var(--on-band) 14%, var(--band));
 }
+/* What the reader has, after the kinds of file. */
+#nav .apart {
+  margin-top: 13px;
+}
+#nav .apart::before {
+  content: '';
+  position: absolute;
+  inset: -7px 10px auto;
+  border-top: 1px solid color-mix(in srgb, var(--on-band) 24%, transparent);
+}
+#nav .phone {
+  display: none;
+}
 #nav em {
   width: 7px;
   height: 7px;
@@ -297,22 +310,27 @@ code {
 }
 [data-nav='rail'] #bar {
   width: 92px;
-  padding: 58px 6px 12px;
+  padding: 58px 6px 10px;
   align-items: stretch;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 [data-nav='rail'] #brand {
-  margin: 0 auto 22px;
+  margin: 0 auto clamp(8px, 1.8vh, 18px);
 }
 [data-nav='rail'] #nav {
   display: grid;
-  gap: 5px;
+  gap: 2px;
+  margin-bottom: 6px;
 }
 [data-nav='rail'] :is(#nav, #activity) button,
 [data-nav='rail'] #settings {
   width: 100%;
-  height: 60px;
+  /* Ten pages and the settings have to fit in a small window. */
+  height: clamp(46px, 6.4vh, 60px);
+  flex-shrink: 0;
   flex-direction: column;
-  gap: 5px;
+  gap: clamp(3px, 0.5vh, 5px);
   font-size: 13px;
   line-height: 1.1;
 }
@@ -327,6 +345,9 @@ code {
 }
 [data-nav='rail'] #activity {
   margin-top: auto;
+}
+[data-nav='rail'] #nav button {
+  font-size: 12.5px;
 }
 [data-nav='sidebar'] #bar {
   width: 218px;
@@ -444,8 +465,17 @@ code {
   border-color: currentColor;
 }
 [data-nav='top'] #nav .glyph,
+[data-nav='top'] #nav [data-value='home'],
 [data-nav='top'] #toolbar {
   display: none;
+}
+[data-nav='top'] #nav .apart {
+  margin: 0 0 0 13px;
+}
+[data-nav='top'] #nav .apart::before {
+  inset: 19px auto 19px -7px;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--on-band) 24%, transparent);
 }
 [data-nav='top'] :is(#settings, #activity button) {
   width: 34px;
@@ -754,11 +784,48 @@ h1 {
 }
 [data-view='list'] #detail,
 [data-view='record'] main,
-.list-head:has(+ #results > :is(.welcome, .shelf)) {
+.list-head:has(~ #results > :is(.welcome, .shelf)) {
   display: none;
 }
 #view[data-view='record'] {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* The kinds of file on a page that shows several */
+.kinds {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 0 19px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  button {
+    flex-shrink: 0;
+    gap: 7px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  button:hover {
+    background: var(--surface);
+  }
+  button[aria-current='true'] {
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  .glyph {
+    width: 17px;
+    height: 17px;
+  }
+  small {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+/* The kinds stand in the navigation too. Only a phone needs both. */
+.kinds[data-page='one'] {
+  display: none;
 }
 
 /* Covers in plain cloth */
@@ -882,12 +949,212 @@ h1 {
   font-size: 14cqi;
 }
 
+/* The other kinds of file, each in a shape of its own */
+.cover:is(.of-paper, .of-music, .of-film, .of-image, .of-software) {
+  overflow: visible;
+  border-radius: 0;
+  &::before {
+    content: none;
+  }
+  > .face {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    overflow: hidden;
+  }
+  .face > span {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  img {
+    inset: 0;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    outline: 0;
+  }
+}
+.of-paper {
+  aspect-ratio: 106/148;
+  color: #2a2523;
+  filter: drop-shadow(0 0 0.6px #0009);
+  > .face {
+    inset: 0;
+    background: #fbfaf7;
+    clip-path: polygon(0 0, 79% 0, 100% 15%, 100% 100%, 0 100%);
+  }
+  > .face::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 21%;
+    height: 15%;
+    background: #d9d5cc;
+    clip-path: polygon(0 0, 100% 100%, 0 100%);
+  }
+  .face > span {
+    padding: 17cqi 11cqi 11cqi;
+    /* Lines of text, below the title. */
+    background: repeating-linear-gradient(#2a252366 0 1.3cqi, transparent 1.3cqi 5cqi) no-repeat 11cqi 100% / 78cqi 42%;
+  }
+  .face b {
+    max-height: 46cqi;
+    font-size: 8.6cqi;
+    font-weight: 600;
+  }
+  .face i {
+    display: none;
+  }
+}
+.of-music {
+  aspect-ratio: 174/126;
+  /* The record, half out of its sleeve */
+  background:
+    radial-gradient(circle, #f4efe8 0 1.1cqi, var(--accent) 1.3cqi 10cqi, transparent 10.3cqi) no-repeat 100% 50% / 71% 98%,
+    repeating-radial-gradient(circle at 64.5% 50%, #161314 0 2.2cqi, #2e292a 2.4cqi 2.6cqi) no-repeat 0 0 / 100% 100%;
+  > .face {
+    inset: 0 auto 0 0;
+    width: 72.4%;
+    box-shadow: 1.2cqi 0 1.6cqi -0.6cqi #0007;
+  }
+  .face > span {
+    padding: 7cqi;
+  }
+  .face b {
+    font-size: 10cqi;
+  }
+  .face i {
+    font-size: 5.6cqi;
+  }
+}
+.of-film {
+  aspect-ratio: 190/128;
+  color: #f4efe8;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 2.4cqi, #f4efe8 2.4cqi 6.9cqi, transparent 6.9cqi 8.2cqi) no-repeat 0 4% / 100% 4.7%,
+    repeating-linear-gradient(90deg, transparent 0 2.4cqi, #f4efe8 2.4cqi 6.9cqi, transparent 6.9cqi 8.2cqi) no-repeat 0 96% / 100% 4.7%,
+    #141112;
+  > .face {
+    inset: 13% 2.6%;
+    background: #3a3534;
+  }
+  .face > span {
+    justify-content: center;
+    padding: 5cqi;
+    text-align: center;
+  }
+  .face b {
+    font-size: 8.6cqi;
+  }
+  .face b + i {
+    margin-top: 3cqi;
+  }
+  .face i {
+    font-size: 5cqi;
+  }
+}
+.of-image {
+  aspect-ratio: 190/128;
+  > .face {
+    inset: 0;
+    color: var(--muted);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .face > span {
+    justify-content: flex-end;
+    padding: 6cqi;
+  }
+  .face b {
+    font-size: 7.6cqi;
+    color: var(--ink);
+  }
+  .face b + i {
+    margin-top: 2cqi;
+  }
+  .face i {
+    font-size: 5cqi;
+  }
+  /* A picture keeps its own shape. */
+  &.pictured > .face {
+    background: none;
+    box-shadow: none;
+  }
+  img {
+    object-fit: contain;
+    object-position: 0 100%;
+  }
+}
+.of-software {
+  aspect-ratio: 150/134;
+  color: #22302a;
+  > .face {
+    inset: 0;
+    /* Continuous paper, with holes along both sides */
+    background:
+      radial-gradient(circle, #c9c4ba 0 1.1cqi, transparent 1.3cqi) 0 0 / 8cqi 6.5cqi repeat-y,
+      radial-gradient(circle, #c9c4ba 0 1.1cqi, transparent 1.3cqi) 100% 0 / 8cqi 6.5cqi repeat-y,
+      repeating-linear-gradient(transparent 0 6.5cqi, #cfe0d4 6.5cqi 13cqi) no-repeat 50% 0 / 84% 100%,
+      #fbfaf7;
+    box-shadow: inset 0 0 0 1px #0000002e;
+  }
+  .face > span {
+    padding: 7.5cqi 11cqi;
+  }
+  .face b,
+  .face i {
+    font:
+      500 7.2cqi/13cqi ui-monospace,
+      Menlo,
+      monospace;
+  }
+  .face i {
+    font-weight: 400;
+  }
+  .face b + i {
+    margin: 0;
+  }
+}
+
 /* Covers and details */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--cover) + 14px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--cover) * var(--wide, 1) + 14px), 1fr));
   gap: 16px 10px;
   margin: 0 -7px;
+}
+/* How much wider than a book each shape is, and how much lower. */
+[data-kind='paper'] {
+  --wide: 1.06;
+  --lower: 0.02;
+}
+[data-kind='music'] {
+  --wide: 1.6;
+  --lower: 0.34;
+}
+:is([data-kind='film'], [data-kind='image']) {
+  --wide: 1.74;
+  --lower: 0.33;
+}
+[data-kind='software'] {
+  --wide: 1.4;
+  --lower: 0.25;
+}
+/* Different shapes next to each other stand on the same line. */
+.tiles[data-kind='mixed'] {
+  display: flex;
+  flex-wrap: wrap;
+}
+:is(.tiles[data-kind='mixed'], .shelf) .tile {
+  width: calc(var(--cover) * var(--wide, 1) + 14px);
+  max-width: 100%;
+  .cover {
+    margin-top: calc(var(--cover) * var(--lower, 0));
+  }
 }
 .tile {
   flex-direction: column;
@@ -951,6 +1218,22 @@ h1 {
 .kept .glyph {
   width: 15px;
   height: 15px;
+}
+
+/* What is saved, played or shown on its page */
+.media {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+  border-radius: 3px;
+}
+video.media {
+  background: #000;
+}
+img.media {
+  max-height: 70vh;
+  object-fit: contain;
+  object-position: 0 50%;
 }
 
 /* Details of one edition */
@@ -1778,7 +2061,6 @@ td:nth-child(n + 3) {
   margin: 6px -7px 0;
 }
 .shelf .tile {
-  width: calc(var(--cover) + 14px);
   flex-shrink: 0;
 }
 
@@ -1786,12 +2068,8 @@ td:nth-child(n + 3) {
 :is([data-view='home'], [data-view='collections'], [data-view='topics'], [data-view='keep'], [data-view='community']) {
   grid-template-columns: minmax(0, 1fr) !important;
 }
-:is([data-view='home'], [data-view='collections'], [data-view='topics'], [data-view='keep'], [data-view='community']) #detail,
-#nav [data-value='home'] {
+:is([data-view='home'], [data-view='collections'], [data-view='topics'], [data-view='keep'], [data-view='community']) #detail {
   display: none;
-}
-[data-nav='sidebar'] #nav [data-value='home'] {
-  display: inline-flex;
 }
 [data-view='home'] #results {
   padding: 0;
@@ -1927,9 +2205,47 @@ button.share:hover span {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* One way in for each kind of file */
+.kind-cards {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+@container (max-width: 860px) {
+  .kind-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 420px) {
+  .kind-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.kind-card {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 15px 16px 14px;
+  border: 1px solid var(--line);
+  .glyph {
+    width: 25px;
+    height: 25px;
+    margin-bottom: 11px;
+    color: var(--accent);
+  }
+  strong {
+    font: 500 19px/1.2 var(--serif);
+  }
+  span {
+    color: var(--muted);
+  }
+  &:hover {
+    border-color: var(--ink);
+  }
+}
 .card {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr);
+  grid-template-columns: calc(78px * var(--wide, 1)) minmax(0, 1fr);
   gap: 16px;
   .cover {
     transition: transform 0.16s;
@@ -3376,6 +3692,9 @@ fieldset.three:not(:has(> div)) {
         margin-top: 20px;
       }
     }
+    .kinds {
+      padding: 0 11px 10px;
+    }
     .list-head {
       padding-inline: 18px;
       flex-wrap: wrap;
@@ -3438,13 +3757,26 @@ fieldset.three:not(:has(> div)) {
     .side-section {
       display: none;
     }
-    #nav [data-value='home'] {
+    #nav .phone {
       display: inline-flex;
+    }
+    #nav [data-action='tab'] {
+      display: none;
+    }
+    #nav .apart {
+      margin: 0;
+    }
+    #nav .apart::before {
+      content: none;
+    }
+    .kinds[data-page='one'] {
+      display: flex;
     }
     #nav {
       display: flex;
       flex: 1;
       gap: 0;
+      margin: 0;
     }
     /* Five pages fit side by side. Settings are at the top. */
     #settings {

@@ -59,7 +59,7 @@ export function Facets({ shown }: { shown: Shown }) {
   ];
   const listedBy = (key: string) => {
     const isSearched = route === 'browse' && library.lists.some((l) => l.key === key);
-    if (isSearched) return groups?.list.find(([list]) => list === key)?.[1] ?? '';
+    if (isSearched) return groups?.list?.find(([list]) => list === key)?.[1] ?? '';
     return count('filter', (b) => b.sources.some((s) => s.key === key));
   };
   return (

@@ -43,7 +43,7 @@ const bookFormats = ['epub', 'pdf', 'text', 'mobi', 'azw3', 'djvu', 'cbz', 'cbr'
 const musicFormats = ['mp3', 'flac', 'ogg', 'm4a', 'wav'] as const;
 const filmFormats = ['mp4', 'webm', 'ogv', 'mkv', 'avi'] as const;
 const imageFormats = ['jpg', 'png', 'tiff'] as const;
-const softwareFormats = ['zip', 'targz', 'iso'] as const;
+const softwareFormats = ['zip', 'targz', 'iso', 'bundle'] as const;
 export const formatNames = [...bookFormats, ...musicFormats, ...filmFormats, ...imageFormats, ...softwareFormats] as const;
 export type Format = (typeof formatNames)[number];
 // What each kind usually comes as. A list may say otherwise: an audiobook is a book.
@@ -85,6 +85,7 @@ export const endings: Record<Format, string> = {
   zip: '.zip',
   targz: '.tar.gz',
   iso: '.iso',
+  bundle: '.bundle',
 };
 const otherEndings: Partial<Record<Format, readonly string[]>> = {
   ogg: ['.oga', '.opus'],

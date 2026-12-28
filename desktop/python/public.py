@@ -39,7 +39,7 @@ KINDS = {"epub": (".epub",), "pdf": (".pdf",), "text": ("_djvu.txt",), "mobi": (
          "mp3": (".mp3",), "flac": (".flac",), "ogg": (".ogg", ".oga", ".opus"), "m4a": (".m4a", ".m4b"), "wav": (".wav",),
          "mp4": (".mp4", ".m4v"), "webm": (".webm",), "ogv": (".ogv",), "mkv": (".mkv",), "avi": (".avi",),
          "jpg": (".jpg", ".jpeg"), "png": (".png",), "tiff": (".tif", ".tiff"),
-         "zip": (".zip",), "targz": (".tar.gz", ".tgz"), "iso": (".iso",)}
+         "zip": (".zip",), "targz": (".tar.gz", ".tgz"), "iso": (".iso",), "bundle": (".bundle",)}
 # The archive also makes small pictures of every item.
 THUMBNAIL = re.compile(r"__ia_thumb\.jpg$|_itemimage\.\w+$|_spectrogram\.png$|_thumb\.jpg$|\.thumbs/")
 MAX_TORRENT = 4 * 1024 * 1024
@@ -378,6 +378,8 @@ def looks_right(path, kind):
     # A disc image starts with 32 KB that can hold anything.
     if kind == "iso":
         return True
+    if kind == "bundle":
+        return re.match(rb"# v\d git bundle\n", head) is not None
     return b"\0" not in head
 
 

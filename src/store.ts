@@ -1,7 +1,7 @@
 // The state of the interface, and the few steps between a choice and the page.
 import { create } from 'zustand';
-import type { Format } from '../catalogue/format.ts';
-import { isFormat } from '../catalogue/format.ts';
+import type { Format, Kind } from '../catalogue/format.ts';
+import { isFormat, kinds } from '../catalogue/format.ts';
 import type { Asked, Bridge, Draft, PublicBook } from './bridge.ts';
 import {
   answer,
@@ -20,7 +20,7 @@ import {
   wantsCatalogue,
 } from './lib/library.ts';
 import type { Book, Choices, Found, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
-import { routeAt } from './lib/address.ts';
+import { placeAt } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
 
@@ -74,6 +74,7 @@ export type App = {
   mac: boolean;
   library: Library | null;
   route: Route;
+  kind: Kind | '';
   filter: string;
   choices: Choices;
   query: string;
@@ -84,6 +85,8 @@ export type App = {
   // A book opened from the home page, which can be far down the list behind it.
   visited: Book | null;
   classics: PublicRow[];
+  // A few files of the other kinds, for the front page.
+  others: PublicRow[];
   // The format to offer first.
   format: Format;
   found: Found;
@@ -100,7 +103,9 @@ const preferred = localStorage.getItem('format');
 export const useApp = create<App>(() => ({
   mac: !!window.archive,
   library: null,
-  route: window.archive ? 'browse' : routeAt(location.hash),
+  route: 'browse',
+  kind: '',
+  ...(!window.archive && placeAt(location.hash)),
   filter: '',
   choices: noChoices,
   query: '',
@@ -110,6 +115,7 @@ export const useApp = create<App>(() => ({
   opened: false,
   visited: null,
   classics: [],
+  others: [],
   format: isFormat(preferred) ? preferred : window.archive ? 'pdf' : 'epub',
   found: nothingFound,
   shown: null,
@@ -125,10 +131,12 @@ export const app = useApp.getState;
 // Filled in once by start(), before anything can be asked.
 export let bridge: Bridge;
 
-const scopeOf = ({ route, filter, choices, query, sort }: App, library: Library): Scope => ({
+const scopeOf = ({ route, kind, filter, choices, query, sort }: App, library: Library): Scope => ({
   library,
   messages: byBook(library.talk),
   route,
+  // The front page finds its classics and periods among the books.
+  kind: route === 'home' ? 'book' : kind,
   filter: indexerFor(library, filter) ? filter : '',
   choices,
   query,
@@ -137,14 +145,15 @@ const scopeOf = ({ route, filter, choices, query, sort }: App, library: Library)
 const isPending = (scope: Scope, found: Found) => wantsCatalogue(scope) && found.key !== questionKey(scope, found);
 
 function show(state: App, scope: Scope): App {
-  const { route, library, messages, filter, choices, query } = scope;
+  const { route, kind, library, messages, filter, choices, query } = scope;
   const { found, opened, look, visited } = state;
   const searched = wantsCatalogue(scope);
   const matched = route === 'collections' ? [] : matchedBooks(scope);
   const everything = !query.trim() && !choices.language && !choices.format && choices.period === '' && !choices.author;
   // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
   const only = library.lists.filter((l) => l.on && l.ready);
-  const catalogue = !searched ? 0 : everything && only.length === 1 ? only[0].ready : found.total;
+  const loadedOf = ({ ready, kinds: held }: Library['lists'][number]) => (kind ? (held[kinds.indexOf(kind)] ?? 0) : ready);
+  const catalogue = !searched ? 0 : everything && only.length === 1 ? loadedOf(only[0]) : found.total;
   // Books with messages can come first. The search finds them too.
   const first = new Set(searched ? matched.map((b) => b.id) : []);
   const listed = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
@@ -192,7 +201,8 @@ export function commit(patch: Partial<App>): void {
   else if (next.shown?.searched && isCounting(next.shown)) void count(scope);
 }
 
-const isCounting = ({ filters, route }: Shown) => filters || route === 'home';
+// The filters need every count, and the row of kinds only its own.
+const isCounting = ({ filters, route }: Shown) => filters || route === 'home' || route === 'browse';
 let asking = '';
 let counted = '';
 async function ask(scope: Scope) {
@@ -219,12 +229,14 @@ async function ask(scope: Scope) {
 }
 // The counts by period, language and author can take longer than the books, so they follow separately.
 async function count(scope: Scope) {
-  const { key } = app().found;
-  if (counted === key) return;
-  counted = key;
-  const groups = await bridge.facets(question(scope)).catch(() => false as const);
+  const { shown, found: asked } = app();
+  const only = shown?.filters || scope.route === 'home' ? undefined : ('kind' as const);
+  const wanted = asked.key + (only ?? '');
+  if (counted === wanted) return;
+  counted = wanted;
+  const groups = await bridge.facets(question(scope), only).catch(() => false as const);
   const { found } = app();
-  if (found.key === key && groups) commit({ found: { ...found, groups } });
+  if (found.key === asked.key && groups) commit({ found: { ...found, groups } });
 }
 // Counts belong to one page. Another page starts without them, not with old numbers.
 export function withoutCounts(): Found {

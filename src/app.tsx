@@ -1,7 +1,7 @@
 // The frame around the results: navigation, search, notices and the status line.
 import { useEffect } from 'react';
-import { BUILT_IN, formatNames as allFormats } from '../catalogue/format.ts';
-import type { Format } from '../catalogue/format.ts';
+import { BUILT_IN, formatNames as allFormats, formatsOf, kinds } from '../catalogue/format.ts';
+import type { Format, Kind } from '../catalogue/format.ts';
 import { go, toTop } from './actions.ts';
 import { Act, Outside } from './components/act.tsx';
 import { bugReportingEnabled, openBugReport } from './components/bug-report-button.ts';
@@ -20,8 +20,9 @@ import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
 import { brief, bytes, languageName, number, plural } from './lib/format.ts';
 import { formatNames } from './lib/formats.ts';
+import { count, kindNames } from './lib/kinds.ts';
 import { issues, repository } from './lib/project.ts';
-import { indexerFor, isBusy, isList, labels, periodNames } from './lib/library.ts';
+import { heldBy, holdsAll, indexerFor, isBusy, isList, isPublic, kindAs, labels, matchedBooks, periodNames, restOf } from './lib/library.ts';
 import type { Choices, Library, Route, Sort } from './lib/library.ts';
 import { commit, more, useApp } from './store.ts';
 import type { Shown } from './store.ts';
@@ -37,23 +38,31 @@ const networks = {
 function Navigation({ library }: { library: Library }) {
   const mac = useApp((s) => s.mac);
   const route = useApp((s) => s.route);
+  const kind = useApp((s) => s.kind);
   const filter = useApp((s) => s.filter);
   const offline = library.indexes.filter((i) => !i.available && !['checking', 'loading', 'off'].includes(i.status)).length;
-  const entries: { to: Route; icon: IconName; label: string; count?: string | number }[] = [
+  const held = heldBy(library);
+  const entries: { to: Route; kind?: Kind; icon: IconName; label: string; count?: string | number; className?: string }[] = [
     { to: 'home', icon: 'home', label: 'Home' },
-    { to: 'browse', icon: 'books', label: 'Browse', count: brief(library.rows.length + (library.catalogue?.ready ?? 0)) },
-    { to: 'saved', icon: mac ? 'mac' : 'book', label: mac ? 'On this Mac' : 'Saved', count: library.saved.length },
+    // A phone has no room for every kind at the bottom, so it gets one page with a row of kinds.
+    { to: 'browse', icon: 'all', label: 'Browse', className: 'phone' },
+    ...kinds.map((k, i) => ({ to: 'browse' as const, kind: k, icon: kindNames[k].page, label: kindNames[k].tab, count: held[i] ? brief(held[i]) : undefined })),
+    { to: 'saved', icon: mac ? 'mac' : 'saved', label: mac ? 'On this Mac' : 'Saved', count: library.saved.length, className: 'apart' },
     { to: 'collections', icon: 'layers', label: 'Collections', count: library.indexes.length },
     { to: 'community', icon: 'talk', label: 'Community', count: library.talk.length || undefined },
   ];
-  return entries.map(({ to, icon, label, count }) => (
-    <Act key={to} on='route' value={to} aria-current={route === to && !filter ? 'page' : 'false'}>
-      <Icon name={icon} />
-      <span>{label}</span>
-      {count !== undefined && <small>{count}</small>}
-      {to === 'collections' && offline > 0 && <em title={plural(offline, 'collection') + ' unavailable'} />}
-    </Act>
-  ));
+  const isHere = ({ to, kind: k, className }: (typeof entries)[number]) => route === to && !filter && (to !== 'browse' || className === 'phone' || kind === k);
+  return entries.map((entry) => {
+    const { to, kind: k, icon, label, count: n, className } = entry;
+    return (
+      <Act key={k ?? to} className={className} on={k ? 'tab' : 'route'} value={k ?? to} aria-current={isHere(entry) ? 'page' : 'false'}>
+        <Icon name={icon} />
+        <span>{label}</span>
+        {n !== undefined && <small>{n}</small>}
+        {to === 'collections' && offline > 0 && <em title={plural(offline, 'collection') + ' unavailable'} />}
+      </Act>
+    );
+  });
 }
 function Publishers({ library }: { library: Library }) {
   const filter = useApp((s) => s.filter);
@@ -112,7 +121,14 @@ function Tools({ library }: { library: Library | null }) {
   const route = useApp((s) => s.route);
   // Somebody who opened one collection searches only that one.
   const within = useApp((s) => (s.route === 'browse' && s.shown?.filter && library ? indexerFor(library, s.shown.filter)?.name : ''));
-  const placeholder = within ? 'Search in ' + within : library && !library.catalogue ? 'Search title, author, year or book ID' : 'Search title, author or year';
+  const kind = useApp((s) => (s.route === 'browse' ? s.kind : ''));
+  const placeholder = within
+    ? 'Search in ' + within
+    : library && !library.catalogue
+      ? 'Search title, author, year or book ID'
+      : kind
+        ? `Search ${kindNames[kind].tab.toLowerCase()}`
+        : 'Search title, author or year';
   return (
     <div id='tools'>
       <label className='search' hidden={route === 'home'}>
@@ -122,14 +138,14 @@ function Tools({ library }: { library: Library | null }) {
         <input
           type='search'
           id='query'
-          aria-label={within ? 'Search in ' + within : 'Search books'}
+          aria-label={within ? 'Search in ' + within : `Search ${kind ? kindNames[kind].tab.toLowerCase() : 'all files'}`}
           autoComplete='off'
           spellCheck={false}
           maxLength={160}
           placeholder={placeholder}
           value={query}
           onChange={({ target }) => {
-            // It always finds books, from whichever page somebody types in it.
+            // It finds every kind of file from the pages that show none.
             if (route !== 'browse' && route !== 'saved') return go('browse', { query: target.value });
             toTop();
             return commit({ query: target.value, selection: '', source: '', opened: false });
@@ -151,7 +167,7 @@ function Notice({ library }: { library: Library }) {
     status === 'online' && indexes.some((i) => i.status === 'cached') && 'A collection can’t be reached right now, so you see the copy that was saved.',
     problem === 'connection' && 'Couldn’t reach your Bitsocial node. Check its address.',
     problem === 'cache' && 'This collection couldn’t be saved for offline use.',
-    damaged > 0 && 'A saved book is damaged. Download it again to replace it.',
+    damaged > 0 && 'A saved file is damaged. Download it again to replace it.',
     rejected > 0 && 'Skipped ' + plural(rejected, 'collection') + ' that failed the check.',
     limited && 'Showing part of a very long list of collections.',
   ].filter(Boolean);
@@ -189,9 +205,11 @@ function Chosen({ choices }: { choices: Choices }) {
 
 // The filters have this too. Here it is for the layouts, and the phones, that don’t show them.
 const scanned: readonly Format[] = ['epub', 'pdf', 'text', 'djvu', 'daisy'];
-function FormatChoice({ shown: { library, choices, route } }: { shown: Shown }) {
+function FormatChoice({ shown: { library, choices, route, kind } }: { shown: Shown }) {
   if (!library.lists.length && route !== 'saved') return null;
   const others = library.lists.some((l) => l.on && l.key !== BUILT_IN);
+  const offered = (others || route === 'saved' ? allFormats : scanned).filter((f) => !kind || formatsOf[kind].includes(f));
+  if (offered.length < 2) return null;
   return (
     <label className='sort'>
       <select
@@ -204,7 +222,7 @@ function FormatChoice({ shown: { library, choices, route } }: { shown: Shown }) 
         }}
       >
         <option value=''>Any format</option>
-        {(others ? allFormats : scanned).map((name) => (
+        {offered.map((name) => (
           <option key={name} value={name}>
             {formatNames[name][name === 'text' ? 1 : 0]}
           </option>
@@ -217,39 +235,74 @@ function FormatChoice({ shown: { library, choices, route } }: { shown: Shown }) 
   );
 }
 
-function headingOf({ library, route, filter, query }: Shown, mac: boolean) {
+function headingOf({ library, route, kind, filter, query }: Shown, mac: boolean) {
   if (route === 'saved') return mac ? 'On this Mac' : 'Saved';
   if (query.trim() && !filter) return `“${query.trim()}”`;
-  return indexerFor(library, filter)?.name ?? (library.catalogue ? 'All books' : 'All editions');
+  return indexerFor(library, filter)?.name ?? (kind ? kindNames[kind].tab : library.catalogue ? 'All files' : 'All editions');
+}
+// How many there are of each kind, whichever of them is open.
+function countsOf(shown: Shown): Map<Kind, number> {
+  const { searched, found } = shown;
+  const counts = new Map((searched ? (found.groups?.kind ?? []) : []) as [Kind, number][]);
+  for (const book of matchedBooks(shown, 'kind')) if (!searched || !isPublic(book)) counts.set(kindAs(book), 1 + (counts.get(kindAs(book)) ?? 0));
+  return counts;
+}
+// The kinds of file on a page that can show several. On larger screens the kinds have their own pages next to this.
+function Kinds({ shown }: { shown: Shown }) {
+  const { route, kind } = shown;
+  const counts = countsOf(shown);
+  const offered = route === 'saved' ? kinds.filter((k) => counts.has(k) || k === kind) : kinds;
+  if (offered.length < 2) return null;
+  return (
+    <nav className='kinds' aria-label='Kinds of file' data-page={route === 'browse' && kind ? 'one' : undefined}>
+      <Act on='kind' value='' aria-current={!kind}>
+        All
+      </Act>
+      {offered.map((k) => (
+        <Act key={k} on='kind' value={k} aria-current={kind === k}>
+          <Icon name={kindNames[k].page} />
+          {kindNames[k].tab}
+          {counts.has(k) && <small>{brief(counts.get(k) ?? 0)}</small>}
+        </Act>
+      ))}
+    </nav>
+  );
 }
 function Head({ shown }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
   const sort = useApp((s) => s.sort);
-  const { library, searched, matches, query } = shown;
+  const { library, searched, matches, query, route, kind } = shown;
   const sorts: [Sort, string][] = [
     ['grouped', searched ? (query.trim() ? 'Best match' : 'Most used') : 'By work'],
     ['talk', 'Last message'],
     ['title', 'Title'],
-    ['author', 'Author'],
+    ['author', kindNames[kind || 'book'].by],
     ['new', 'Newest'],
     ['old', 'Oldest'],
     ['size', 'Size'],
   ];
   // The lists have no file sizes to sort by.
   const isHidden = (value: Sort) => searched && !library.rows.length && (value === 'size' || (value === 'talk' && !library.talked.length));
+  // A search on the page of one kind says what it left out.
+  const all = kind && query.trim() && route === 'browse' ? [...countsOf(shown).values()].reduce((n, some) => n + some, 0) : 0;
   return (
     <section className='list-head'>
       <h1 id='heading'>{headingOf(shown, mac)}</h1>
       <span id='count' aria-live='polite'>
-        {plural(matches, library.catalogue ? 'book' : 'edition')}
+        {library.catalogue || route === 'saved' ? count(matches, kind || holdsAll(library)) : plural(matches, 'edition')}
       </span>
+      {all > matches && (
+        <Act className='link' on='search-all'>
+          {`See all ${number(all)} files`}
+        </Act>
+      )}
       <Chosen choices={shown.choices} />
       <div className='order'>
         {!shown.filters && <FormatChoice shown={shown} />}
         <label className='sort'>
           <select
             id='sort'
-            aria-label='Sort editions'
+            aria-label='Sort'
             value={sort}
             onChange={({ target }) => {
               toTop();
@@ -271,24 +324,26 @@ function Head({ shown }: { shown: Shown }) {
   );
 }
 
-function Status({ shown: { library, route } }: { shown: Shown }) {
+function Status({ shown: { library, route, kind } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
   const { catalogue, status, indexes, saved } = library;
+  const only = holdsAll(library);
+  const rest = restOf(library, kind);
   if (route === 'saved')
     return (
       <>
-        <Icon name={mac ? 'mac' : 'book'} />
+        <Icon name={mac ? 'mac' : 'saved'} />
         {bytes(saved.reduce((n, b) => n + (b.bytes ?? 0), 0)) + (mac ? ' on this Mac' : ' in this browser')}
       </>
     );
   // The start of a big collection arrives by itself. That only matters while looking through it.
-  if (catalogue?.rest && !pages.has(route))
+  if (catalogue && rest && !pages.has(route))
     return (
       <>
-        <Icon name='books' />
-        <span>{`${number(catalogue.ready)} books loaded.`}</span>
+        <Icon name='layers' />
+        <span>{`${count(catalogue.ready, only)} loaded.`}</span>
         <Act className='link' on='load-rest'>
-          {`Load all ${number(catalogue.count)} (${bytes(catalogue.rest)})`}
+          {`Load all ${number(catalogue.count)} (${bytes(rest)})`}
         </Act>
       </>
     );
@@ -296,7 +351,7 @@ function Status({ shown: { library, route } }: { shown: Shown }) {
     return (
       <>
         <Icon name='refresh' />
-        {` Loading: ${plural(catalogue.ready, 'book')} of ${number(catalogue.count)}`}
+        {` Loading: ${count(catalogue.ready, only)} of ${number(catalogue.count)}`}
       </>
     );
   if (status === 'syncing')
@@ -320,13 +375,13 @@ function Status({ shown: { library, route } }: { shown: Shown }) {
   if (catalogue && (mac || !catalogue.failed))
     return (
       <>
-        <Icon name='books' />
-        {`${plural(catalogue.count, 'book')}. Your searches stay ${mac ? 'on this Mac' : 'in this browser'}.`}
+        <Icon name='layers' />
+        {`${count(catalogue.count, only)}. Your searches stay ${mac ? 'on this Mac' : 'in this browser'}.`}
       </>
     );
   return (
     <>
-      <Icon name='books' />
+      <Icon name='layers' />
       {`Your searches stay ${mac ? 'on this Mac' : 'in this browser'}.`}
     </>
   );
@@ -450,6 +505,7 @@ export function App() {
             </aside>
             <main>
               {shown && !pages.has(view) && <Head shown={shown} />}
+              {shown && !pages.has(view) && <Kinds shown={shown} />}
               <div id='results'>
                 {view === 'home' ? <Home shown={shown} /> : shown && <Page view={view} shown={shown} />}
                 {pages.has(view) && <Credits />}

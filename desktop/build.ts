@@ -150,10 +150,12 @@ async function make() {
     // The built-in catalogue, if catalogue/build.ts has made one. It is checked
     // again part by part when the app first reads it.
     const catalogue = join(home, 'local/catalogue/build');
-    if (existsSync(join(catalogue, 'manifest.json'))) cpSync(catalogue, join(resources, 'catalogue'), { recursive: true });
+    if (existsSync(join(catalogue, 'manifest.json'))) cpSync(catalogue, join(resources, 'catalogue'), { recursive: true, dereference: true });
     else console.warn('No catalogue in local/catalogue/build. The app will start empty.');
-    const gutenberg = join(home, 'local/catalogue/gutenberg');
-    if (existsSync(join(gutenberg, 'manifest.json'))) cpSync(gutenberg, join(resources, 'catalogue/gutenberg'), { recursive: true });
+    for (const extra of ['gutenberg', 'highlights']) {
+      const folder = join(home, 'local/catalogue', extra);
+      if (existsSync(join(folder, 'manifest.json'))) cpSync(folder, join(resources, 'catalogue', extra), { recursive: true, dereference: true });
+    }
     cpSync(site, join(resources, 'site'), { recursive: true });
     const notices = join(resources, 'notices');
     cpSync(join(root, 'licenses'), notices, { recursive: true });
