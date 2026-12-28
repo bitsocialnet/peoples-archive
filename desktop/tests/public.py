@@ -206,14 +206,18 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
 
     # What each format starts with, and which of the archive's files is meant.
     starts = {"epub": b"PK\3\4", "pdf": b"%PDF-1.7", "text": b"Once", "mobi": bytes(60) + b"BOOKMOBI", "azw3": bytes(60) + b"BOOKMOBI",
-              "djvu": b"AT&TFORM", "cbz": b"PK\3\4", "cbr": b"Rar!\x1a\x07", "fb2": b"<?xml", "daisy": b"PK\3\4"}
+              "djvu": b"AT&TFORM", "cbz": b"PK\3\4", "cbr": b"Rar!\x1a\x07", "fb2": b"<?xml", "daisy": b"PK\3\4",
+              "mp3": b"ID3", "flac": b"fLaC", "ogg": b"OggS", "m4a": b"\0\0\0\x20ftypM4A ", "wav": b"RIFF\0\0\0\0WAVE",
+              "mp4": b"\0\0\0\x20ftypisom", "webm": b"\x1a\x45\xdf\xa3", "ogv": b"OggS", "mkv": b"\x1a\x45\xdf\xa3", "avi": b"RIFF\0\0\0\0AVI ",
+              "jpg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n", "tiff": b"II*\0",
+              "zip": b"PK\3\4", "targz": b"\x1f\x8b", "iso": bytes(32769) + b"CD001", "bundle": b"# v2 git bundle\n"}
     assert starts.keys() == public.KINDS.keys()
     sample = home / "sample"
     for kind, start in starts.items():
         sample.write_bytes(start + b" and more")
         assert public.looks_right(sample, kind), kind
         sample.write_bytes(b"\0" + start)
-        assert kind == "pdf" or not public.looks_right(sample, kind), kind
+        assert kind in ("pdf", "iso") or not public.looks_right(sample, kind), kind
     many = home / "many" / ITEM
     many.mkdir(parents=True)
     for name, size in {".epub": 40, "_lcp.epub": 90, "_encrypted.pdf": 90, "_bw.pdf": 80, "_text.pdf": 80, "_scan.pdf": 30, "_daisy.zip": 20}.items():

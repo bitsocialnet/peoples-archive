@@ -18,7 +18,7 @@ import { People } from './results.tsx';
 import { Media, playable } from './media.tsx';
 import { Conversation } from './talk.tsx';
 
-// About what archive.org sends a web page per second, except for plain text.
+// The least that archive.org usually sends a web page per second, except for plain text. It can be much more.
 const WEB_SPEED = 110_000;
 
 function Heading({ book, opened }: { book: Book; opened: boolean }) {
@@ -177,7 +177,7 @@ const failures: Record<string, string> = {
 const webFailures: Record<string, string> = {
   ...failures,
   network: 'Couldn’t get this from other people or archive.org. Check your internet connection. The archive may also have stopped offering it.',
-  size: 'This file is too large for a browser.',
+  size: 'This file is too large for a browser. Another format may be smaller.',
   disk: 'The browser didn’t save the file. It may be out of space, or this may be a private window.',
   browser: 'This browser can’t connect to other people.',
 };
@@ -279,7 +279,7 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
       )}
       {wait > 20 && file && (
         <p className='hint'>
-          {isTooLarge ? 'You can also ' : `If nobody else has it, this takes ${minutes(wait)} in a browser. You can also `}
+          {isTooLarge ? 'You can also ' : `If nobody else has it, this can take ${minutes(wait)} in a browser. You can also `}
           <a href={`https://archive.org/download/${[book.item, ...file.path.split('/')].map(encodeURIComponent).join('/')}`} target='_blank' rel='noopener noreferrer'>
             get it straight from archive.org
           </a>

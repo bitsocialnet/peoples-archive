@@ -33,7 +33,7 @@ async function exercise(session: Session) {
     await page.locator('#body-start').waitFor();
     await expectText(page.locator('#body-start'), 'photo-reprint of');
     await expectText(page.locator('#body-start'), 'THE MODERN PROMETHEUS');
-    await button('Find in book').click();
+    await button('Find in text').click();
     await page.locator('#find').fill('the origin of the story');
     assert.match(await page.locator('#matches').innerText(), /^1 of [1-9]/);
     await button('Close find').click();

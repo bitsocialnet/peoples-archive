@@ -204,7 +204,7 @@ async function download({ page, capture }: Session) {
   await button('Technical details').click();
   await page.getByText(btih).waitFor();
   await button('Close').click();
-  await button('Share book').click();
+  await button('Share this book').click();
   await page
     .getByText(/They can see your IP address/)
     .last()

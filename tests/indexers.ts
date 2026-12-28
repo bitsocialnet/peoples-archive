@@ -39,7 +39,7 @@ async function post(fits: RegExp): Promise<string> {
   return /address is (\S+)/.exec(said)?.[1] ?? '';
 }
 
-assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /1 book listed/);
+assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /1 file listed/);
 const first = await post(/Reading Room: Not clear if it’s for book lists\. .*no posts yet/);
 assert.match(first, /^Qm/);
 console.log('The tool made a list and posted it, answering the community’s question');
@@ -165,7 +165,7 @@ try {
 
     // A second version replaces the first, and taking the post back removes it.
     writeFileSync(join(books, 'George Herriman - Krazy Kat (1913).cbz'), 'nor this');
-    assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /2 books listed/);
+    assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /2 files listed/);
     const second = await post(/Reading Room: Made for book lists\. Its only post is a book list\./);
     await Promise.all([update(mac), update(page)]);
     console.log('Both apps took the new version');

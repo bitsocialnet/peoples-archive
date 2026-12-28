@@ -233,7 +233,7 @@ export function Home({ shown }: { shown: Shown | null }) {
         <Mark name='logo' />
         <div>
           <h1>An archive kept by the people who use it.</h1>
-          <p>Books, research, music, film, images and software. No company runs it. Find something, open it here, and pass it on.</p>
+          <p>Books, research, music, film, images and software. No company runs it. Find something, open it, and pass it on.</p>
           {isEmpty ? (
             <Start />
           ) : (

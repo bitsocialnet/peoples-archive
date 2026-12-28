@@ -501,6 +501,31 @@ code {
   top: 4px;
   right: 3px;
 }
+/* The pages get a line of their own when there is no room for the search box next to them. */
+@media (min-width: 761px) and (max-width: 1400px) {
+  [data-nav='top'] {
+    #bar {
+      flex-wrap: wrap;
+      gap: 0 14px;
+      height: auto;
+      padding-top: 10px;
+    }
+    #tools {
+      justify-content: flex-end;
+    }
+    #nav {
+      order: 5;
+      flex-basis: 100%;
+      margin-left: -10px;
+    }
+    #nav button {
+      height: 42px;
+    }
+    #nav .apart::before {
+      inset: 12px auto 12px -7px;
+    }
+  }
+}
 
 /* Search and connection */
 #stage {
@@ -2930,6 +2955,12 @@ button.share:hover span {
   max-width: 330px;
   color: var(--muted);
   margin: 8px auto 20px;
+}
+.blank > .primary {
+  width: auto;
+}
+.blank > .link {
+  margin-top: 14px;
 }
 .welcome .logo {
   width: 104px;
