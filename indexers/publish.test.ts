@@ -406,3 +406,32 @@ test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('collections that are saved at the same moment keep each other’s books', async () => {
+  const kept = new Map<string, Uint8Array<ArrayBuffer>>();
+  let refused = 0;
+  const lists = new Lists({
+    search: () => {},
+    openNetwork: () => ({ ask: () => Promise.reject(Error('unused')), close: () => {} }),
+    kept: { get: (sha) => Promise.resolve(kept.get(sha)), put: (sha, data) => Promise.resolve(void kept.set(sha, data)) },
+    save: () => (refused-- > 0 ? Promise.reject(Error('full')) : Promise.resolve()),
+    me: () => undefined,
+    read: () => Promise.reject(Error('none')),
+    changed: () => {},
+  });
+  lists.start({});
+  const first = await lists.addBooks({ name: 'Mine', about: '', books: [torrentBook] });
+  assert.ok(first.ok);
+  const more = (id: string, into: string) => lists.addBooks({ name: 'Mine', about: '', books: [{ ...torrentBook, id, title: id }], into });
+  // The second one names the version that the first one replaces.
+  const [a, b] = await Promise.all([more('emma', first.key), more('persuasion', first.key)]);
+  assert.ok(a.ok);
+  assert.deepEqual(b, { ok: false, reason: 'gone' });
+  // The first of these can't be saved. That takes nothing from the second.
+  refused = 1;
+  const [failed, last] = await Promise.all([more('walden', a.key), more('persuasion', a.key)]);
+  assert.deepEqual(failed, { ok: false, reason: 'disk' });
+  assert.ok(last.ok);
+  assert.equal((await lists.mirror(last.key)).count, 3);
+  lists.close();
+});

@@ -247,3 +247,23 @@ test('sharded collections split books into independently verifiable catalogues',
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('a broken feed is read in no more time than a whole one', () => {
+  const link = '<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="https://example.org/a.epub"/>';
+  const whole = `<entry><id>a</id><title><![CDATA[Emma]]></title><author><name>Jane Austen</name></author>${link}</entry>`;
+  assert.deepEqual(
+    importOpds(`<feed>${whole}</feed>`).books.map((b) => [b.title, b.author]),
+    [['Emma', 'Jane Austen']],
+  );
+  const open = (tag: string) => tag.repeat(Math.floor(1_000_000 / tag.length));
+  const before = performance.now();
+  for (const tag of ['<entry>', '<entry ', '<title>', '<author>', '<link ', '<![CDATA[', 'a']) {
+    assert.deepEqual(importOpds(`<feed>${open(tag)}`).books, []);
+    assert.deepEqual(importOpds(`<feed><entry>${open(tag)}</entry></feed>`).books, []);
+    assert.deepEqual(importOpds(`<feed><entry><title>Emma</title><link ${open(tag)}></entry></feed>`).books, []);
+    assert.deepEqual(importArxivAtom(`<feed>${open(tag)}`).books, []);
+    assert.deepEqual(importArxivAtom(`<feed><entry>${open(tag)}</entry></feed>`).books, []);
+  }
+  // These took minutes when each open tag searched the rest of the feed for its end.
+  assert.ok(performance.now() - before < 10_000);
+});

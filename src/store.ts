@@ -201,21 +201,31 @@ async function ask(scope: Scope) {
   asking = key;
   const { catalogue, lists } = scope.library;
   const asked = question(scope);
-  // As many books as are on the page already, so that nobody loses their place.
-  const wanted = isAgain(key, app().found) ? app().found.rows.length : 1;
+  // As many books as are on the page already, and the chosen one wherever it is now, so that nobody loses their place.
+  const again = isAgain(key, app().found);
+  const wanted = again ? app().found.rows.length : 1;
+  const isMissing = () => {
+    const { selection, found } = app();
+    return again && rows.length < ROW_LIMIT && found.rows.some((b) => b.id === selection) && !rows.some((b) => b.id === selection);
+  };
   const rows: PublicBook[] = [];
+  let total = 0;
   let result: Awaited<ReturnType<Bridge['search']>>;
   do {
     result = await bridge.search({ ...asked, offset: rows.length }).catch(() => false as const);
     if (asking !== key || !catalogue) return;
-    if (result) rows.push(...result.rows);
-  } while (result && result.rows.length && rows.length < wanted);
+    if (result) {
+      rows.push(...result.rows);
+      total = result.total;
+    }
+  } while (result && result.rows.length && (rows.length < wanted || isMissing()));
   asking = '';
   const { shown, found: before } = app();
-  const found = answer(asked, lists, catalogue, rows, result ? result.total : 0, before);
+  const found = answer(asked, lists, catalogue, rows, total, before);
   // Counts stay until the next ones arrive, but only while they are kept up to date.
   const groups = shown && isCounting(shown) ? found.groups : undefined;
-  commit({ found: { ...found, failed: !result, groups } });
+  // With some of the books, the end of the page asks for the rest.
+  commit({ found: { ...found, failed: !result && !rows.length, groups } });
 }
 // The counts by period, language and author can take longer than the books, so they follow separately.
 async function count(scope: Scope) {

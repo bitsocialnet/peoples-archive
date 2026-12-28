@@ -78,6 +78,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   private readonly broken = new Set<string>();
   private readonly packs = new Map<string, Promise<(Bytes | undefined)[]>>();
   private network: { thread: NetworkThread; uses: number; timer?: ReturnType<typeof setTimeout> } | undefined;
+  private adding: Promise<unknown> = Promise.resolve();
   private sent = '';
   private talked: PublicBook[] = [];
   private looked = '';
@@ -544,7 +545,13 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   }
 
   // A list that stays on this device. Nobody else learns about it, unless the reader shares it.
-  async addBooks({ name, about, books, into }: AddBooksRequest): Promise<Added> {
+  // One at a time: each starts from what the one before it left.
+  addBooks(request: AddBooksRequest): Promise<Added> {
+    const added = this.adding.then(() => this.addNow(request));
+    this.adding = added.catch(() => {});
+    return added;
+  }
+  private async addNow({ name, about, books, into }: AddBooksRequest): Promise<Added> {
     const valid = books.filter((b) => validBook(b));
     const { kept } = this.env;
     if (!valid.length || !(into || name.trim())) return { ok: false, reason: 'empty' };

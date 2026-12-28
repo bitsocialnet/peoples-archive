@@ -79,8 +79,9 @@ const sortBy = (sort: Sort): void => {
 };
 const failure = () => commit({ dialog: { kind: 'failure' } });
 
-async function read(book: Book) {
+async function read(book: Book, isWanted = () => true) {
   const text = await (isPublic(book) ? bridge.readItem(book.item) : mac().read(book.id));
+  if (!isWanted()) return;
   if (!text) return failure();
   const { library } = app();
   const copy = library ? savedCopy(library, book.id) : undefined;
@@ -178,8 +179,11 @@ const actions = {
     if (!(await fetchBook(book, 'text'))) return;
     // However it went: `job` is then about this transfer, and no longer under way.
     await until(({ library }) => !!library && library.job !== before && library.job?.id === book.id && !isBusy(library));
-    const { selection, opened, dialog, settings, reading } = app();
-    if (hasText(book.id) && selection === book.id && opened && !dialog && !settings && !reading) await read(book);
+    const isHere = () => {
+      const { selection, opened, dialog, settings, reading } = app();
+      return selection === book.id && opened && !dialog && !settings && !reading;
+    };
+    if (hasText(book.id) && isHere()) await read(book, isHere);
   },
   reveal: async (_, book) => {
     if (!book) return;

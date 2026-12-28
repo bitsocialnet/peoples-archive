@@ -34,6 +34,8 @@ function fromStart(blocks: Block[]): Block[] {
   let start = first.findIndex((words, i) => i > stamp && words > 1 && first.slice(i + 1, i + 6).filter(Boolean).length > 1);
   // The line above it can be a title of one word.
   while (start - 1 > stamp && first[start - 1]) start -= 1;
+  // Or, above a paragraph, the number of the chapter.
+  if (start - 1 > stamp && !blocks[start].kind && /^[IVXLC]+\.?$/.test(blocks[start - 1].text)) start -= 1;
   return start > 0 ? blocks.slice(start) : blocks;
 }
 export function splitText(text: string) {

@@ -24,3 +24,9 @@ test('a book that mentions a library loses nothing', () => {
   const marked = splitText(['*** START OF THE PROJECT GUTENBERG EBOOK WALDEN ***', 'The Boston Public Library', ...story].join('\n\n'));
   assert.equal(marked.blocks[0].text, 'The Boston Public Library');
 });
+test('a chapter keeps its number', () => {
+  const chapter = ['I', ...story.slice(2), 'The pond was my neighbour, and I was glad of it.'];
+  assert.deepEqual(start(chapter), chapter);
+  // Above a title page, the same letter is a smudge.
+  assert.deepEqual(start(['I', ...story]), story);
+});
