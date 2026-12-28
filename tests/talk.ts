@@ -165,6 +165,17 @@ try {
     await press(page, 'Check for new messages');
     await page.getByRole('button', { name: 'Check for new messages', disabled: false }).waitFor();
     await shot('people');
+    // A message leads to its book, also where the list has no room for it.
+    const lookLike = async (layout: string) => {
+      await page.locator('#settings').click();
+      await page.locator(`input[name=layout][value=${layout}]`).check({ force: true });
+      await page.keyboard.press('Escape');
+    };
+    await lookLike('list');
+    await page.locator('.latest').getByRole('button', { name: 'Open A built-in book' }).first().click();
+    await page.locator('#detail h2', { hasText: 'A built-in book' }).waitFor();
+    await page.goBack();
+    await lookLike('covers');
     await page.reload();
     await page.locator('#rooms').waitFor();
     await openBook(page, 'A built-in book');
@@ -187,12 +198,15 @@ try {
     await talked.locator('.card').waitFor();
     assert.equal(await talked.locator('.card').count(), 1);
     await shot('home');
-    await page.locator('#settings').click();
-    await page.locator('input[name=layout][value=conversation]').check({ force: true });
-    await page.keyboard.press('Escape');
+    await lookLike('conversation');
     await page.evaluate(() => (location.hash = '#browse'));
     await page.locator('.topic').nth(1).waitFor();
-    assert.match(await page.locator('.topic').first().innerText(), /A built-in book[\s\S]*Ada: You’re welcome\./);
+    // The browser draws a row a moment after it is there, and only then has a text for it.
+    await page
+      .locator('.topic')
+      .first()
+      .filter({ hasText: /A built-in book[\s\S]*Ada: You’re welcome\./ })
+      .waitFor();
     assert.equal(await page.locator('.topic').count(), books.length);
     await shot('conversation');
 

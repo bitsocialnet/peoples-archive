@@ -186,9 +186,10 @@ async function download({ page, capture }: Session) {
   await page.locator('.formats label', { hasText: /PDF\)\s*[\d.]+ KB/ }).waitFor({ timeout: 30000 });
   console.log('Formats ·', (await page.locator('.formats label').allInnerTexts()).map((text) => text.replaceAll('\n', ' ')).join(' · '));
   await capture('library-formats');
-  await page.getByRole('radio', { name: 'Plain text' }).check();
-  await button('Download plain text').click();
-  await button('Save text file').waitFor({ timeout: 60000 });
+  // The text arrives, and then opens by itself.
+  await button('Read').click();
+  await page.locator('#body-start').waitFor({ timeout: 60000 });
+  await button('Library').click();
   await page.getByRole('radio', { name: 'Pages (PDF)' }).check();
   await button('Download PDF').click();
   await button('Open PDF').waitFor({ timeout: 60000 });
@@ -198,7 +199,7 @@ async function download({ page, capture }: Session) {
   // The digests recorded when this torrent was first checked by hand.
   assert.equal(files.pdf.sha256, '6f738cd6f7c50952181c5e9f4609aeb4b322d4df98734eb678e9ad353ded880b');
   assert.equal(files.text.sha256, 'db4ab3a01bffe3f8e1996c58308846c7f5626505ac6d6bb6f1505d768724e132');
-  assert.deepEqual(readdirSync(join(profile, 'library')).sort(), ['books', 'items']);
+  assert.deepEqual(readdirSync(join(profile, 'library')).sort(), ['books', 'items', 'lists.json', 'parts']);
   await button('Technical details').click();
   await page.getByText(btih).waitFor();
   await button('Close').click();

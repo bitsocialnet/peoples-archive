@@ -22,7 +22,11 @@ const community = (posts: Posted[], more: Partial<Community> = {}): Community =>
   fit: { kind: 'unknown', why: '', notes: [], rules: [] },
   ...more,
 });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+// A busy computer takes longer than a moment to check a list.
+const settle = async (following: Following) => {
+  do await new Promise((resolve) => setTimeout(resolve, 5));
+  while (following.view().some((list) => list.checking));
+};
 
 function reader(state: { now: Community; standing: 'posted' | 'removed'; offline?: boolean }, saved?: string) {
   let kept = saved;
@@ -94,7 +98,7 @@ test('lists can be added, ordered, turned off and removed, the built-in one too'
   assert.deepEqual([offer.title, offer.lists.length, offer.lists[0].known], ['Home', 1, false]);
   assert.equal(following.add(key), true);
   assert.equal(following.add(key), false);
-  await settle();
+  await settle(following);
   assert.deepEqual(keys(following), [BUILT_IN, key]);
   assert.equal(following.move(key, 0), true);
   assert.deepEqual(keys(following), [key, BUILT_IN]);
@@ -121,7 +125,7 @@ test('follows new versions, and drops a list whose post was taken back', async (
   await following.look('home');
   const key = keyOf('author1', 'Austen');
   following.add(key);
-  await settle();
+  await settle(following);
   const before = following.lists()[1].manifest;
   state.now = community([posted('c2', post('Austen', [{ ...book, title: 'Persuasion' }]), 2000)]);
   await following.check();
@@ -158,8 +162,7 @@ test('a hosted list is taken only with the right bytes', async (t) => {
   await following.look('home');
   const key = keyOf('author1', 'Hosted');
   following.add(key);
-  // A busy computer takes longer than a moment to check the files.
-  for (let i = 0; i < 200 && !following.view()[1].problem; i++) await settle();
+  await settle(following);
   assert.equal(following.view()[1].problem, 'integrity');
   assert.deepEqual(keys(following), [BUILT_IN]);
   isGood = true;
