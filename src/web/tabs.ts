@@ -36,7 +36,8 @@ export async function openSetting(name: Shared): Promise<string | undefined> {
   known.set(name, text);
   return text;
 }
-export async function saveSetting(name: Shared, text: string): Promise<void> {
+// Gives what is saved now, which has the changes of other tabs in it too.
+export async function saveSetting(name: Shared, text: string): Promise<string> {
   const before = known.get(name);
   known.set(name, text);
   try {
@@ -44,6 +45,7 @@ export async function saveSetting(name: Shared, text: string): Promise<void> {
     tabs.postMessage(name);
     // Another tab had saved something else. If this one has changed it again, the next save brings that along.
     if (saved !== text && known.get(name) === text) take(name, saved);
+    return saved;
   } catch (error) {
     if (known.get(name) === text) known.set(name, before);
     throw error;

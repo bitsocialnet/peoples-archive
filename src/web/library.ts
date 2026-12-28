@@ -75,7 +75,7 @@ export async function openLibrary(): Promise<Bridge> {
     search: (message) => worker.postMessage(message),
     openNetwork,
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
-    save: saveSetting,
+    save: async (name, text) => void (await saveSetting(name, text)),
     me: me.writer,
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
@@ -83,7 +83,7 @@ export async function openLibrary(): Promise<Bridge> {
     changed: update,
   });
   const directories = new DirectoryRegistry({
-    save: (text) => saveSetting('directories', text),
+    save: async (text) => void (await saveSetting('directories', text)),
     sync: {
       follow: (address) => lists.followCommunity(address),
       unfollow: (address) => lists.unfollowCommunity(address),

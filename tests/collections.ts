@@ -202,6 +202,26 @@ try {
       await first.getByRole('button', { name: 'Remove collection' }).click();
       await uses(second, 'Project Gutenberg').waitFor({ state: 'detached' });
     }
+    // A name that was confirmed and changed in one tab stays that way when the other confirms it too.
+    if (!hears) {
+      const community = (tab: playwright.Page) => tab.locator('#nav [data-value=community]').click();
+      const confirm = (tab: playwright.Page) => tab.getByRole('button', { name: 'I’ve saved it' }).click();
+      await community(first);
+      await first.getByRole('button', { name: 'Make a name' }).click();
+      await first.getByLabel('Name', { exact: true }).fill('Ada');
+      await Promise.all([first.waitForEvent('download'), first.getByRole('button', { name: 'Make my name and save the key' }).click()]);
+      await second.reload({ waitUntil: 'domcontentloaded' });
+      await community(second);
+      await second.getByRole('button', { name: 'Finish saving your key' }).click();
+      await confirm(first);
+      await first.getByRole('button', { name: 'Rename' }).click();
+      await first.getByLabel('New name').fill('Ada L.');
+      await first.getByRole('button', { name: 'Save', exact: true }).click();
+      await savedAs(first, 'me', 'Ada L.');
+      await confirm(second);
+      await second.locator('#name h2', { hasText: 'Ada L.' }).waitFor();
+      await savedAs(second, 'me', 'Ada L.');
+    }
     await both.close();
   }
   console.log('Two tabs · each keeps what the other did, also when both save at once');

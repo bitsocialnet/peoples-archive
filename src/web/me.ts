@@ -25,14 +25,13 @@ export function openMe({ saved, changed, saveAs }: Env): {
   actions: Browser['me'];
 } {
   let now = read(saved);
-  // It counts only once this browser has written it down.
+  // It counts only once this browser has written it down, together with what another tab changed.
   const set = async (next: Saved | null): Promise<boolean> => {
     try {
-      await saveSetting('me', next ? JSON.stringify(next) : '');
+      now = read(await saveSetting('me', next ? JSON.stringify(next) : ''));
     } catch {
       return false;
     }
-    now = next;
     changed();
     return true;
   };
