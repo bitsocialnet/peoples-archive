@@ -2,11 +2,12 @@
 import { create } from 'zustand';
 import type { Format } from '../catalogue/format.ts';
 import { isFormat } from '../catalogue/format.ts';
-import type { Asked, Bridge, Draft } from './bridge.ts';
+import type { Asked, Bridge, Draft, PublicBook } from './bridge.ts';
 import {
   answer,
   byBook,
   indexerFor,
+  isAgain,
   isPublic,
   matchedBooks,
   noChoices,
@@ -147,7 +148,8 @@ function show(state: App, scope: Scope): App {
   // Books with messages can come first. The search finds them too.
   const first = new Set(searched ? matched.map((b) => b.id) : []);
   const listed = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
-  const isApart = searched && !!visited && visited.id === state.selection && !listed.some((b) => b.id === visited.id);
+  // Only until something is asked: a search or a filter may not fit it.
+  const isApart = searched && everything && !filter && !!visited && visited.id === state.selection && !listed.some((b) => b.id === visited.id);
   const books = isApart ? [visited, ...listed] : listed;
   const book = books.find((b) => b.id === state.selection) ?? books[0];
   const selection = (route === 'collections' ? library.indexes.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
@@ -199,11 +201,18 @@ async function ask(scope: Scope) {
   asking = key;
   const { catalogue, lists } = scope.library;
   const asked = question(scope);
-  const result = await bridge.search({ ...asked, offset: 0 }).catch(() => false as const);
-  if (asking !== key || !catalogue) return;
+  // As many books as are on the page already, so that nobody loses their place.
+  const wanted = isAgain(key, app().found) ? app().found.rows.length : 1;
+  const rows: PublicBook[] = [];
+  let result: Awaited<ReturnType<Bridge['search']>>;
+  do {
+    result = await bridge.search({ ...asked, offset: rows.length }).catch(() => false as const);
+    if (asking !== key || !catalogue) return;
+    if (result) rows.push(...result.rows);
+  } while (result && result.rows.length && rows.length < wanted);
   asking = '';
   const { shown, found: before } = app();
-  const found = answer(asked, lists, catalogue, result ? result.rows : [], result ? result.total : 0, before);
+  const found = answer(asked, lists, catalogue, rows, result ? result.total : 0, before);
   // Counts stay until the next ones arrive, but only while they are kept up to date.
   const groups = shown && isCounting(shown) ? found.groups : undefined;
   commit({ found: { ...found, failed: !result, groups } });
@@ -232,8 +241,12 @@ export async function more(): Promise<void> {
   const result = await bridge.search({ ...question(shown), offset: rows.length }).catch(() => false as const);
   if (asking !== key) return;
   asking = '';
-  if (!result || !result.rows.length) return;
-  commit({ found: { ...app().found, rows: [...rows, ...result.rows.map((book) => publicRow(book, shown.library.lists))], total: result.total } });
+  if (!result) return;
+  // Books that have moved down since the last page are here already.
+  const here = new Set(rows.map(({ id }) => id));
+  const next = result.rows.filter(({ id }) => !here.has(id));
+  if (!next.length) return;
+  commit({ found: { ...app().found, rows: [...rows, ...next.map((book) => publicRow(book, shown.library.lists))], total: result.total } });
 }
 
 export function restyle(change: Partial<Look>): void {

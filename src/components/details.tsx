@@ -214,7 +214,7 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
     commit({ format: chosen });
   };
   const isDirect = !book.btih && !!book.listed?.every((f) => !!f.url);
-  const directUrl = isDirect ? book.listed?.find((f) => f.format === format)?.url : undefined;
+  const directUrl = isDirect ? book.listed?.find((f) => f.format === (format ?? 'text'))?.url : undefined;
   const from = isDirect
     ? 'Comes from the site that publishes it'
     : book.listed

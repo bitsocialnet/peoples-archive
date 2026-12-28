@@ -221,7 +221,9 @@ const actions = {
   about: (id) => {
     if (!app().library?.rows.some((b) => b.id === id)) return visit(id);
     go('browse', { selection: id });
-    return choose(app().selection);
+    // The other layouts show the book next to the list.
+    if (app().look.layout === 'list') showRecord(true);
+    else choose(app().selection);
   },
   sort: (value) => sortBy(value as Sort),
   clear: () => {

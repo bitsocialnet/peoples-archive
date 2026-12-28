@@ -111,6 +111,8 @@ export const question = ({ query, choices, sort, filter }: Scope): Omit<Question
   order: orders[sort] ?? 'used',
 });
 const PAGE = 60;
+// The best matches come first, so each part that loads can move them.
+const isRanked = ({ text, order }: ReturnType<typeof question>) => !!text && order === 'used';
 const isFull = (rows: readonly unknown[], order: Order) => rows.length >= PAGE && order === 'used';
 // The web app pauses after the most used books until someone asks for the rest.
 const settled = ({ ready, complete, rest }: Pick<CatalogueInfo, 'ready' | 'complete' | 'rest'>) => complete || (rest ? ready : false);
@@ -124,9 +126,14 @@ export function questionKey(scope: Scope, found: Found): string {
   return JSON.stringify([
     asked,
     arrangement(scope.library.lists),
-    found.rows.length > PAGE ? found.stamp : isFull(found.rows, asked.order) ? settled(catalogue) : catalogue.ready,
+    found.rows.length > PAGE && !isRanked(asked) ? found.stamp : isFull(found.rows, asked.order) ? settled(catalogue) : catalogue.ready,
   ]);
 }
+// The same question, asked again because more books have loaded.
+export const isAgain = (key: string, before: Found): boolean => {
+  const asked = (text: string) => JSON.stringify((JSON.parse(text) as unknown[]).slice(0, 2));
+  return !!before.key && asked(before.key) === asked(key);
+};
 export function answer(asked: ReturnType<typeof question>, lists: ListInfo[], catalogue: CatalogueInfo, rows: PublicBook[], total: number, before: Found): Found {
   const stamp = isFull(rows, asked.order) ? settled(catalogue) : catalogue.ready;
   return { ...before, rows: rows.map((book) => publicRow(book, lists)), total, failed: false, stamp, key: JSON.stringify([asked, arrangement(lists), stamp]) };
