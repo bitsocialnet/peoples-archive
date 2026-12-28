@@ -1,7 +1,7 @@
 // The web app's side of the bridge. It searches the reader's lists inside the
 // browser, so nobody else learns what is searched for. It also gets, keeps and
 // shares books, and talks to the communities where people post lists and messages.
-import { BUILT_IN, bookOnly, endings, isDirectBook, toHex } from '../../catalogue/format.ts';
+import { BUILT_IN, bookOnly, endingOf, endings, isDirectBook, toHex } from '../../catalogue/format.ts';
 import type { Format } from '../../catalogue/format.ts';
 import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
@@ -403,7 +403,7 @@ export async function openLibrary(): Promise<Bridge> {
           .replace(/[^\p{L}\p{N}\p{M} ,.'’()-]+/gu, ' ')
           .trim()
           .slice(0, 90);
-        saveAs(blob(format, copy.data), name + (year ? ` (${year})` : '') + endings[format]);
+        saveAs(blob(format, copy.data), name + (year ? ` (${year})` : '') + (endingOf(format, copy.entry.files[format]?.path ?? '') ?? endings[format]));
         return true;
       },
       removeItem: async (item) => {

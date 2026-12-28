@@ -1,6 +1,6 @@
-// Makes a book list, checks it, mirrors it, continues it, and posts it to a community. See README.md.
+// Makes a list of files, checks it, mirrors it, continues it, and posts it to a community. See README.md.
 //
-//   corepack yarn indexer make     <folder> --name "My list" <books…>
+//   corepack yarn indexer make     <folder> --name "My list" <files…>
 //   corepack yarn indexer check    <folder>
 //   corepack yarn indexer post     <folder> --to <community> [--at https://…/] [--ipfs http://127.0.0.1:5001/api/v0]
 //   corepack yarn indexer mirror   <community> <list-name-or-key> <out-folder>
@@ -34,14 +34,15 @@ import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from 
 import { composePost, mirrorGuide, pinListToIpfs, rebuildFromParts } from './publish.ts';
 import type { BuiltList } from './publish.ts';
 
-const usage = `Make a list of books and post it, so that others can add you as an indexer.
+const usage = `Make a list of books, papers, music, films, images or software and post it, so that
+others can add you as an indexer.
 
-  make <folder> --name "My list" <books…>   Write a list to a folder
-      Books can be archive.org links or item names, .torrent files, folders with
-      books, or .txt files with one of these per line.
+  make <folder> --name "My list" <files…>   Write a list to a folder
+      These can be archive.org links or item names, .torrent files, folders with
+      files, or .txt files with one of these per line.
       --about "…"         What is in it, in a sentence
       --withdraw <id>     Hide this torrent for everyone who follows the list
-  check <folder>                            Read a list back and count its books
+  check <folder>                            Read a list back and count its files
   post <folder> --to <community>            Post it to a Bitsocial community
       --at https://…/     Where you put the folder, if the list is too long for a post
       --ipfs http://…     Pin parts and manifest to a local Kubo API and post ipfs:<cid>
@@ -138,7 +139,7 @@ async function make(target: string, given: string[]): Promise<void> {
       return;
     }
     const file = realpathSync(what);
-    if (target === file || target.startsWith(file + sep)) throw Error('The list can’t be inside the folder of books.');
+    if (target === file || target.startsWith(file + sep)) throw Error('The list can’t be inside the folder of files.');
     const torrent = statSync(file).isDirectory()
       ? await pack(file, target)
       : await openTorrent(new Uint8Array(readFileSync(file))).catch(() => stop(`${what} is not a torrent that the app can use. It needs a v1 torrent.`));
@@ -151,7 +152,7 @@ async function make(target: string, given: string[]): Promise<void> {
     }
     details.push(...found.details);
     for (const path of found.skipped) leave(path, 'its name or its details can’t be used.');
-    if (!found.books.length) throw Error('It has no books in it.');
+    if (!found.books.length) throw Error('It has no files that the app knows.');
   };
   // A few at a time, to go easy on archive.org.
   const queue = [...new Set(wanted)];
@@ -178,12 +179,12 @@ async function make(target: string, given: string[]): Promise<void> {
   writeFileSync(join(target, 'manifest.json'), made.manifest);
   if (details.length) {
     writeFileSync(sheet, writeCsv(details));
-    say(`Check the titles, authors, years and languages in ${sheet}. If you correct any, run this again.`);
+    say(`Check the kinds, titles, authors, years and languages in ${sheet}. If you correct any, run this again.`);
   }
-  say(`${count(order.length, 'book')} listed in ${target}${left ? `, ${left} left out` : ''}.`);
+  say(`${count(order.length, 'file')} listed in ${target}${left ? `, ${left} left out` : ''}.`);
   const fits = !!(await postOf(made, []));
   if (covers.size)
-    say(`${count(covers.size, 'cover')} added. Readers only see ${covers.size === 1 ? 'it' : 'them'} if you put this folder on a website, and post it with --at.`);
+    say(`${count(covers.size, 'cover')} added. People only see ${covers.size === 1 ? 'it' : 'them'} if you put this folder on a website, and post it with --at.`);
   say(
     fits
       ? covers.size
@@ -210,7 +211,7 @@ async function check(folder: string): Promise<void> {
   const { name, count: total } = readManifest(made.manifest);
   const formats = new Map<string, number>();
   for (const book of made.books) for (const format of book.formats) formats.set(format, 1 + (formats.get(format) ?? 0));
-  say(`${name}: ${count(total, 'book')}. ${[...formats].map(([format, n]) => `${format} ${n.toLocaleString('en')}`).join(', ')}.`);
+  say(`${name}: ${count(total, 'file')}. ${[...formats].map(([format, n]) => `${format} ${n.toLocaleString('en')}`).join(', ')}.`);
   for (const { title, author, year } of made.books.slice(0, 5)) say(`  ${title}${author && ', ' + author}${year ? ', ' + year : ''}`);
   say((await postOf(made, [])) ? 'It fits in a post.' : 'It needs a website: post it with --at.');
 }
@@ -399,7 +400,7 @@ async function mirror(communityAddress: string, query: string, outFolder: string
 
 async function takeBack(cid: string): Promise<void> {
   const { to, key } = await publisher();
-  await sure(`Take ${cid} back? Readers’ apps stop showing its books when they next check.`);
+  await sure(`Take ${cid} back? Everybody’s apps stop showing its files when they next check.`);
   await publish((network) => network.takeBack(to, cid, key));
   say('Taken back.');
 }

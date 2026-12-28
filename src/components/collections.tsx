@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { MirrorOutcome } from '../bridge.ts';
 import { linkTo } from '../lib/address.ts';
 import { day, number, plural, short } from '../lib/format.ts';
+import { kinds } from '../../catalogue/format.ts';
 import { count as countOf } from '../lib/kinds.ts';
 import { holds, isList, labels, topicName } from '../lib/library.ts';
 import type { Indexer, Library, List } from '../lib/library.ts';
@@ -41,14 +42,17 @@ const states: Partial<Record<List['status'], string>> = {
 const stateOf = ({ status, local }: List) =>
   local && status === 'network' ? 'It is no longer on this device. Add it again from the same file or link.' : states[status];
 
-function ListFacts({ list: { key, created, rights, from, directUrl, local } }: { list: List }) {
+function ListFacts({ list: { key, created, rights, from, directUrl, local, mixed, kinds: held } }: { list: List }) {
   const mac = useApp((s) => s.mac);
+  // Only a collection with several kinds has anything to add to its number of files.
+  const parts = mixed ? kinds.flatMap((kind, i) => (held[i] ? [countOf(held[i], kind)] : [])) : [];
   return (
     <dl>
+      {parts.length > 1 && <Fact label='Holds'>{parts.join(', ')}</Fact>}
       {rights && (
         <>
           <Fact label='Copyright'>{rights.basis}</Fact>
-          <Fact label='Country'>{`United States rules, books up to ${rights.publishedUpTo}. Other countries can differ.`}</Fact>
+          <Fact label='Country'>{`United States rules, works up to ${rights.publishedUpTo}. Other countries can differ.`}</Fact>
         </>
       )}
       {created && <Fact label='Made on'>{created}</Fact>}

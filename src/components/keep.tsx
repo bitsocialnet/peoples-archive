@@ -178,7 +178,7 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
     <div className='page keep'>
       <header>
         <h1>Keep it alive</h1>
-        <p>Websites get taken down. A library is much harder to lose when many people have a copy. Here is what you can do.</p>
+        <p>Websites get taken down. An archive is much harder to lose when many people have a copy. Here is what you can do.</p>
       </header>
       {!mac && <Install library={library} />}
       {mac ? (

@@ -1,6 +1,6 @@
 # People’s Archive for macOS
 
-The app searches a [built-in library](#built-in-library) of 1,394,226 public-domain books and downloads them from the public internet. It reads [other people's book lists](../indexers/README.md) and can host [your profile](#profiles). The [private trial](#try-the-private-trial) shows how independent catalogues survive the loss of their publishers, with three Gutenberg texts, real network processes and one physical Mac.
+The app searches a [built-in library](#built-in-library) of 1,394,226 public-domain books and downloads them from the public internet. It reads [other people's collections](../indexers/README.md) of books, papers, music, films, images and software, and can host [your profile](#profiles). The [private trial](#try-the-private-trial) shows how independent catalogues survive the loss of their publishers, with three Gutenberg texts, real network processes and one physical Mac.
 
 [Recorded run](example/acceptance.txt) · [Test code](tests/acceptance.py) · [Discovery code](src/bitsocial.ts) · [Torrent worker](python/torrent.py)
 

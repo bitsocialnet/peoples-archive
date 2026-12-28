@@ -350,6 +350,20 @@ export async function run(action: Action, value = ''): Promise<void> {
   );
 }
 
+// Up and down move by a whole row of covers. Covers of different kinds don't line up, so the nearest one is next.
+function besideRow(step: number): string | undefined {
+  const tiles = [...document.querySelectorAll<HTMLButtonElement>('#results .tiles .tile')].map((tile) => ({ id: tile.value, at: tile.getBoundingClientRect() }));
+  const now = tiles.find((t) => t.id === app().selection)?.at;
+  if (!now) return undefined;
+  const row = tiles.reduce<typeof tiles>((nearest, t) => {
+    const by = step > 0 ? t.at.top - now.top : now.top - t.at.top;
+    if (by < 1) return nearest;
+    const best = nearest.length ? Math.abs(nearest[0].at.top - now.top) : Infinity;
+    return by > best + 1 ? nearest : by < best - 1 ? [t] : [...nearest, t];
+  }, []);
+  const middle = ({ left, width }: DOMRect) => left + width / 2;
+  return row.toSorted((a, b) => Math.abs(middle(a.at) - middle(now)) - Math.abs(middle(b.at) - middle(now)))[0]?.id;
+}
 function onKey(event: KeyboardEvent): void {
   const { dialog, settings, reading, finding, opened, query, shown, mac: onMac } = app();
   if (dialog || settings) return;
@@ -375,10 +389,8 @@ function onKey(event: KeyboardEvent): void {
   const step = steps[event.key];
   if (step && ids.length && !event.metaKey && !event.altKey) {
     event.preventDefault();
-    // In a grid of covers, up and down move by a whole row.
-    const tiles = [...document.querySelectorAll<HTMLElement>('#results .tiles .tile')];
-    const across = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length || 1;
-    const next = ids[ids.indexOf(app().selection) + step * (/Up|Down/.test(event.key) && !typing ? across : 1)];
+    const byRow = /Up|Down/.test(event.key) && !typing && !!document.querySelector('#results .tiles .tile');
+    const next = byRow ? besideRow(step) : ids[ids.indexOf(app().selection) + step];
     if (next) choose(next, !!$('results')?.contains(target));
   }
   if (event.key === 'Enter' && typing) $('results')?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();

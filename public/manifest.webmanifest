@@ -1,12 +1,12 @@
 {
   "name": "People’s Archive",
   "short_name": "Archive",
-  "description": "A library kept by its readers. Search 1.4 million books out of copyright.",
+  "description": "An archive kept by the people who use it. Search 1.4 million books out of copyright, and collections of research, music, film, images and software.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#4c0f1f",
-  "categories": ["books", "education"],
+  "categories": ["books", "education", "entertainment"],
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
