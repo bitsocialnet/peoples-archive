@@ -272,6 +272,59 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
   lists.close();
 });
 
+test('followCommunity rebinds cross-posted catalogues so switching communities preserves shared lists', async () => {
+  const built = await buildList([torrentBook], { name: 'Shared Classics', about: 'Cross-posted', created: '2026-12-28' });
+  const postText = (await composePost(built, []))!;
+  const communityA = '12D3KooW' + 'A'.repeat(44);
+  const communityB = '12D3KooW' + 'B'.repeat(44);
+  const authorKey = '12D3KooW' + 'D'.repeat(44);
+  const postA: Posted = { cid: 'QmCrossA', author: authorKey, timestamp: 1700000100, content: postText };
+  const postB: Posted = { cid: 'QmCrossB', author: authorKey, timestamp: 1700000200, content: postText };
+
+  const lists = new Lists({
+    search: () => {},
+    openNetwork: () => ({
+      ask: (async (method: string, address: string) => {
+        if (method === 'community') {
+          const isA = address === communityA;
+          return {
+            key: isA ? communityA : communityB,
+            title: isA ? 'Old Winner' : 'New Winner',
+            posts: [isA ? postA : postB],
+            complete: true,
+            fit: { kind: 'made', why: '', notes: [], rules: [] },
+            messages: [],
+            writing: [],
+          } satisfies Community;
+        }
+        throw Error('unexpected ' + method);
+      }) as never,
+      close: () => {},
+    }),
+    save: () => {},
+    me: () => undefined,
+    read: () => Promise.reject(Error('none')),
+    changed: () => {},
+  });
+
+  lists.start({});
+  const first = await lists.followCommunity(communityA);
+  assert.equal(first.added, 1);
+  assert.equal(first.followed, 1);
+
+  // Switch to communityB which cross-posts the exact same catalogue (same author/name).
+  const next = await lists.followCommunity(communityB);
+  assert.equal(next.added, 0);
+  assert.equal(next.followed, 1);
+
+  // Dropping communityA MUST NOT delete the shared catalogue now bound to communityB!
+  const dropped = await lists.unfollowCommunity(communityA);
+  assert.equal(dropped, 0);
+  assert.equal(lists.view().lists.length, 1);
+  assert.equal(lists.view().lists[0].from?.community, communityB);
+  lists.close();
+});
+
 test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to direct shards, and mirrors them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pa-shard-list-'));
   try {

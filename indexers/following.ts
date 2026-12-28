@@ -143,10 +143,27 @@ export class Following {
   async followCommunity(address: string, limit = 8): Promise<{ added: number; followed: number; total: number; community: string; title: string }> {
     const offer = await this.look(address);
     let added = 0;
+    let rebound = false;
     for (const item of offer.lists.slice(0, limit)) {
-      if (this.add(item.key)) added++;
+      const existing = this.entry(item.key);
+      if (!existing) {
+        if (this.add(item.key)) added++;
+      } else if (existing.source && existing.source.community !== offer.key) {
+        const offered = this.offered.get(item.key);
+        if (offered) {
+          const nextSource = this.sourceOf(offered.candidate, offered.community);
+          const samePost = existing.source.cid === nextSource.cid && existing.source.content === nextSource.content;
+          existing.source = nextSource;
+          rebound = true;
+          if (!samePost) void this.prepare(item.key, nextSource);
+        }
+      }
     }
-    const followed = offer.lists.filter((item) => this.entry(item.key)?.on).length;
+    if (rebound) this.commit();
+    const followed = offer.lists.filter((item) => {
+      const entry = this.entry(item.key);
+      return !!entry?.on && entry.source?.community === offer.key;
+    }).length;
     return { added, followed, total: offer.lists.length, community: offer.key, title: offer.title };
   }
   async coverPackBytes(key: string, pack: Pack): Promise<Uint8Array<ArrayBuffer>> {
