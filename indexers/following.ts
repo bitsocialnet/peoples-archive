@@ -255,7 +255,9 @@ export class Following {
   }
 
   add(key: string): boolean {
-    if (this.entry(key) || this.entries.length >= MAX_LISTS) return false;
+    // It is there already, for example after a second click.
+    if (this.entry(key)) return true;
+    if (this.entries.length >= MAX_LISTS) return false;
     if (this.included(key)) {
       this.entries.push({ key, on: true });
       void this.commit();
