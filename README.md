@@ -43,7 +43,7 @@ Books and **Software** have pages too, and one search covers them all. Each kind
 
 ## 1.39 Million Books to Start With
 
-[![A search for Jane Austen showing 241 books with their covers. The 1894 Pride and Prejudice with the peacock binding is selected, with a Read button, its formats and their file sizes.](docs/readme/library.webp)](#try-it-on-a-mac)
+[![A search for Jane Austen showing 253 books with their covers. The 1894 Pride and Prejudice with the peacock binding is selected, with a Read button, its formats and their file sizes.](docs/readme/library.webp)](#try-it-on-a-mac)
 
 This is the collection that comes with the app: a [catalogue](catalogue/README.md) of scans from the Internet Archive that are out of copyright in the United States. Results appear as you type, and your searches never leave your computer.
 
