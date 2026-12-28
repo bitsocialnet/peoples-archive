@@ -140,13 +140,14 @@ export class Following {
     const clean = url.endsWith('/') ? url : url + '/';
     return !!this.entry('direct:' + clean);
   }
-  async followCommunity(address: string, limit = 8): Promise<{ added: number; total: number; community: string; title: string }> {
+  async followCommunity(address: string, limit = 8): Promise<{ added: number; followed: number; total: number; community: string; title: string }> {
     const offer = await this.look(address);
     let added = 0;
     for (const item of offer.lists.slice(0, limit)) {
       if (this.add(item.key)) added++;
     }
-    return { added, total: offer.lists.length, community: offer.key, title: offer.title };
+    const followed = offer.lists.filter((item) => this.entry(item.key)?.on).length;
+    return { added, followed, total: offer.lists.length, community: offer.key, title: offer.title };
   }
   async coverPackBytes(key: string, pack: Pack): Promise<Uint8Array<ArrayBuffer>> {
     const post = this.entry(key)?.source?.content;

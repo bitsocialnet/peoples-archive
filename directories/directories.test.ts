@@ -329,4 +329,37 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
   assert.equal(await reg.applyWinnerChoice('built-in', 'books', 'undo'), true);
   assert.equal(followed.has('sci-b.bso'), true);
   assert.equal(followed.has('sci-c.bso'), false);
+
+  // If the 64-list cap prevents following any replacement list (followed: 0), switch MUST fail without unfollowing!
+  const capped = new Set<string>(['sci-b.bso']);
+  const regCapped = new DirectoryRegistry({
+    save: () => {},
+    sync: {
+      follow: async () => ({ added: 0, followed: 0, total: 1 }),
+      unfollow: async (address) => {
+        capped.delete(address);
+      },
+    },
+    changed: () => {},
+  });
+  regCapped.load();
+  regCapped.importSnapshot('built-in', {
+    schemaVersion: 1,
+    revision: 2,
+    directoryCode: 'books',
+    communities: [{ address: 'sci-b.bso', publicKey: keyB, score: 5, addedAt: 100 }],
+  });
+  regCapped.recordSubscription('built-in', 'books', ['sci-b.bso']);
+  regCapped.importSnapshot('built-in', {
+    schemaVersion: 1,
+    revision: 3,
+    directoryCode: 'books',
+    communities: [
+      { address: 'sci-c.bso', publicKey: keyC, score: 10, addedAt: 100 },
+      { address: 'sci-b.bso', publicKey: keyB, score: 5, addedAt: 100 },
+    ],
+  });
+  assert.equal(await regCapped.applyWinnerChoice('built-in', 'books', 'switch'), false);
+  assert.equal(capped.has('sci-b.bso'), true);
+  assert.ok(regCapped.view().slots.find((s) => s.code === 'books')?.winnerNotice);
 });

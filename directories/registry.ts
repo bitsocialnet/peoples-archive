@@ -116,7 +116,7 @@ const isHttpsBase = (v: string): boolean => {
 };
 
 export type SubscriptionSync = {
-  follow: (address: string) => Promise<unknown>;
+  follow: (address: string) => Promise<{ followed?: number } | unknown>;
   unfollow: (address: string) => Promise<unknown>;
 };
 
@@ -397,7 +397,10 @@ export class DirectoryRegistry {
     if (!this.env.sync) return true;
     for (const target of targets) {
       try {
-        await this.env.sync.follow(target);
+        const res = await this.env.sync.follow(target);
+        if (res && typeof res === 'object' && 'followed' in res && typeof res.followed === 'number' && res.followed <= 0) {
+          continue;
+        }
         return true;
       } catch {}
     }
