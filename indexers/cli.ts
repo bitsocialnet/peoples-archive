@@ -19,8 +19,10 @@ import type { Book } from '../catalogue/format.ts';
 import { defaults, isNode, readerTrackers } from '../src/lib/network.ts';
 import { MAX_TORRENT, openTorrent } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
-import { archiveBook, booksIn, listOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
-import type { ArchiveItem, Details, Made } from './make.ts';
+import { booksIn, shareable, stemOf } from './files.ts';
+import type { Details } from './files.ts';
+import { archiveBook, listOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
+import type { ArchiveItem, Made } from './make.ts';
 import { verdicts } from './fit.ts';
 import type { Asked } from '../src/bridge.ts';
 import { newPrivateKey, publicKeyOf } from '../talk/key.ts';
@@ -110,14 +112,14 @@ function coverIn(folder: string, book: Book, leave: (what: string, why: string) 
   return undefined;
 }
 
-const isBookFile = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
 async function pack(folder: string, target: string): Promise<Torrent> {
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile() && isBookFile.test(f.name) && !f.name.startsWith('.'))
+  const all = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && !f.name.startsWith('.'))
     .map((f) => relative(folder, join(f.parentPath, f.name)).split(sep).join('/'))
     .sort()
     .map((path) => ({ path, bytes: statSync(join(folder, path)).size }));
-  if (!files.length) throw Error('It has no books in it.');
+  const files = shareable(all);
+  if (!files.length) throw Error('It has nothing in it that the app can list.');
   async function* blocks() {
     for (const { path } of files) yield* createReadStream(join(folder, path)) as AsyncIterable<Uint8Array>;
   }

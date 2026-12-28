@@ -7,8 +7,8 @@
 // Books keep the catalogue's order, most used first, as their row number. The
 // word index returns rows in that order, so the first page of a search never
 // has to look at, or sort, every match.
-import { PART_ROWS, formatNames, fromHex, readManifest, toHex } from './format.ts';
-import type { Book, Format, ListedFile, Manifest, Part } from './format.ts';
+import { PART_ROWS, formatNames, fromHex, kindOf, kinds, readManifest, toHex } from './format.ts';
+import type { Book, Format, Kind, ListedFile, Manifest, Part } from './format.ts';
 
 export type Value = string | number | Uint8Array;
 export type Row = Record<string, unknown>;
@@ -36,12 +36,12 @@ export type Order = keyof typeof orders;
 export const isOrder = (v: unknown): v is Order => typeof v === 'string' && Object.hasOwn(orders, v);
 
 // `text` is what someone typed. An empty value leaves a filter out.
-export type Filters = { text: string; language: string; period: number | ''; author: string; format: Format | '' };
+export type Filters = { text: string; language: string; period: number | ''; author: string; format: Format | ''; kind: Kind | '' };
 export type Query = Filters & { order: Order; offset: number };
-export const facetNames = ['language', 'period', 'author', 'format'] as const;
+export const facetNames = ['language', 'period', 'author', 'format', 'kind'] as const;
 export type FacetName = (typeof facetNames)[number];
 export type Facet = [value: string | number, books: number][];
-export const facetLimits: Record<FacetName, number> = { language: 8, period: 5, author: 13, format: formatNames.length };
+export const facetLimits: Record<FacetName, number> = { language: 8, period: 5, author: 13, format: formatNames.length, kind: kinds.length };
 export type StoredBook = Book & { n: number };
 export type Found = { rows: StoredBook[]; total: number };
 // `whole` also counts the books that another list already shows.
@@ -76,6 +76,8 @@ export class Store {
   parts: number;
   ready: number;
   private hidden = 0;
+  // How many rows of each kind there are, in the order of `kinds`.
+  readonly tally: number[];
   private readonly db: Database;
   private readonly withdrawn: Set<string>;
   private readonly statements = new Map<string, Statement>();
@@ -87,7 +89,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS part (i INTEGER PRIMARY KEY, sha256 TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS book (n INTEGER PRIMARY KEY, id TEXT NOT NULL, title TEXT NOT NULL,
         author TEXT NOT NULL, volume TEXT NOT NULL, year INTEGER NOT NULL, language TEXT NOT NULL, btih BLOB NOT NULL,
-        formats INTEGER NOT NULL, files TEXT NOT NULL, doi TEXT NOT NULL DEFAULT '');
+        formats INTEGER NOT NULL, files TEXT NOT NULL, doi TEXT NOT NULL DEFAULT '', kind INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS by_year ON book (year, n);
       CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(line, content='', detail=none, columnsize=0,
         prefix='1 2 3', tokenize='unicode61 remove_diacritics 2');
@@ -98,13 +100,17 @@ export class Store {
     if (!cols.some((c) => c.name === 'doi')) {
       this.db.exec("ALTER TABLE book ADD COLUMN doi TEXT NOT NULL DEFAULT '';");
     }
+    if (!cols.some((c) => c.name === 'kind')) this.db.exec('ALTER TABLE book ADD COLUMN kind INTEGER NOT NULL DEFAULT 0;');
     this.db.exec("CREATE INDEX IF NOT EXISTS by_doi ON book (doi) WHERE doi != '';");
+    this.db.exec('CREATE INDEX IF NOT EXISTS by_kind ON book (kind, n) WHERE kind != 0;');
     this.withdrawn = new Set(this.manifest.withdrawn);
     // The parts already here must be the ones this manifest starts with.
     const known = this.db.prepare('SELECT sha256 FROM part ORDER BY i').all();
     if (known.some((p, i) => p.sha256 !== this.manifest.parts[i]?.sha256)) throw Error('Another catalogue');
     this.parts = known.length;
     this.ready = this.manifest.parts.slice(0, this.parts).reduce((n, p) => n + p.count, 0);
+    this.tally = kinds.map((_, i) => (i ? this.count('SELECT count(*) AS n FROM book WHERE kind != 0 AND kind = ?', i) : 0));
+    this.tally[0] = this.count('SELECT count(*) AS n FROM book') - this.size;
   }
 
   get complete(): boolean {
@@ -118,14 +124,17 @@ export class Store {
   insert(books: readonly Book[]): void {
     const part = this.next;
     if (!part || books.length !== part.count) throw Error('Part integrity');
-    const book = this.prepare('INSERT INTO book VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const book = this.prepare('INSERT INTO book VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     const words = this.prepare('INSERT INTO words (rowid, line) VALUES (?, ?)');
+    const added = kinds.map(() => 0);
     this.db.exec('BEGIN');
     try {
       books.forEach((b, i) => {
         if ((b.btih && this.withdrawn.has(b.btih)) || this.withdrawn.has(b.id)) return;
         const n = this.parts * PART_ROWS + i + 1;
         const formats = b.formats.reduce((all, format) => all | bit(format), 0);
+        const kind = kinds.indexOf(kindOf(b));
+        added[kind]++;
         book.run(
           n,
           b.id,
@@ -138,6 +147,7 @@ export class Store {
           formats,
           b.files ? JSON.stringify(b.files) : '',
           b.doi ?? '',
+          kind,
         );
         words.run(n, `${b.title} ${b.author} ${b.volume} ${b.year || ''} ${b.doi ?? ''}`);
       });
@@ -147,6 +157,7 @@ export class Store {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    added.forEach((n, i) => (this.tally[i] += n));
     this.parts++;
     this.ready += part.count;
   }
@@ -169,7 +180,7 @@ export class Store {
       .all(after)
       .map((row) => this.row(row));
   }
-  private row({ formats, files, doi, ...row }: Row): StoredBook {
+  private row({ formats, files, doi, kind, ...row }: Row): StoredBook {
     const rawBtih = row.btih as Uint8Array;
     return {
       ...(row as StoredBook),
@@ -177,6 +188,7 @@ export class Store {
       formats: formatNames.filter((name) => Number(formats) & bit(name)),
       ...(files ? { files: JSON.parse(String(files)) as ListedFile[] } : {}),
       ...(doi ? { doi: String(doi) } : {}),
+      ...(kind ? { kind: kinds[Number(kind)] as Exclude<Kind, 'book'> } : {}),
     };
   }
 
@@ -209,11 +221,11 @@ export class Store {
     this.hidden = this.count('SELECT count(*) AS n FROM hidden');
   }
   get size(): number {
-    return this.count('SELECT count(*) AS n FROM book');
+    return this.tally.reduce((sum, n) => sum + n, 0);
   }
 
   // Every word must match; the last may be unfinished. A pasted DOI URL strips its prefix.
-  private where({ text = '', language = '', period = '', author = '', format = '', whole = false }: Partial<Filters> & { whole?: boolean }, skip?: FacetName) {
+  private where({ text = '', language = '', period = '', author = '', format = '', kind = '', whole = false }: Partial<Filters> & { whole?: boolean }, skip?: FacetName) {
     const cleaned = text
       .trim()
       .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
@@ -232,6 +244,13 @@ export class Store {
     if (between && skip !== 'period') conditions.push({ sql: 'b.year BETWEEN ? AND ?', values: [...between] });
     if (author && skip !== 'author') conditions.push({ sql: 'b.author = ?', values: [author] });
     if (format && skip !== 'format') conditions.push({ sql: `b.formats & ${bit(format)}`, values: [] });
+    if (kind && skip !== 'kind') {
+      const number = kinds.indexOf(kind);
+      // Most lists have one kind only, and then nothing has to look at each row.
+      const isAll = this.tally.every((n, i) => !n || i === number);
+      if (!this.tally[number]) conditions.push({ sql: '0', values: [] });
+      else if (!isAll) conditions.push({ sql: `b.kind = ${number}`, values: [] });
+    }
     const narrowed = conditions.length > (match ? 1 : 0);
     const hiding = this.hidden > 0 && !whole;
     if (hiding) conditions.push({ sql: `${match ? 'w.rowid' : 'b.n'} NOT IN (SELECT n FROM hidden)`, values: [] });
@@ -273,6 +292,8 @@ export class Store {
   // ignores its own choice, so another value can be picked directly. `values`
   // asks for these ones alone, however few books they have.
   facet(name: FacetName, query: Partial<Filters> & { whole?: boolean }, values?: readonly (string | number)[]): Facet {
+    const own = kinds.filter((_, i) => this.tally[i]);
+    if (name === 'kind' && own.length < 2) return own.map((kind): Facet[number] => [kind, this.search({ ...query, kind: '', limit: 0 }).total]).filter(([, n]) => n > 0);
     const { match, narrowed, hiding, sql, values: asked } = this.where(query, name);
     // Over the whole list this takes a moment, so the answer is kept.
     if (match || narrowed || !this.complete || values) return this.groups(name, sql, asked, values);
@@ -292,6 +313,7 @@ export class Store {
       language: 'b.language',
       period: `CASE WHEN b.year = 0 THEN '' ${periods.map(([, to], i) => `WHEN b.year <= ${to} THEN ${i}`).join(' ')} END`,
       author: 'b.author',
+      kind: `CASE b.kind ${kinds.map((kind, i) => `WHEN ${i} THEN '${kind}'`).join(' ')} END`,
     };
     const column = columns[name];
     const picked = only ? `${sql.includes(' WHERE ') ? ' AND' : ' WHERE'} ${column} IN (${only.map(() => '?').join(', ')})` : '';

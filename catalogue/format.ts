@@ -1,15 +1,18 @@
-// The peoples-archive/catalogue/3 and /4 formats, for lists of a few books or of millions.
+// The peoples-archive/catalogue/3 and /4 formats, for lists of a few files or of millions.
 //
 // A small manifest names a series of parts by SHA-256. Each part is a
-// gzip-compressed JSON object with one array per column and up to 20,000 books,
+// gzip-compressed JSON object with one array per column and up to 20,000 rows,
 // most used first. A reader can search the first part while the rest arrive,
 // can fetch any part from anyone, and keeps parts that a new revision reuses.
 //
-// A book is either:
+// Each row is a `Book`. Most are books, and `kind` says when one is something else:
+// a paper, a piece of music, a film, a picture or a program. It is either:
 //   1. a scanned item at archive.org, whose torrent holds files with known names,
 //   2. files in any other BitTorrent swarm, named one by one, or
 //   3. in catalogue/4, an open-access work with verified HTTPS file locators (and
 //      optional BitTorrent swarm, SHA-256 digests and DOI).
+//
+// catalogue/4 also has the columns `doi` and `kind`, each one only if a row in the part uses it.
 //
 // Node and browsers can both read it. Nothing here touches the network.
 export const SCHEMA = 'peoples-archive/catalogue/3';
@@ -28,11 +31,32 @@ export const MAX_PART_BYTES = 8 * 1024 * 1024;
 const MAX_PACK_BYTES = 4 * 1024 * 1024;
 export const MAX_MANIFEST = 512 * 1024;
 const COLUMNS = ['id', 'title', 'author', 'volume', 'year', 'language', 'btih', 'files'] as const;
-const V4_COLUMNS = [...COLUMNS, 'doi'] as const;
+const EXTRA = ['doi', 'kind'] as const;
+
+// What a row is. The order gives each one its number in the search database.
+export const kinds = ['book', 'paper', 'music', 'film', 'image', 'software'] as const;
+export type Kind = (typeof kinds)[number];
+export const isKind = (v: unknown): v is Kind => typeof v === 'string' && (kinds as readonly string[]).includes(v);
 
 // In the order they are offered. The order also gives each one its bit in the search database.
-export const formatNames = ['epub', 'pdf', 'text', 'mobi', 'azw3', 'djvu', 'cbz', 'cbr', 'fb2', 'daisy'] as const;
+const bookFormats = ['epub', 'pdf', 'text', 'mobi', 'azw3', 'djvu', 'cbz', 'cbr', 'fb2', 'daisy'] as const;
+const musicFormats = ['mp3', 'flac', 'ogg', 'm4a', 'wav'] as const;
+const filmFormats = ['mp4', 'webm', 'ogv', 'mkv', 'avi'] as const;
+const imageFormats = ['jpg', 'png', 'tiff'] as const;
+const softwareFormats = ['zip', 'targz', 'iso'] as const;
+export const formatNames = [...bookFormats, ...musicFormats, ...filmFormats, ...imageFormats, ...softwareFormats] as const;
 export type Format = (typeof formatNames)[number];
+// What each kind usually comes as. A list may say otherwise: an audiobook is a book.
+export const formatsOf: Record<Kind, readonly Format[]> = {
+  book: bookFormats,
+  paper: ['pdf', 'text', 'epub', 'djvu'],
+  music: musicFormats,
+  film: filmFormats,
+  image: imageFormats,
+  software: softwareFormats,
+};
+// Without a list that says so, nothing tells a paper from a book.
+export const kindOfFormat = (format: Format): Kind => kinds.find((kind) => formatsOf[kind].includes(format)) ?? 'book';
 export const isFormat = (v: unknown): v is Format => typeof v === 'string' && (formatNames as readonly string[]).includes(v);
 export const endings: Record<Format, string> = {
   epub: '.epub',
@@ -45,14 +69,42 @@ export const endings: Record<Format, string> = {
   cbr: '.cbr',
   fb2: '.fb2',
   daisy: '_daisy.zip',
+  mp3: '.mp3',
+  flac: '.flac',
+  ogg: '.ogg',
+  m4a: '.m4a',
+  wav: '.wav',
+  mp4: '.mp4',
+  webm: '.webm',
+  ogv: '.ogv',
+  mkv: '.mkv',
+  avi: '.avi',
+  jpg: '.jpg',
+  png: '.png',
+  tiff: '.tif',
+  zip: '.zip',
+  targz: '.tar.gz',
+  iso: '.iso',
 };
+const otherEndings: Partial<Record<Format, readonly string[]>> = {
+  ogg: ['.oga', '.opus'],
+  m4a: ['.m4b'],
+  mp4: ['.m4v'],
+  jpg: ['.jpeg'],
+  tiff: ['.tiff'],
+  targz: ['.tgz'],
+};
+// How this path says that it has the format, or nothing if it doesn't.
+export const endingOf = (format: Format, path: string): string | undefined =>
+  [endings[format], ...(otherEndings[format] ?? [])].find((ending) => path.toLowerCase().endsWith(ending));
+export const formatOf = (path: string): Format | undefined => formatNames.find((format) => endingOf(format, path));
 // The path starts with the torrent's own name, as BitTorrent programs save it.
 // In catalogue/4, a file may also carry a direct open-access HTTPS `url` and optional `sha256`.
 export type ListedFile = { format: Format; path: string; bytes: number; url?: string; sha256?: string };
 
 // `files` is only there for a torrent that archive.org did not make, or for
 // open-access works with direct HTTPS file locators (catalogue/4, where `btih`
-// may be empty). A year of 0 is an unknown one.
+// may be empty). A year of 0 is an unknown one. Without a `kind`, it is a book.
 export type Book = {
   id: string;
   title: string;
@@ -64,7 +116,9 @@ export type Book = {
   formats: Format[];
   files?: ListedFile[];
   doi?: string;
+  kind?: Exclude<Kind, 'book'>;
 };
+export const kindOf = ({ kind }: Pick<Book, 'kind'>): Kind => kind ?? 'book';
 // `cid` is the IPFS address of the same bytes as base64 text, if the publisher put them there.
 export type Part = { sha256: string; bytes: number; count: number; cid?: string };
 // Small covers of `count` books in a row, starting at row `first`. See covers.ts.
@@ -75,7 +129,7 @@ export type Manifest = {
   name: string;
   about: string;
   created: string;
-  // Why these books may be shared, if the publisher says so.
+  // Why these files may be shared, if the publisher says so.
   rights: Rights | null;
   count: number;
   parts: Part[];
@@ -130,19 +184,19 @@ function isPath(path: unknown): path is string {
 export const isListedFile = (f: Unchecked<ListedFile>): f is ListedFile =>
   isFormat(f.format) &&
   isPath(f.path) &&
-  f.path.toLowerCase().endsWith(endings[f.format]) &&
+  !!endingOf(f.format, f.path) &&
   isInt(f.bytes, f.url !== undefined ? 0 : 1, 64 * 1024 ** 3) &&
   (f.url === undefined || isOpenUrl(f.url)) &&
   (f.sha256 === undefined || isDigest(f.sha256));
 const distinct = (values: readonly unknown[]) => new Set(values).size === values.length;
 export const isDirectBook = (b: Pick<Book, 'btih' | 'files'>): boolean => b.btih === '' && !!b.files?.length && b.files.every((f) => !!f.url);
 export const needsV4 = (books: readonly Book[]): boolean =>
-  books.some((b) => !b.btih || !!b.doi || !!b.files?.some((f) => f.url !== undefined || f.sha256 !== undefined));
+  books.some((b) => !b.btih || !!b.doi || !!b.kind || !!b.files?.some((f) => f.url !== undefined || f.sha256 !== undefined));
 
 export function validBook(b: Unchecked<Book>): b is Book {
-  const { id, btih, formats, files, doi } = b;
+  const { id, btih, formats, files, doi, kind } = b;
   const isKnown = Array.isArray(formats) && formats.length > 0 && formats.every(isFormat) && distinct(formats);
-  if (!isKnown || (doi !== undefined && !isDoi(doi))) return false;
+  if (!isKnown || (doi !== undefined && !isDoi(doi)) || (kind !== undefined && (kind === 'book' || !isKind(kind)))) return false;
   if (btih === '') {
     if (!isSourceId(id) || !Array.isArray(files) || files.length !== formats.length) return false;
     if (!files.every((f, i) => isListedFile(f) && f.format === formats[i] && f.url !== undefined)) return false;
@@ -167,7 +221,7 @@ export function validBook(b: Unchecked<Book>): b is Book {
   );
 }
 // Only the fields of a book, for keeping one that came from a wider record.
-export const bookOnly = ({ id, title, author, volume, year, language, btih, formats, files, doi }: Book): Book => ({
+export const bookOnly = ({ id, title, author, volume, year, language, btih, formats, files, doi, kind }: Book): Book => ({
   id,
   title,
   author,
@@ -178,32 +232,28 @@ export const bookOnly = ({ id, title, author, volume, year, language, btih, form
   formats,
   ...(files && { files }),
   ...(doi && { doi }),
+  ...(kind && { kind }),
 });
 
 export function encodePart(books: readonly Book[]): string {
   check(books.length > 0 && books.length <= PART_ROWS && books.every(validBook), 'book');
-  const hasDoi = books.some((b) => b.doi !== undefined);
-  const cols = hasDoi ? V4_COLUMNS : COLUMNS;
+  const cols = [...COLUMNS, ...EXTRA.filter((key) => books.some((b) => b[key] !== undefined))];
   // archive.org names its files after the item, so the formats are enough there.
   const listed = ({ formats, files }: Book) =>
     files?.map((f) => (f.url !== undefined || f.sha256 !== undefined ? [f.format, f.path, f.bytes, f.url ?? '', f.sha256 ?? ''] : [f.format, f.path, f.bytes])) ??
     formats.join(' ');
-  return JSON.stringify(
-    Object.fromEntries(
-      cols.map((key) => [key, books.map((b) => (key === 'btih' ? pack(b.btih) : key === 'files' ? listed(b) : key === 'doi' ? (b.doi ?? '') : b[key]))]),
-    ),
-  );
+  return JSON.stringify(Object.fromEntries(cols.map((key) => [key, books.map((b) => (key === 'btih' ? pack(b.btih) : key === 'files' ? listed(b) : (b[key] ?? '')))])));
 }
 
 // `text` must already match the digest in the manifest.
 export function decodePart(text: string, count: number): Book[] {
   const data: unknown = JSON.parse(text);
-  const hasDoi = only(data, V4_COLUMNS);
-  check(hasDoi || only(data, COLUMNS), 'columns');
-  const cols = hasDoi ? V4_COLUMNS : COLUMNS;
-  const columns = {} as Record<(typeof V4_COLUMNS)[number], unknown[]>;
+  const extra = EXTRA.filter((key) => data !== null && typeof data === 'object' && Object.hasOwn(data, key));
+  const cols = [...COLUMNS, ...extra];
+  check(only(data, cols), 'columns');
+  const columns = {} as Record<(typeof cols)[number], unknown[]>;
   for (const key of cols) {
-    const column = (data as Record<string, unknown>)[key];
+    const column = data[key];
     check(Array.isArray(column) && column.length === count, 'row count');
     columns[key] = column;
   }
@@ -212,7 +262,7 @@ export function decodePart(text: string, count: number): Book[] {
     for (const key of cols) row[key] = columns[key][i];
     check(typeof row.btih === 'string' && (row.btih === '' || /^[\w-]{27}$/.test(row.btih)), 'torrent ID');
     row.btih = unpack(row.btih);
-    if (row.doi === '' || row.doi === undefined) delete row.doi;
+    for (const key of extra) if (row[key] === '') delete row[key];
     const { files } = row;
     if (typeof files === 'string') {
       row.formats = files.split(' ');

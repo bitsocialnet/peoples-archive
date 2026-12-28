@@ -21,6 +21,7 @@ export const ARXIV_RIGHTS: Rights = {
 type OpenAlexLocation = { is_oa?: boolean; pdf_url?: string | null; license?: string | null };
 type OpenAlexWork = {
   id?: string;
+  type?: string | null;
   doi?: string | null;
   title?: string | null;
   display_name?: string | null;
@@ -126,6 +127,7 @@ export function importOpenAlex(input: string, options: { requireOpenLicense?: bo
       formats: ['pdf'],
       files,
       ...(doi && { doi }),
+      ...(work.type !== 'book' && { kind: 'paper' as const }),
     };
     if (!validBook(row)) {
       skipped++;
@@ -180,6 +182,7 @@ export function importArxivAtom(xmlText: string, options: { limit?: number } = {
       formats: ['pdf'],
       files: [{ format: 'pdf', path: `arxiv/${stem}.pdf`, bytes: 0, url: pdfUrl }],
       ...(doi && { doi }),
+      kind: 'paper',
     };
     if (!validBook(row)) {
       skipped++;

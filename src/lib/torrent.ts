@@ -2,7 +2,7 @@
 // called "info". That part lists every file with its size, and the SHA-1 of
 // every piece. So once the ID matches, any piece can be checked, whoever sent it.
 // The torrents that archive.org makes also have the SHA-1 of every file.
-import { endings, toHex } from '../../catalogue/format.ts';
+import { endingOf, toHex } from '../../catalogue/format.ts';
 import type { Book, Format } from '../../catalogue/format.ts';
 
 export type Bytes = Uint8Array<ArrayBuffer>;
@@ -113,8 +113,8 @@ export async function readTorrent(raw: Bytes, { id, btih, files }: Named): Promi
   return torrent;
 }
 
-// How archive.org ends the names of its files. The rest are the usual endings.
-const archiveEndings: Partial<Record<Format, string>> = { text: '_djvu.txt' };
+// The archive also makes small pictures of every item.
+const isThumbnail = (path: string) => /__ia_thumb\.jpg$|_itemimage\.\w+$|_spectrogram\.png$|_thumb\.jpg$|\.thumbs\//.test(path);
 // Gutenberg's books at archive.org keep Gutenberg's own names: 1342-0.txt is in
 // UTF-8, 1342-8.txt is the same text for older computers, and 1342.txt has no accents.
 const isGutenberg = (id: string) => /\d{5}gut$/.test(id);
@@ -125,13 +125,15 @@ const largest: Partial<Record<Format, number>> = { text: MAX_TEXT };
 export function fileOf(torrent: Torrent, { id, files }: Named, format: Format): TorrentFile {
   const listed = files?.find((f) => f.format === format);
   const typed = !files && isGutenberg(id) && format === 'text';
-  const ending = typed ? '.txt' : (archiveEndings[format] ?? endings[format]);
+  // The texts that archive.org makes are the only files whose names end in an unusual way.
+  const ending = (path: string) => (format === 'text' && !typed ? ['_djvu.txt'].find((e) => path.toLowerCase().endsWith(e)) : endingOf(format, path));
+  const isMain = (path: string) => path.toLowerCase().startsWith(id.toLowerCase()) && path.length === id.length + (ending(path)?.length ?? 0);
   const poor = (path: string) => /_(?:bw|text)\.pdf$/.test(path);
   const found = files
     ? torrent.files.filter((f) => pathIn(torrent, f) === listed?.path && f.bytes === listed.bytes)
-    : torrent.files.filter((f) => f.path.toLowerCase().endsWith(ending) && !/_(?:encrypted|lcp)\.\w+$/.test(f.path) && f.bytes && !(typed && f.path.includes('/')));
+    : torrent.files.filter((f) => ending(f.path) && !isThumbnail(f.path) && !/_(?:encrypted|lcp)\.\w+$/.test(f.path) && f.bytes && !(typed && f.path.includes('/')));
   if (typed) found.sort((a, b) => textRank(b.path) - textRank(a.path) || b.bytes - a.bytes);
-  else found.sort((a, b) => Number(b.path === id + ending) - Number(a.path === id + ending) || Number(poor(a.path)) - Number(poor(b.path)) || b.bytes - a.bytes);
+  else found.sort((a, b) => Number(isMain(b.path)) - Number(isMain(a.path)) || Number(poor(a.path)) - Number(poor(b.path)) || b.bytes - a.bytes);
   if (!found.length) throw Error('format');
   if (found[0].bytes > (largest[format] ?? Infinity)) throw Error('size');
   return found[0];

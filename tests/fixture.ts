@@ -4,7 +4,8 @@ import { Readable } from 'node:stream';
 import { gzipSync } from 'node:zlib';
 import { SCHEMA, encodePart } from '../catalogue/format.ts';
 import type { Book, Manifest } from '../catalogue/format.ts';
-import { bencode, booksIn, packsOf, torrentOf } from '../indexers/make.ts';
+import { booksIn } from '../indexers/files.ts';
+import { bencode, packsOf, torrentOf } from '../indexers/make.ts';
 import type { Value } from '../indexers/make.ts';
 import { openTorrent } from '../src/lib/torrent.ts';
 
@@ -24,7 +25,7 @@ const blankPdf = (noise: number) =>
 export async function folder(name: string, files: Record<string, Buffer>): Promise<{ books: Book[]; torrent: Buffer }> {
   const sizes = Object.entries(files).map(([path, data]) => ({ path, bytes: data.length }));
   const torrent = await torrentOf(name, sizes, Readable.from(Object.values(files)), []);
-  return { books: booksIn(await openTorrent(new Uint8Array(torrent)), new Map()).books, torrent };
+  return { books: booksIn(await openTorrent(new Uint8Array(torrent))).books, torrent };
 }
 
 export type Item = { book: Book; files: Map<string, Buffer>; torrent: Buffer; text: Buffer };
