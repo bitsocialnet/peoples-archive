@@ -1,13 +1,14 @@
 // What the interface shows and what it can ask for. The Mac app answers from its
 // main process, the web app from a worker in the browser.
-import type { Book as CatalogueBook, Format, ListedFile, Rights } from '../catalogue/format.ts';
+import type { Format, ListedFile, Rights } from '../catalogue/format.ts';
 import type { Question } from '../catalogue/shelves.ts';
 import type { Facet, FacetName } from '../catalogue/store.ts';
 import type { DirectoriesView } from '../directories/registry.ts';
 import type { SignedVoteBundle, VoteEntry } from '../directories/voting.ts';
 import type { LiveContestResult, LivePublishResult, PreparedBallot } from '../indexers/voting-node.ts';
 import type { Offer } from '../indexers/following.ts';
-import type { ContinueRequest, InspectedCollection, MirrorDraftRequest, PublishListRequest, ReportListingRequest } from '../indexers/lists.ts';
+import type { AddBooksRequest, Added, ContinueRequest, ReportListingRequest } from '../indexers/lists.ts';
+import type { Found, Opened } from '../indexers/source.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
@@ -103,8 +104,12 @@ export type ListInfo = {
   status: ListStatus;
   rights: Rights | null;
   directUrl?: string;
+  // Made here, from a file or a link. Nobody else has it.
+  local?: true;
   from?: { community: string; title: string; author: string; post: string; timestamp: number; sha256: string; at: string[] };
 };
+// A list that comes with the app, and that the reader doesn't use.
+export type Suggestion = Pick<ListInfo, 'key' | 'name' | 'about' | 'count'>;
 // All the lists that are on, taken together.
 export type CatalogueInfo = {
   count: number;
@@ -145,8 +150,7 @@ export type View = {
   rows: Edition[];
   lists: ListInfo[];
   catalogue: CatalogueInfo | null;
-  // Whether the list that comes with the app was removed, and can be put back.
-  canRestore: boolean;
+  suggestions: Suggestion[];
   talk: Message[];
   // The books in the reader's lists that those messages are about.
   talked: PublicBook[];
@@ -185,6 +189,8 @@ export type Library = {
   view: () => Promise<View>;
   search: (query: Question) => Promise<FoundBooks | false>;
   facets: (query: Omit<Question, 'order' | 'offset'>) => Promise<Facets | false>;
+  // Books by their ID, from the lists that are on.
+  find: (ids: readonly string[]) => Promise<PublicBook[]>;
   onChange: (fn: (view: View) => void) => void;
   // The cover of the book in row `n` of a list, if one came with the list.
   cover: (list: string, n: number) => Promise<Uint8Array<ArrayBuffer> | undefined>;
@@ -230,13 +236,14 @@ export type Indexing = {
   check: () => Promise<boolean>;
   connections: () => Promise<Connections>;
   setConnections: (connections: Connections) => Promise<boolean>;
-  mirrorList?: (key: string, overrides?: { name?: string; about?: string }) => Promise<MirrorOutcome>;
-  exportMirrorDraft?: (request: MirrorDraftRequest) => Promise<MirrorOutcome>;
-  continueList?: (request: ContinueRequest) => Promise<PublishOutcome>;
-  publishList?: (request: PublishListRequest) => Promise<PublishOutcome>;
-  reportListing?: (request: ReportListingRequest) => Promise<Said>;
-  inspectCollection?: (url: string) => Promise<InspectedCollection>;
-  addDirectShard?: (url: string, expectedSha256?: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  // Saves a copy of a list as files, with another name if the reader gives it one.
+  mirrorList: (key: string, overrides?: { name?: string; about?: string }) => Promise<MirrorOutcome>;
+  continueList: (request: ContinueRequest) => Promise<PublishOutcome>;
+  reportListing: (request: ReportListingRequest) => Promise<Said>;
+  // What a link leads to. Nothing is added yet.
+  open: (address: string) => Promise<Opened>;
+  addBooks: (request: AddBooksRequest) => Promise<Added>;
+  addDirectShard: (url: string, expectedSha256?: string) => Promise<Added>;
 };
 
 export type DirectoriesBridge = {
@@ -291,7 +298,6 @@ export type Browser = {
   // The whole website as a zip, for somebody who wants to put it online again.
   saveSite: (report: (done: number, total: number) => void) => Promise<boolean>;
 };
-export type Guide = 'indexer' | 'mirror';
 // These need the Mac app: its files, its other BitTorrent workers and a local Bitsocial node.
 export type Desktop = {
   trial: () => Promise<boolean>;
@@ -305,11 +311,12 @@ export type Desktop = {
   reveal: (id: string) => Promise<boolean>;
   // The website, for somebody who wants to put it online again. The reader picks the folder.
   saveSite: () => Promise<boolean>;
-  openGuide: (guide: Guide) => Promise<boolean>;
+  // How to put the website on another address.
+  openGuide: () => Promise<boolean>;
   // A page that a community wants the reader to open before it takes a message.
   openPage: (address: string) => Promise<boolean>;
-  // Pick local .torrent file(s), an OA feed (CSV/JSON/XML), or a folder of books to publish as an indexer list.
-  pickPublishSource: (kind: 'folder' | 'torrent' | 'import') => Promise<{ books: CatalogueBook[]; skipped: number; name?: string } | false>;
+  // The reader picks a folder of books, or files that list some.
+  pickBooks: (kind: 'folder' | 'files') => Promise<Found | false>;
   // Open an open-access HTTPS URL in the reader's browser.
   openUrl: (url: string) => Promise<boolean>;
   people: People;

@@ -56,9 +56,9 @@ try {
   checkClean();
   await desktop(profile, null, async (session) => {
     const { page } = session;
-    await page.getByText('Offline catalogues', { exact: true }).waitFor();
+    await page.getByText('Saved collections', { exact: true }).waitFor();
     await remembered(session);
-    assert.equal(await page.getByRole('button', { name: 'Seed book', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Share book', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Read book', exact: true }).click();
     await page.locator('#body-start').waitFor();
     assert.match(await page.locator('#body-start').innerText(), /1818 edition/);

@@ -156,8 +156,14 @@ def choose(info, book, kind, path=None):
         named = [f for f in files if f[1] == path]
     else:
         ending, item = KINDS[kind], book["id"]
-        named = [f for f in files if f[1].lower().endswith(ending) and not re.search(r"_(encrypted|lcp)\.\w+$", f[1])]
-        named.sort(key=lambda f: (f[1] != f"{item}/{item}{ending}", bool(re.search(r"_(bw|text)\.pdf$", f[1])), -f[3]))
+        # Gutenberg's own books keep Gutenberg's file names.
+        typed = kind == "text" and re.search(r"\d{5}gut$", item)
+        if typed:
+            ending = ".txt"
+        named = [f for f in files if f[1].lower().endswith(ending) and not re.search(r"_(encrypted|lcp)\.\w+$", f[1])
+                 and not (typed and f[1].count("/") > 1)]
+        rank = lambda path: 0 if path.endswith("-0.txt") else 1 if path.endswith("-8.txt") else 2
+        named.sort(key=lambda f: (rank(f[1]), -f[3]) if typed else (f[1] != f"{item}/{item}{ending}", bool(re.search(r"_(bw|text)\.pdf$", f[1])), -f[3]))
     if not named:
         raise Failed("format")
     if kind == "text" and named[0][3] > MAX_TEXT:

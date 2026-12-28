@@ -1,6 +1,6 @@
 // The website as something the reader can keep: a copy that opens without a
 // connection, and a zip that anyone can put online again.
-import { readManifest } from '../../catalogue/format.ts';
+import { BUILT_IN, readManifest } from '../../catalogue/format.ts';
 import { zip } from '../lib/zip.ts';
 import type { Packed } from '../lib/zip.ts';
 import { cached, forgetOthers } from './cached.ts';
@@ -28,21 +28,41 @@ const filesOf = (manifest: string) => {
 
 // The list that comes with the site, or the last one that did. Whoever takes over
 // the address may answer with a page of their own, so only a real list counts.
-export async function builtIn(): Promise<Included | undefined> {
+async function comes(base: string, name: string): Promise<Included | undefined> {
   const [found, kept] = await Promise.all([
-    fetch(catalogue + 'manifest.json', { cache: 'no-cache', signal: AbortSignal.timeout(PATIENCE) })
+    fetch(base + 'manifest.json', { cache: 'no-cache', signal: AbortSignal.timeout(PATIENCE) })
       .then((response) => (response.ok ? response.text() : ''))
       .catch(() => ''),
-    setting('catalogue'),
+    setting(name),
   ]);
   const last = kept && isManifest(kept) ? kept : undefined;
-  if (!isManifest(found)) return last ? { manifest: last, base: catalogue } : undefined;
-  // Once the current list has been used, older ones only take up space.
-  if (found === last) void forgetOthers(new Set(filesOf(found).map(({ name }) => catalogue + name))).catch(() => {});
-  return { manifest: found, base: catalogue };
+  const manifest = isManifest(found) ? found : last;
+  return manifest ? { manifest, base } : undefined;
 }
-// Called once some of its books have arrived. Until then, the last one is worth more.
-export const remember = ({ manifest }: Included): Promise<void> => keepSetting('catalogue', manifest).catch(() => {});
+const settingOf = (key: string) => (key === BUILT_IN ? 'catalogue' : 'catalogue-' + key);
+export const included = (): Promise<Included | undefined> => comes(catalogue, settingOf(BUILT_IN));
+// Lists that come with the site and wait until the reader adds them. Their address here is also their key.
+const offered = ['gutenberg'];
+export async function extras(): Promise<Map<string, Included>> {
+  const found = await Promise.all(offered.map(async (key) => [key, await comes(`${catalogue}${key}/`, settingOf(key))] as const));
+  return new Map(found.flatMap(([key, list]) => (list ? [[key, list] as const] : [])));
+}
+// Called for a list once some of its own books have arrived. Until then, the last one is worth more.
+export async function remember(key: string, lists: ReadonlyMap<string, Included>): Promise<void> {
+  const list = lists.get(key);
+  if (!list) return;
+  const last = await setting(settingOf(key));
+  await keepSetting(settingOf(key), list.manifest).catch(() => {});
+  if (last !== list.manifest) return;
+  // Once the current list has been used, older ones only take up space. Another list may still need its last one.
+  const needed = await Promise.all(
+    [...lists].map(async ([other, { manifest, base }]) => {
+      const kept = await setting(settingOf(other));
+      return [manifest, ...(kept && isManifest(kept) ? [kept] : [])].flatMap((text) => filesOf(text).map(({ name }) => base + name));
+    }),
+  );
+  await forgetOthers(new Set(needed.flat())).catch(() => {});
+}
 
 // Keeps the app itself. The browser looks for a new version each time it opens.
 export function keepApp(): void {
@@ -69,16 +89,20 @@ async function program(): Promise<Packed[]> {
   const after = await read('files.json');
   return after.length === list.length && after.every((byte, i) => byte === list[i]) ? packed : program();
 }
-export async function packSite(included: Included | undefined, report: (done: number, total: number) => void): Promise<Blob> {
+export async function packSite(list: Included | undefined, others: ReadonlyMap<string, Included>, report: (done: number, total: number) => void): Promise<Blob> {
   const packed = await program();
-  if (!included) return zip(packed);
-  packed.push({ path: FOLDER + 'catalogue/manifest.json', data: new TextEncoder().encode(included.manifest) });
-  const list = filesOf(included.manifest);
-  const total = list.reduce((n, { bytes }) => n + bytes, 0);
+  const lists = [...(list ? [list] : []), ...others.values()].map(({ manifest, base }) => ({
+    manifest,
+    base,
+    folder: FOLDER + 'catalogue/' + base.slice(catalogue.length),
+  }));
+  const files = lists.flatMap(({ manifest, base, folder }) => filesOf(manifest).map((file) => ({ ...file, base, folder })));
+  for (const { manifest, folder } of lists) packed.push({ path: folder + 'manifest.json', data: new TextEncoder().encode(manifest) });
+  const total = files.reduce((n, { bytes }) => n + bytes, 0);
   let done = 0;
-  for (const file of list) {
+  for (const file of files) {
     report(done, total);
-    packed.push({ path: `${FOLDER}catalogue/${file.name}`, data: new Uint8Array(await cached(catalogue + file.name, file)) });
+    packed.push({ path: file.folder + file.name, data: new Uint8Array(await cached(file.base + file.name, file)) });
     done += file.bytes;
   }
   return zip(packed);

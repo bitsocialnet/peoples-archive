@@ -1,0 +1,338 @@
+// Every way to add a collection in the web app, downloading a copy of one, sharing one, and the topics
+// page with its technical settings. Chrome runs the real build, and stand-ins answer for other sites.
+//
+//   corepack yarn test:collections
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize, resolve } from 'node:path';
+import * as playwright from 'playwright-core';
+import { build } from 'vite';
+import { writeShardedCollection } from '../catalogue/shards.ts';
+import { catalogueOf, item } from './fixture.ts';
+import { types } from './site.ts';
+
+const home = resolve(import.meta.dirname, '..');
+const screens = join(home, 'local/web-test-screens');
+mkdirSync(screens, { recursive: true });
+const temp = mkdtempSync(join(tmpdir(), 'pa-collections-'));
+const limit = setTimeout(() => {
+  console.error('The collections test took too long');
+  process.exit(1);
+}, 100_000);
+
+const books = [item('dirtest00one', 'Frankenstein', { before: 20, lines: 20, after: 20 })];
+const list = catalogueOf(books.map(({ book }) => book));
+
+process.env.VITE_TRACKERS = '';
+const out = join(temp, 'site');
+await build({ root: home, mode: 'bare', logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
+mkdirSync(join(out, 'catalogue'));
+for (const [file, data] of list) writeFileSync(join(out, 'catalogue', file), data);
+// The list that the app suggests, in place of the real one.
+mkdirSync(join(out, 'catalogue/gutenberg'));
+const gutenberg = catalogueOf([item('moonstone00gut', 'The Moonstone', { before: 20, lines: 20, after: 20 }).book], [], 'Project Gutenberg');
+for (const [file, data] of gutenberg) writeFileSync(join(out, 'catalogue/gutenberg', file), data);
+
+const server = createServer(({ url = '/' }, response) => {
+  const path = decodeURIComponent(normalize(new URL(url, 'http://localhost').pathname));
+  const name = path === '/' ? 'index.html' : path.slice(1);
+  const file = join(out, name);
+  if (!existsSync(file)) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', connection: 'close' }).end(readFileSync(file));
+});
+await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+const { port } = server.address() as AddressInfo;
+const baseUrl = `http://127.0.0.1:${port}/`;
+
+const browser = await playwright.chromium.launch({ channel: 'chrome' });
+const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+const page = await context.newPage();
+const consoleErrors: string[] = [];
+page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+const press = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+const row = (name: string) => page.locator('.collection', { hasText: name });
+const close = async () => {
+  await page.locator('#modal button[aria-label="Close"]').click();
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+};
+const shot = (name: string) => page.screenshot({ path: join(screens, `collections-${name}.png`) });
+const finds = async (typed: string, title: string) => {
+  await page.locator('#query').fill(typed);
+  await page.locator('#results .book', { hasText: title }).first().waitFor();
+};
+// Words that a reader shouldn’t have to know. They may only show up after a click on the technical details.
+const jargon = /BSIP|ERC-?\d|soulbound|MintPass|CPASS|Curator|gossipsub|IPFS|SHA-?256|\bslots?\b|\bshards?\b|\bindexers?\b|\bdirector(?:y|ies)\b|\bmanifest\b|namespace/i;
+const plain = async (where: string) => assert.doesNotMatch(await page.locator('body').innerText(), jargon, where);
+
+// A list of books in three folders of one site, and a site with lists of its own.
+const open = 'https://books.example/';
+const shardDir = join(temp, 'oa-shards');
+const paper = (n: number, title: string, author: string, language: string) => ({
+  id: 'arxiv:2501.0000' + n,
+  title,
+  author,
+  volume: '',
+  year: 2025,
+  language,
+  btih: '',
+  formats: ['pdf' as const],
+  files: [{ format: 'pdf' as const, path: `arxiv/${title}.pdf`, bytes: 0, url: `https://arxiv.org/pdf/2501.0000${n}.pdf` }],
+  ...(n === 1 && { doi: '10.48550/arXiv.2501.00001' }),
+});
+writeShardedCollection(shardDir, [paper(1, 'Distributed Open Libraries', 'Ada Lovelace', 'eng'), paper(2, 'Bibliothèques Ouvertes', 'Émilie du Châtelet', 'fre')], {
+  name: 'Open Papers',
+  about: 'Preprints that anyone may read',
+  created: '2026-12-27',
+  rights: null,
+  strategy: 'language',
+});
+const opds = JSON.stringify({
+  publications: [
+    {
+      metadata: { identifier: 'urn:openstax:calc1', title: 'Calculus Volume 1', author: [{ name: 'Gilbert Strang' }], language: 'en', published: '2024-01-01' },
+      links: [{ rel: 'http://opds-spec.org/acquisition/open-access', href: open + 'calc1.pdf', type: 'application/pdf' }],
+    },
+  ],
+});
+await context.route(open + '**', async (route) => {
+  const path = new URL(route.request().url()).pathname.slice(1);
+  const full = join(shardDir, path.replace(/^papers\//, ''));
+  const body = path === 'feed.json' ? opds : path.startsWith('papers/') && existsSync(full) && statSync(full).isFile() ? readFileSync(full) : undefined;
+  return body
+    ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body })
+    : route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
+});
+
+try {
+  page.setDefaultTimeout(15_000);
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await page.locator('.home').waitFor();
+  await plain('home');
+  await page.locator('#nav [data-value=collections]').click();
+  await page.getByRole('heading', { name: 'Collections', level: 1 }).waitFor();
+  await plain('collections');
+
+  // The suggestion takes one click.
+  await row('Project Gutenberg').getByRole('button', { name: 'Add Project Gutenberg' }).click();
+  await page.getByRole('switch', { name: 'Search Project Gutenberg' }).waitFor();
+  await finds('moonstone', 'The Moonstone');
+  // It stays when the site is gone, also for someone who only uses this one.
+  const alone = await browser.newContext();
+  const other = await alone.newPage();
+  other.setDefaultTimeout(15_000);
+  await other.goto(baseUrl + '#collections', { waitUntil: 'domcontentloaded' });
+  await other.getByRole('switch', { name: 'Search Internet Archive' }).click();
+  await other.getByRole('button', { name: 'Add Project Gutenberg' }).click();
+  await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
+  // Its books arrive a moment after its name, and then it is kept.
+  await other.waitForFunction(
+    () =>
+      new Promise<boolean>((done) => {
+        const opening = indexedDB.open('library');
+        opening.onsuccess = () => {
+          const asked = opening.result.transaction('settings').objectStore('settings').get('catalogue-gutenberg');
+          asked.onsuccess = () => {
+            opening.result.close();
+            done(!!asked.result);
+          };
+        };
+      }),
+  );
+  await alone.route('**/manifest.json', (route) => route.abort());
+  await other.reload({ waitUntil: 'domcontentloaded' });
+  await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
+  // Without any collection, the home page offers to add one.
+  await alone.unroute('**/manifest.json');
+  await other.reload({ waitUntil: 'domcontentloaded' });
+  for (const name of ['Internet Archive', 'Project Gutenberg']) {
+    await other.getByRole('button', { name: 'More about ' + name }).click();
+    await other.getByRole('button', { name: 'Remove', exact: true }).click();
+    await other.getByRole('button', { name: 'Remove collection' }).click();
+    await other.getByRole('switch', { name: 'Search ' + name }).waitFor({ state: 'detached' });
+  }
+  await other.getByRole('button', { name: 'People’s Archive, home' }).click();
+  await other.locator('.home').getByRole('button', { name: 'Add a collection', exact: true }).click();
+  assert.equal(await other.getByLabel('A link to books').inputValue(), '');
+  await alone.close();
+  // A report goes to whoever can do something about it.
+  const reported = async (title: string, words: string) => {
+    await page.locator('#results .book', { hasText: title }).first().click();
+    await press('Report a problem');
+    await page.locator('#modal').getByText(words).waitFor();
+    await close();
+  };
+  await reported('The Moonstone', 'comes from the Project Gutenberg collection');
+
+  // A link that leads nowhere, then one to a folder with two parts.
+  await page.locator('#nav [data-value=collections]').click();
+  await press('Add a collection');
+  await plain('add a collection');
+  await page.getByLabel('A link to books').fill(open + 'nothing.json');
+  await press('Look');
+  await page.getByRole('alert').filter({ hasText: 'There is nothing at that link.' }).waitFor();
+  await page.getByLabel('A link to books').fill(open + 'papers/');
+  await press('Look');
+  await page.getByRole('heading', { name: 'Open Papers' }).waitFor();
+  assert.equal(await page.locator('.choices input:checked').count(), 2);
+  await shot('found');
+  await press('Add 2 books');
+  await page.getByText('2 books are now part of your search.').waitFor();
+  await press('See the books');
+  await page.locator('#results .book').first().waitFor();
+  await finds('10.48550/arXiv.2501.00001', 'Distributed Open Libraries');
+  await reported('Distributed Open Libraries', 'at books.example');
+
+  // A list of books on somebody’s site, one book from a link, and a file.
+  await page.locator('#nav [data-value=collections]').click();
+  await press('Add a collection');
+  await page.getByLabel('A link to books').fill('books.example/feed.json');
+  await press('Look');
+  await page.getByText('Calculus Volume 1').waitFor();
+  await page.getByLabel('Name of the collection').fill('Textbooks');
+  await press('Add 1 book');
+  await page.getByText('1 book is now part of your search.').waitFor();
+  await close();
+  await press('Add a collection');
+  await page.getByLabel('A link to books').fill(open + 'The_Time-Machine.epub');
+  await press('Look');
+  assert.equal(await page.getByLabel('Title').inputValue(), 'The Time Machine');
+  await page.getByLabel('Author').fill('H. G. Wells');
+  await page.getByLabel('Year').fill('1895');
+  assert.equal(await page.getByLabel('Put it in').locator('option:checked').innerText(), 'Textbooks');
+  await press('Add 1 book');
+  await page.getByText('1 book is now part of your search.').waitFor();
+  await close();
+  await press('Add a collection');
+  await page
+    .locator('#modal input[type=file]')
+    .first()
+    .setInputFiles({ name: 'my-old_books.json', mimeType: 'application/json', buffer: Buffer.from(opds.replaceAll('Calculus', 'Algebra')) });
+  await page.getByText('Algebra Volume 1').waitFor();
+  await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
+  assert.equal(await page.getByLabel('Name of the collection').inputValue(), 'My old books');
+  await press('Add 1 book');
+  await page.getByText('1 book is now part of your search.').waitFor();
+  await press('See the books');
+  await reported('Algebra Volume 1', 'which only you have');
+  // Inside one collection the search says so, and leads out of it.
+  await page.getByPlaceholder('Search in My old books').fill('time machine wells');
+  await press('Search all your books');
+  await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
+  // None of it needs a name, and all of it survives a reload.
+  await page.goto(baseUrl + '#collections');
+  await page.reload();
+  await row('My old books').getByText('1 book', { exact: true }).waitFor();
+  await row('Textbooks').getByText('2 books', { exact: true }).waitFor();
+  await shot('page');
+  await plain('collections with more in them');
+  console.log('Added a suggestion, a folder, a list, one book and a file · all kept after a reload');
+
+  // A copy of a whole collection, which can be put on any website.
+  await row('Internet Archive').getByRole('button', { name: 'More about Internet Archive' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), press('Download a copy')]);
+  const zipPath = join(temp, 'copy.zip');
+  await download.saveAs(zipPath);
+  const unpack = join(temp, 'copy');
+  mkdirSync(unpack);
+  execFileSync('/usr/bin/unzip', ['-q', zipPath, '-d', unpack]);
+  const copied = readdirSync(unpack);
+  assert.ok(copied.includes('manifest.json') && copied.includes('how-to-mirror.txt') && copied.some((f) => f.endsWith('.part')), copied.join());
+  await row('Internet Archive').getByText('Saved a copy with 1 book.').waitFor();
+  await row('Internet Archive').getByRole('button', { name: 'More about Internet Archive' }).click();
+  await press('Technical details');
+  await row('Internet Archive').getByText('Comes from').waitFor();
+  await press('Hide technical details');
+
+  // Sharing is the first thing that needs a name.
+  await row('My old books').getByRole('button', { name: 'More about My old books' }).click();
+  await press('Share with others');
+  await press('Make a name');
+  await page.getByLabel('Name').fill('Test Reader');
+  const [keyDownload] = await Promise.all([page.waitForEvent('download'), press('Make my name and save the key')]);
+  await keyDownload.path();
+  await press('I’ve saved it');
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+  await row('My old books').getByRole('button', { name: 'More about My old books' }).click();
+  await press('Share with others');
+  assert.equal(await page.getByLabel('Name').inputValue(), 'My old books');
+  await page.getByLabel('Community address').waitFor();
+  await shot('share');
+  await plain('share');
+  await close();
+  await row('My old books').getByRole('button', { name: 'More about My old books' }).click();
+  await press('Remove');
+  await press('Remove collection');
+  await row('My old books').waitFor({ state: 'detached' });
+  console.log('Downloaded a copy, made a name to share one, and removed one');
+
+  // Topics stay out of the way until there is something in them.
+  assert.equal(await page.getByRole('heading', { name: 'By topic' }).count(), 0);
+  await page.goto(baseUrl + '#topics');
+  await page.getByRole('heading', { name: 'Topics', level: 1 }).waitFor();
+  await plain('topics');
+  await page.getByText('Technical settings').click();
+  for (const code of ['books', 'textbooks', 'papers', 'comics', 'reference']) await page.locator(`.topic-card[data-code=${code}]`).waitFor();
+  const keyA = '12D3KooW' + 'A'.repeat(44);
+  const keyB = '12D3KooW' + 'B'.repeat(44);
+  const snapshot = JSON.stringify({
+    schemaVersion: 1,
+    revision: 2,
+    directoryCode: 'books',
+    communities: [
+      { address: 'classics-hub.bso', publicKey: keyA, score: 12, addedAt: 1000 },
+      { address: 'open-shelf.bso', publicKey: keyB, score: 5, addedAt: 1100 },
+    ],
+  });
+  await page.getByRole('button', { name: 'Import snapshot' }).first().click();
+  await page.locator('#modal textarea').fill(snapshot);
+  await page.locator('#modal button.primary').click();
+  const books_ = page.locator('.topic-card[data-code=books]');
+  await books_.locator('.ranking li', { hasText: 'classics-hub.bso' }).waitFor();
+  assert.match(await books_.locator('.ranking li').first().innerText(), /^1\s+classics-hub\.bso/);
+  // Nobody can vote before there is a pass to vote with.
+  assert.equal(await page.getByRole('button', { name: 'Vote', exact: true }).count(), 0);
+  await press('Curator Pass');
+  await page.locator('#modal input').first().fill('0x13d41d6B8EA5C86096bb7a94C3557FCF184491b9');
+  await press('Save pass settings');
+  await page.getByText('Saved Curator Pass settings.').waitFor();
+  await close();
+  await books_.getByRole('button', { name: 'Vote', exact: true }).waitFor();
+  await books_.getByText('Technical details').click();
+  await books_.getByText(/bitsocial-votes\/bafyrei/).waitFor();
+  await shot('topics');
+
+  await press('Add a source');
+  await page.getByLabel('Source name').fill('Science Archive Coop');
+  await page.getByLabel('Namespace').fill('sci-coop');
+  await page.getByLabel('Address of the folder').fill('https://coop.example/dirs/');
+  await page.locator('#modal button.primary').click();
+  await page.locator('.dir-sources li', { hasText: 'Science Archive Coop' }).getByRole('button', { name: 'Remove' }).click();
+  await page.locator('.dir-sources li', { hasText: 'Science Archive Coop' }).waitFor({ state: 'detached' });
+  // Now the collections page leads there.
+  await press('Back to your collections');
+  await page.getByRole('heading', { name: 'By topic' }).waitFor();
+  console.log('Topics · empty ones hidden, a ranking, voting only with a pass, and another source');
+
+  assert.deepEqual(consoleErrors, [], 'No uncaught page errors');
+  console.log('PASS · collections and topics');
+} catch (error) {
+  await shot('failed').catch(() => {});
+  console.error(consoleErrors);
+  throw error;
+} finally {
+  clearTimeout(limit);
+  await browser.close();
+  await new Promise<void>((done) => {
+    server.close(() => done());
+    server.closeAllConnections();
+  });
+  rmSync(temp, { recursive: true, force: true });
+}

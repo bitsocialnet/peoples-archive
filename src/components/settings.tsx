@@ -6,7 +6,6 @@ import { MAX_CUSTOM, coloursOf, customTheme, isDark, options, palette, swatches,
 import type { Colours, CustomTheme, LayoutName, Look, NavName, Theme } from '../lib/look.ts';
 import { app, commit, restyle, useApp } from '../store.ts';
 import { Act } from './act.tsx';
-import { bugReportingEnabled, openBugReport } from './bug-report-button.ts';
 import { Dialog } from './dialogs.tsx';
 import { Icon } from './graphics.tsx';
 import { Background } from './people.tsx';
@@ -302,25 +301,30 @@ function Preferences() {
       )}
       <section className='more'>
         <h3>Connections</h3>
-        <p className='hint'>The servers that help the app find indexers and other readers.</p>
+        <p className='hint'>The servers that help the app find communities and other readers.</p>
         <Act className='secondary' on='connections'>
           Change connections
         </Act>
+        {mac && (
+          <Act className='link' on='connect'>
+            Use my own Bitsocial node
+          </Act>
+        )}
       </section>
       <section className='more'>
         <h3>Keep it alive</h3>
-        <p className='hint'>{mac ? 'Host a mirror of the website, or publish a list of books.' : 'Install the app, host a mirror, or publish a list of books.'}</p>
+        <p className='hint'>{mac ? 'Put up a copy of the website, or share a collection.' : 'Install the app, put up a copy, or share a collection.'}</p>
         <Act className='secondary' on='keep' value=''>
           See how
         </Act>
       </section>
-      {!mac && bugReportingEnabled && (
-        <section className='more'>
-          <button type='button' className='secondary' aria-haspopup='dialog' onClick={openBugReport}>
-            Report a bug
-          </button>
-        </section>
-      )}
+      <section className='more'>
+        <h3>For experts</h3>
+        <p className='hint'>Where topics come from, and voting on them. Most people never need this.</p>
+        <Act className='secondary' on='topics'>
+          Topics and voting
+        </Act>
+      </section>
     </>
   );
 }

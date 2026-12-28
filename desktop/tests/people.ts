@@ -43,7 +43,7 @@ try {
     const { page, client, capture } = session;
     await watchLogin(session);
     assert.ok(!existsSync(join(profile, 'people')), 'nothing starts by itself');
-    await page.locator('#people').click();
+    await page.locator('#nav [data-value=community]').click();
     await page.getByText('What others will see').waitFor();
     assert.match(await page.locator('#create').innerText(), /IP address[\s\S]*VPN/);
     await capture('people-before');
@@ -54,10 +54,10 @@ try {
     step('Made a profile in the Mac app');
     await page.locator('#own textarea').fill('I keep the 1831 Frankenstein.');
     await press(page, 'Post publicly');
-    await page.locator('#own textarea').fill('A second one, ');
+    await page.locator('#own textarea').fill('Looking for the 1818 printing with the original preface.');
     await page.locator('#own .notes', { hasText: '1831 Frankenstein' }).waitFor();
     await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#own form button')?.disabled);
-    assert.equal(await page.locator('#own textarea').inputValue(), 'A second one, ');
+    assert.equal(await page.locator('#own textarea').inputValue(), 'Looking for the 1818 printing with the original preface.');
     mine = saved().own?.key ?? '';
 
     await client.evaluate(({ dialog }, filePath) => {
@@ -88,6 +88,8 @@ try {
     await login.click();
     await page.waitForFunction(() => document.querySelectorAll('#node [role=switch]:checked').length === 2);
     assert.deepEqual(await askedLogin(session), [false, true]);
+    await page.locator('#own').scrollIntoViewIfNeeded();
+    await page.locator('#results').evaluate((node) => node.scrollTo(0, 0));
     await capture('people');
     await resize(session, 970, 650);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
@@ -100,7 +102,7 @@ try {
     assert.deepEqual(texts(await reader.host.look(mine)), ['I keep the 1831 Frankenstein.']);
     await reader.off();
     const [again] = await Promise.all([client.waitForEvent('window'), client.evaluate(({ app }) => void app.emit('activate'))]);
-    await again.locator('#people').click();
+    await again.locator('#nav [data-value=community]').click();
     await again.locator('#own h2', { hasText: 'Ada' }).waitFor();
     step('Closed the window: the profile still answered, and the app opened again');
     await again.locator('#node').getByRole('switch', { name: 'Keep running when the window is closed' }).click();
@@ -112,7 +114,7 @@ try {
   // The friend is away. This Mac has their profile, and passes it on.
   await other.off();
   await mac(async ({ page }) => {
-    await page.locator('#people').click();
+    await page.locator('#nav [data-value=community]').click();
     await page.locator('#following h2', { hasText: 'Grace' }).waitFor();
     await page.locator('#node', { hasText: 'Running.' }).waitFor({ timeout: 60_000 });
     await pause(3000);

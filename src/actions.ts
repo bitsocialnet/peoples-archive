@@ -1,12 +1,12 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
 import type { Format } from '../catalogue/format.ts';
-import type { Browser, Desktop, Guide } from './bridge.ts';
+import type { Browser, Desktop } from './bridge.ts';
 import { addressOf, communityAt, routeAt } from './lib/address.ts';
 import { pickFormat } from './lib/formats.ts';
-import { indexerFor, isList, isPublic, noChoices, savedCopy } from './lib/library.ts';
+import { indexerFor, isBusy, isList, isPublic, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
-import { app, bridge, commit, withoutCounts } from './store.ts';
+import { app, bridge, commit, useApp, withoutCounts } from './store.ts';
 import type { App } from './store.ts';
 
 const $ = (id: string) => document.getElementById(id);
@@ -79,8 +79,9 @@ const sortBy = (sort: Sort): void => {
 };
 const failure = () => commit({ dialog: { kind: 'failure' } });
 
-async function read(book: Book) {
+async function read(book: Book, isWanted = () => true) {
   const text = await (isPublic(book) ? bridge.readItem(book.item) : mac().read(book.id));
+  if (!isWanted()) return;
   if (!text) return failure();
   const { library } = app();
   const copy = library ? savedCopy(library, book.id) : undefined;
@@ -104,11 +105,28 @@ async function openFile(item: string, format: Format) {
   const opened = await mac().openItem(item, format);
   if (opened !== true) commit({ dialog: { kind: 'failure', ...(opened === 'app' && { reason: 'app', format }) } });
 }
+// Once this is true of the app.
+const until = (isTrue: (state: App) => boolean): Promise<void> =>
+  new Promise((resolve) => {
+    if (isTrue(app())) return resolve();
+    const stop = useApp.subscribe((state) => {
+      if (!isTrue(state)) return;
+      stop();
+      resolve();
+    });
+  });
+const hasText = (id: string): boolean => {
+  const { library } = app();
+  const copy = library ? savedCopy(library, id) : undefined;
+  return isPublic(copy) && !!copy.files?.text;
+};
 function visit(id: string): void {
-  const { library, found } = app();
+  const { library, found, classics } = app();
   // A book that people talk about may be far down the list. Then those books are the list.
   const talk = !found.rows.some((b) => b.id === id) && !!library?.talked.some((b) => b.id === id);
+  const classic = classics.find((b) => b.id === id);
   if (library && savedCopy(library, id)) go('saved', { selection: id, sort: 'grouped' });
+  else if (classic) go('browse', { selection: id, sort: 'grouped', visited: classic });
   else go('browse', { selection: id, sort: talk ? 'talk' : 'grouped', choices: { ...noChoices, talk } });
   showRecord(true);
 }
@@ -128,8 +146,8 @@ const actions = {
     const { library } = app();
     if (library && indexerFor(library, key)?.available) go('browse', { filter: key });
     else {
-      go('indexes', { selection: key });
-      $('results')?.querySelector('details[open]')?.scrollIntoView({ block: 'center' });
+      go('collections', { selection: key });
+      $('results')?.querySelector('[data-selected]')?.scrollIntoView({ block: 'center' });
     }
   },
   select: (id) => {
@@ -153,7 +171,19 @@ const actions = {
     if (isPublic(book)) await openFile(book.item, format as Format);
   },
   read: async (_, book) => {
-    if (book) await read(book);
+    if (!book) return;
+    if (!isPublic(book) || hasText(book.id)) return read(book);
+    // The text is small, so it arrives in seconds and then opens by itself, if the reader is still here.
+    showRecord(true);
+    const before = app().library?.job;
+    if (!(await fetchBook(book, 'text'))) return;
+    // However it went: `job` is then about this transfer, and no longer under way.
+    await until(({ library }) => !!library && library.job !== before && library.job?.id === book.id && !isBusy(library));
+    const isHere = () => {
+      const { selection, opened, dialog, settings, reading } = app();
+      return selection === book.id && opened && !dialog && !settings && !reading;
+    };
+    if (hasText(book.id) && isHere()) await read(book, isHere);
   },
   reveal: async (_, book) => {
     if (!book) return;
@@ -195,22 +225,36 @@ const actions = {
   about: (id) => {
     if (!app().library?.rows.some((b) => b.id === id)) return visit(id);
     go('browse', { selection: id });
-    return choose(app().selection);
+    // The other layouts show the book next to the list.
+    if (app().look.layout === 'list') showRecord(true);
+    else choose(app().selection);
   },
   sort: (value) => sortBy(value as Sort),
   clear: () => {
     commitNow({ query: '', choices: noChoices, opened: false });
     search();
   },
-  connect: () => commit({ dialog: { kind: 'connection' } }),
-  // The reader's lists.
-  'add-indexer': (address) => commit({ dialog: { kind: 'add', address } }),
-  'publish-indexer': () => commit({ dialog: { kind: 'publish' } }),
-  'browse-collection': () => commit({ dialog: { kind: 'collection' } }),
-  'continue-list': (key) => {
+  'search-all': () => commitNow({ filter: '', opened: false }),
+  connect: () => commit({ settings: false, dialog: { kind: 'connection' } }),
+  // The reader's collections.
+  'add-collection': (address) => commit({ dialog: { kind: 'add-collection', address } }),
+  'share-collection': (key) => {
     const { library } = app();
     const list = library ? indexerFor(library, key) : undefined;
-    if (isList(list)) commit({ dialog: { kind: 'continue', list } });
+    if (isList(list)) commit({ dialog: { kind: 'share-collection', list } });
+  },
+  'open-collection': async (key) => {
+    commit({ dialog: null });
+    const { route } = app();
+    // One that was only just added has no books yet for a moment.
+    await until(
+      (state) =>
+        state.route !== route ||
+        state.dialog !== null ||
+        state.library?.lists.find((l) => l.key === key)?.status !== 'loading' ||
+        !!indexerFor(state.library, key)?.available,
+    );
+    if (app().route === route && !app().dialog) actions.filter(key);
   },
   'report-listing': (_, book) => {
     if (isPublic(book)) commit({ dialog: { kind: 'report-listing', book } });
@@ -251,19 +295,19 @@ const actions = {
     go('keep');
     $('keep-' + id)?.scrollIntoView({ block: 'center' });
   },
-  guide: async (guide) => {
-    if (!(await mac().openGuide(guide as Guide))) failure();
+  guide: async () => {
+    if (!(await mac().openGuide())) failure();
   },
-  people: () => {
+  community: () => {
     commit({ dialog: null });
-    go('people');
+    go('community');
   },
-  directories: () => {
-    commit({ dialog: null });
-    go('directories');
+  topics: () => {
+    commit({ settings: false, dialog: null });
+    go('topics');
   },
   // Reading and writing about books.
-  'add-community': () => commit({ dialog: { kind: 'add', address: '', talk: true } }),
+  'add-community': () => commit({ dialog: { kind: 'add-community' } }),
   join: async (key) => {
     await bridge.join(key);
   },
@@ -333,9 +377,9 @@ export function listen(): void {
   document.addEventListener('keydown', onKey);
   if (!app().mac) {
     window.addEventListener('popstate', () => go(routeAt(location.hash)));
-    // A link to an indexer opens the dialog. Nobody is contacted before the reader agrees.
+    // A link to a collection opens the dialog. Nobody is contacted before the reader agrees.
     const address = communityAt(location.hash);
-    if (address) commit({ dialog: { kind: 'add', address } });
+    if (address) commit({ dialog: { kind: 'add-collection', address } });
   }
   bridge.desktop?.onSearch(search);
   bridge.desktop?.onSettings(() => {

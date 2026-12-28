@@ -1,9 +1,11 @@
 // The first page: what this is, a search, and a few ways into the books.
+import { useEffect } from 'react';
 import { go, search } from '../actions.ts';
 import { number, plural } from '../lib/format.ts';
-import { byline, isPublic, periodNames } from '../lib/library.ts';
+import { byline, isPublic, periodNames, publicRow } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
-import { useApp } from '../store.ts';
+import { classics as wellKnown } from '../lib/shelf.ts';
+import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Cover, Icon, Mark } from './graphics.tsx';
@@ -63,19 +65,19 @@ function Bar({ title, parts }: { title: string; parts: Part[] }) {
   );
 }
 
-// How many indexers list each edition. An edition with one is lost with that indexer.
+// How many collections have each edition. An edition in one is lost with that collection.
 function Safety({ library: { rows } }: { library: Library }) {
   if (!rows.length) return null;
   const listed = (least: number, most: number) => rows.filter(({ sources }) => sources.length >= least && sources.length <= most);
   const parts = [
-    { label: 'One indexer', books: listed(1, 1).length },
-    { label: '2 to 4 indexers', books: listed(2, 4).length },
-    { label: '5 or more indexers', books: listed(5, Infinity).length },
+    { label: 'In one collection', books: listed(1, 1).length },
+    { label: 'In 2 to 4', books: listed(2, 4).length },
+    { label: 'In 5 or more', books: listed(5, Infinity).length },
   ];
   return (
     <>
       <Bar title='How safe is the library?' parts={parts.filter(({ books }) => books)} />
-      <Cards title='Needs another indexer' books={listed(1, 1).slice(0, 4)} />
+      <Cards title='Only in one collection' books={listed(1, 1).slice(0, 4)} />
     </>
   );
 }
@@ -89,16 +91,26 @@ function Size({ library }: { library: Library }) {
       on.length === 1 && rights
         ? ` published up to ${rights.publishedUpTo}, out of copyright in the United States`
         : on.length > 1
-          ? ` in ${plural(on.length, 'list')}`
+          ? ` in ${plural(on.length, 'collection')}`
           : '';
-    return <p className='hint'>{`${plural(catalogue.count, 'book')}${what}.`}</p>;
+    return (
+      <p className='hint'>
+        {`${plural(catalogue.count, 'book')}${what}. `}
+        <Act className='link' on='add-collection'>
+          Add more
+        </Act>
+      </p>
+    );
   }
-  if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} from ${plural(indexes.length, 'indexer')}.`}</p>;
+  if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} in ${plural(indexes.length, 'collection')}.`}</p>;
   return (
     <p className='hint'>
-      {lists.some((l) => l.on)
-        ? 'No books could be loaded. Check your connection, then try again.'
-        : 'Every indexer is turned off. Turn one on, or add one, to see books.'}
+      {lists.some((l) => l.on) ? 'No books could be loaded. Check your connection, then try again.' : 'You have no collection turned on. '}
+      {!lists.some((l) => l.on) && (
+        <Act className='link' on={lists.length ? 'route' : 'add-collection'} {...(lists.length > 0 && { value: 'collections' })}>
+          {lists.length ? 'Turn one on' : 'Add a collection'}
+        </Act>
+      )}
     </p>
   );
 }
@@ -115,6 +127,31 @@ function Start() {
   );
 }
 
+// The well-known books that are in the reader's collections. They are asked for again when those change.
+function useClassics(library: Library | undefined): Book[] {
+  const classics = useApp((s) => s.classics);
+  const { lists = [], catalogue } = library ?? {};
+  // They are all near the start of their collection.
+  const loaded = lists.filter((l) => l.on && l.ready).map((l) => [l.key, Math.min(l.ready, 20_000)].join(' '));
+  const asked = catalogue && !catalogue.failed ? loaded.join('\n') : '';
+  useEffect(() => {
+    if (!asked) return undefined;
+    let ended = false;
+    void bridge
+      .find(wellKnown)
+      .then((found) => {
+        if (!ended) commit({ classics: found.map((book) => publicRow(book, lists)) });
+      })
+      .catch(() => {});
+    return () => {
+      ended = true;
+    };
+    // The lists arrive as new objects with every change. Only another set of books asks again.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+  return asked ? classics : [];
+}
+
 // The web app shows the top of the page before its catalogue has opened.
 export function Home({ shown }: { shown: Shown | null }) {
   const mac = useApp((s) => s.mac);
@@ -122,6 +159,7 @@ export function Home({ shown }: { shown: Shown | null }) {
   const { catalogue, rows = [], saved = [] } = library ?? {};
   const isEmpty = mac && !catalogue && !rows.length;
   const periods = new Map(shown?.found.groups?.period);
+  const classics = useClassics(library);
   return (
     <div className='home'>
       <Banner />
@@ -129,7 +167,7 @@ export function Home({ shown }: { shown: Shown | null }) {
         <Mark name='logo' />
         <div>
           <h1>A library kept by its readers.</h1>
-          <p>No company owns it. Readers pass books to each other, and when an indexer goes offline, anyone who has its catalogue can publish it again.</p>
+          <p>No company runs it. Find a book, read it here or download it, and pass it on to other readers.</p>
           {isEmpty ? (
             <Start />
           ) : (
@@ -170,8 +208,8 @@ export function Home({ shown }: { shown: Shown | null }) {
           <Safety library={library} />
           {shown.searched && (
             <>
+              {classics.length > 3 ? <Cards title='Start with a classic' books={classics} /> : <Cards title='Most used' books={shown.found.rows.slice(0, CARDS)} />}
               <Bar title='Browse by period' parts={periodNames.map((label, i) => ({ label, period: String(i), books: periods.get(i) }))} />
-              <Cards title='Most used' books={shown.found.rows.slice(0, CARDS)} />
             </>
           )}
           <Ways />

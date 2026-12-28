@@ -2,14 +2,14 @@
 import { create } from 'zustand';
 import type { Format } from '../catalogue/format.ts';
 import { isFormat } from '../catalogue/format.ts';
-import type { Asked, Bridge, Draft } from './bridge.ts';
+import type { Asked, Bridge, Draft, PublicBook } from './bridge.ts';
 import {
   answer,
   byBook,
   indexerFor,
+  isAgain,
   isPublic,
   matchedBooks,
-  matchedIndexers,
   noChoices,
   nothingFound,
   publicRow,
@@ -19,7 +19,7 @@ import {
   savedCopy,
   wantsCatalogue,
 } from './lib/library.ts';
-import type { Book, Choices, Found, Indexer, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
+import type { Book, Choices, Found, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
 import { routeAt } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
@@ -29,12 +29,10 @@ export const ROW_LIMIT = 1200;
 
 export type Dialog =
   | { kind: 'connection' }
-  // For its book lists, or to read and write messages there.
-  | { kind: 'add'; address: string; talk?: boolean }
+  | { kind: 'add-collection'; address: string }
+  | { kind: 'add-community' }
   | { kind: 'drop'; list: List }
-  | { kind: 'continue'; list: List }
-  | { kind: 'publish' }
-  | { kind: 'collection' }
+  | { kind: 'share-collection'; list: List }
   | { kind: 'report-listing'; book: PublicRow }
   | { kind: 'directory-source' }
   | { kind: 'import-snapshot'; sourceId: string }
@@ -63,7 +61,6 @@ export type Shown = Scope & {
   // Whether the built-in catalogue is part of the list.
   searched: boolean;
   books: Book[];
-  indexers: Indexer[];
   book?: Book;
   selection: string;
   // The publisher whose offer of the chosen edition is used.
@@ -84,6 +81,9 @@ export type App = {
   selection: string;
   source: string;
   opened: boolean;
+  // A book opened from the home page, which can be far down the list behind it.
+  visited: Book | null;
+  classics: PublicRow[];
   // The format to offer first.
   format: Format;
   found: Found;
@@ -108,7 +108,9 @@ export const useApp = create<App>(() => ({
   selection: '',
   source: '',
   opened: false,
-  format: isFormat(preferred) ? preferred : window.archive ? 'pdf' : 'text',
+  visited: null,
+  classics: [],
+  format: isFormat(preferred) ? preferred : window.archive ? 'pdf' : 'epub',
   found: nothingFound,
   shown: null,
   look: restoreLook(),
@@ -136,19 +138,21 @@ const isPending = (scope: Scope, found: Found) => wantsCatalogue(scope) && found
 
 function show(state: App, scope: Scope): App {
   const { route, library, messages, filter, choices, query } = scope;
-  const { found, opened, look } = state;
+  const { found, opened, look, visited } = state;
   const searched = wantsCatalogue(scope);
-  const matched = route === 'indexes' ? [] : matchedBooks(scope);
-  const indexers = route === 'indexes' ? matchedIndexers(scope) : [];
+  const matched = route === 'collections' ? [] : matchedBooks(scope);
   const everything = !query.trim() && !choices.language && !choices.format && choices.period === '' && !choices.author;
   // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
   const only = library.lists.filter((l) => l.on && l.ready);
   const catalogue = !searched ? 0 : everything && only.length === 1 ? only[0].ready : found.total;
   // Books with messages can come first. The search finds them too.
   const first = new Set(searched ? matched.map((b) => b.id) : []);
-  const books = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
+  const listed = searched ? [...matched, ...found.rows.filter((b) => !first.has(b.id))] : matched;
+  // Only until something is asked: a search or a filter may not fit it.
+  const isApart = searched && everything && !filter && !!visited && visited.id === state.selection && !listed.some((b) => b.id === visited.id);
+  const books = isApart ? [visited, ...listed] : listed;
   const book = books.find((b) => b.id === state.selection) ?? books[0];
-  const selection = (route === 'indexes' ? indexers.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
+  const selection = (route === 'collections' ? library.indexes.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
   let { source } = state;
   if (book && !book.item) {
     // The copy on this Mac keeps the source it came from.
@@ -163,11 +167,10 @@ function show(state: App, scope: Scope): App {
     found,
     searched,
     books,
-    indexers,
     book,
     selection,
     source,
-    matches: (searched ? matched.filter((b) => !isPublic(b)) : matched).length + indexers.length + catalogue,
+    matches: (searched ? matched.filter((b) => !isPublic(b)) : matched).length + catalogue,
     filters: (route === 'browse' || route === 'saved') && look.layout === 'list' && !opened && (searched || library.rows.length + library.saved.length > 0),
   };
   return { ...state, filter, selection, source, shown };
@@ -198,14 +201,31 @@ async function ask(scope: Scope) {
   asking = key;
   const { catalogue, lists } = scope.library;
   const asked = question(scope);
-  const result = await bridge.search({ ...asked, offset: 0 }).catch(() => false as const);
-  if (asking !== key || !catalogue) return;
+  // As many books as are on the page already, and the chosen one wherever it is now, so that nobody loses their place.
+  const again = isAgain(key, app().found);
+  const wanted = again ? app().found.rows.length : 1;
+  const isMissing = () => {
+    const { selection, found } = app();
+    return again && rows.length < ROW_LIMIT && found.rows.some((b) => b.id === selection) && !rows.some((b) => b.id === selection);
+  };
+  const rows: PublicBook[] = [];
+  let total = 0;
+  let result: Awaited<ReturnType<Bridge['search']>>;
+  do {
+    result = await bridge.search({ ...asked, offset: rows.length }).catch(() => false as const);
+    if (asking !== key || !catalogue) return;
+    if (result) {
+      rows.push(...result.rows);
+      total = result.total;
+    }
+  } while (result && result.rows.length && (rows.length < wanted || isMissing()));
   asking = '';
   const { shown, found: before } = app();
-  const found = answer(asked, lists, catalogue, result ? result.rows : [], result ? result.total : 0, before);
+  const found = answer(asked, lists, catalogue, rows, total, before);
   // Counts stay until the next ones arrive, but only while they are kept up to date.
   const groups = shown && isCounting(shown) ? found.groups : undefined;
-  commit({ found: { ...found, failed: !result, groups } });
+  // With some of the books, the end of the page asks for the rest.
+  commit({ found: { ...found, failed: !result && !rows.length, groups } });
 }
 // The counts by period, language and author can take longer than the books, so they follow separately.
 async function count(scope: Scope) {
@@ -228,11 +248,21 @@ export async function more(): Promise<void> {
   const { key, rows, total } = app().found;
   if (!shown.searched || rows.length >= Math.min(total, ROW_LIMIT)) return;
   asking = key;
-  const result = await bridge.search({ ...question(shown), offset: rows.length }).catch(() => false as const);
-  if (asking !== key) return;
+  // Books that have moved down since the last page are here already. A page of nothing else is passed over.
+  const here = new Set(rows.map(({ id }) => id));
+  let offset = rows.length;
+  let next: PublicBook[] = [];
+  let result: Awaited<ReturnType<Bridge['search']>>;
+  do {
+    result = await bridge.search({ ...question(shown), offset }).catch(() => false as const);
+    if (asking !== key) return;
+    if (!result) break;
+    offset += result.rows.length;
+    next = result.rows.filter(({ id }) => !here.has(id));
+  } while (result.rows.length && !next.length);
   asking = '';
-  if (!result || !result.rows.length) return;
-  commit({ found: { ...app().found, rows: [...rows, ...result.rows.map((book) => publicRow(book, shown.library.lists))], total: result.total } });
+  if (!result || !next.length) return;
+  commit({ found: { ...app().found, rows: [...rows, ...next.map((book) => publicRow(book, shown.library.lists))], total: result.total } });
 }
 
 export function restyle(change: Partial<Look>): void {

@@ -3,34 +3,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { closeReader, hideFind, search } from '../actions.ts';
+import { splitText } from '../lib/pages.ts';
 import { useApp } from '../store.ts';
 import type { Reading } from '../store.ts';
 import { Icon } from './graphics.tsx';
 
-type Block = { text: string; kind?: 'display' | 'indented' };
 type Match = [node: Text, start: number, length: number];
 const MAX_MATCHES = 2000;
 
-// Keep title pages, headings and indented stanzas apart from running text.
-function blocksOf(body: string): Block[] {
-  return body
-    .split(/\r?\n[ \t]*\r?\n+/)
-    .filter((block) => block.trim())
-    .map((block) => {
-      const text = block.trim();
-      if (text.length < 250 && (/^ {9,}/.test(block) || (text === text.toUpperCase() && /\p{L}/u.test(text)))) return { text, kind: 'display' };
-      if (/^(?: {3,}|\t)/m.test(block)) return { text, kind: 'indented' };
-      return { text: text.replace(/\s+/g, ' ') };
-    });
-}
-function split(text: string) {
-  const start = /^\*\*\* START OF .+$/im.exec(text);
-  const offset = start ? start.index + start[0].length : 0;
-  const body = text.slice(offset);
-  // Very long files and files without line breaks would make the page too heavy.
-  const canFlow = body.length <= 2_000_000 && body.split(/\r?\n\s*\r?\n/, 12001).length < 12001;
-  return { header: text.slice(0, offset), body, canFlow, blocks: canFlow ? blocksOf(body) : [] };
-}
 const position = (pages: HTMLElement) => pages.scrollTop / Math.max(1, pages.scrollHeight - pages.clientHeight);
 const moveTo = (pages: HTMLElement, part: number) => pages.scrollTo(0, part * (pages.scrollHeight - pages.clientHeight));
 
@@ -112,7 +92,7 @@ function FindBar({ text, pages }: { text: React.RefObject<HTMLElement | null>; p
 
 function Pages({ reading: { book, text, digest } }: { reading: Reading }) {
   const finding = useApp((s) => s.finding);
-  const { header, body, canFlow, blocks } = useMemo(() => split(text), [text]);
+  const { header, body, canFlow, blocks } = useMemo(() => splitText(text), [text]);
   const [flow, setFlow] = useState(canFlow);
   const [size, setSize] = useState(() => Number(localStorage.getItem('type-size')) || 19);
   const [read, setRead] = useState(0);
@@ -166,7 +146,7 @@ function Pages({ reading: { book, text, digest } }: { reading: Reading }) {
           </span>{' '}
           Library
         </button>
-        <strong id='reader-title'>{`${book.title} · ${book.year}`}</strong>
+        <strong id='reader-title'>{[book.title, book.year].filter(Boolean).join(' · ')}</strong>
         <div className='reader-tools'>
           <button type='button' className='icon' aria-label='Decrease type size' onClick={() => resize(-1)}>
             A−

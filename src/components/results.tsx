@@ -3,8 +3,8 @@
 import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { choose } from '../actions.ts';
-import type { Message } from '../bridge.ts';
-import { brief, bytes, number, plural } from '../lib/format.ts';
+import type { CatalogueInfo, Message } from '../bridge.ts';
+import { bytes, number, plural } from '../lib/format.ts';
 import { byline, isList, isPublic, kindOf, labels, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
 import type { LayoutName } from '../lib/look.ts';
@@ -18,7 +18,7 @@ export const layoutNames: Record<LayoutName, [name: string, about: string]> = {
   conversation: ['Conversation', 'What people say about each book'],
   list: ['List with filters', 'Search results you can narrow down'],
   table: ['Table', 'One line per edition, sorted by any column'],
-  shelves: ['Shelves', 'One large book, then a shelf per indexer'],
+  shelves: ['Shelves', 'One large book, then a shelf per collection'],
 };
 
 type RowProps = { book: Book; selected: boolean; copy?: Book; last?: Message };
@@ -29,7 +29,7 @@ const rowProps = (shown: Shown, book: Book): RowProps => ({
   last: messagesOn(shown.messages, book).at(-1),
 });
 
-// A person stands for an indexer that lists the book. The built-in list is not one.
+// In a private trial, a reader stands for each collection that has the book.
 export const People = ({ count }: { count: number }) => (
   <span className='people'>
     {Array.from({ length: Math.min(count, 5) }, (_, i) => (
@@ -59,7 +59,7 @@ const Tile = memo(({ book, selected, copy }: RowProps) => (
     <strong>{book.title}</strong>
     <span>{book.author}</span>
     <small>
-      {book.year}
+      {book.year || null}
       {!isPublic(book) && <People count={book.sources.length} />}
       {copy && <Kept />}
     </small>
@@ -82,9 +82,16 @@ Topic.displayName = 'Topic';
 
 function RowAction({ book, copy }: { book: Book; copy?: Book }) {
   // A copy without plain text opens from its own page, which has a button for each file.
-  const [on, label] = !copy ? (['get', 'Download'] as const) : isPublic(copy) && !copy.files?.text ? (['open', 'Open'] as const) : (['read', 'Read'] as const);
+  const canRead = isPublic(book) && book.formats.includes('text');
+  const [on, label] = !copy
+    ? canRead
+      ? (['read', 'Read'] as const)
+      : (['get', 'Download'] as const)
+    : isPublic(copy) && !copy.files?.text
+      ? (['open', 'Open'] as const)
+      : (['read', 'Read'] as const);
   return (
-    <Act className='secondary' on={on} value={book.id} aria-label={`${label} ${book.title}, ${book.year}`}>
+    <Act className='secondary' on={on} value={book.id} aria-label={[`${label} ${book.title}`, book.year].filter(Boolean).join(', ')}>
       {label}
     </Act>
   );
@@ -128,7 +135,7 @@ const Line = memo(({ book, selected, copy, messages }: RowProps & { messages: nu
       </Act>
     </td>
     <td>{book.author}</td>
-    <td>{book.year}</td>
+    <td>{book.year || null}</td>
     <td>{book.bytes ? bytes(book.bytes) : '–'}</td>
     <td>
       {!isPublic(book) && <People count={book.sources.length} />}
@@ -148,7 +155,7 @@ function Table({ shown, mac }: { shown: Shown; mac: boolean }) {
     { key: 'author', label: 'Author' },
     { key: sort === 'old' ? 'new' : 'old', label: 'Year', chosen: years },
     { key: 'size', label: 'Size' },
-    { label: 'Listed by' },
+    { label: 'Collection' },
     { key: 'talk', label: 'Messages' },
     { label: mac ? 'On this Mac' : 'Saved' },
   ];
@@ -203,7 +210,7 @@ function Shelves({ shown, mac }: { shown: Shown; mac: boolean }) {
   return (
     <>
       <Shelf name={mac ? 'On this Mac' : 'Saved'} note='Ready to read offline.' shown={shown} books={books.filter((b) => savedCopy(library, b.id))} />
-      <Shelf name='People are talking about' note='Editions with messages on Bitsocial.' shown={shown} books={books.filter((b) => messagesOn(messages, b).length)} />
+      <Shelf name='People are talking about' note='Books with messages from readers.' shown={shown} books={books.filter((b) => messagesOn(messages, b).length)} />
       {library.indexes.map((i) => (
         <Shelf
           key={i.key}
@@ -229,8 +236,22 @@ function Layout({ shown, mac }: { shown: Shown; mac: boolean }) {
     </div>
   );
 }
-function Ending({ shown: { searched, found } }: { shown: Shown }) {
-  if (!searched || found.total <= found.rows.length) return null;
+// The web app starts with the most used books. Whoever searches should know that there are more.
+const LoadAll = ({ catalogue: { count, rest = 0 } }: { catalogue: CatalogueInfo }) => (
+  <Act className='secondary' on='load-rest'>
+    {`Search all ${number(count)} books (${bytes(rest)})`}
+  </Act>
+);
+function Ending({ shown: { searched, found, query, library } }: { shown: Shown }) {
+  const { catalogue } = library;
+  if (!searched) return null;
+  if (found.total <= found.rows.length)
+    return query.trim() && catalogue?.rest ? (
+      <div className='ending'>
+        <p>{`Not here? So far you’ve searched the ${number(catalogue.ready)} most used books.`}</p>
+        <LoadAll catalogue={catalogue} />
+      </div>
+    ) : null;
   return (
     <p className='ending'>
       {found.rows.length >= ROW_LIMIT
@@ -243,9 +264,9 @@ function Ending({ shown: { searched, found } }: { shown: Shown }) {
 // The private trial, while it starts.
 export const steps: Partial<Record<string, string>> = {
   directory: 'Starting the Bitsocial community',
-  publish: 'Publishing the original catalogue',
-  acquire: 'Preserving a copy over BitTorrent',
-  index: 'Publishing independent catalogues',
+  publish: 'Sharing the first collection',
+  acquire: 'Saving a copy with BitTorrent',
+  index: 'Sharing two more collections',
   retire: 'Taking the original offline',
   reader: 'Connecting a fresh reader',
 };
@@ -255,7 +276,7 @@ function Starting({ trial }: { trial: string }) {
     <div className='blank welcome'>
       <Mark name='logo' />
       <h2>{steps[trial]}</h2>
-      <p>Temporary peers run only on this Mac.</p>
+      <p>Everything runs on this Mac.</p>
       <ol>
         {Object.entries(steps).map(([step, label], i) => (
           <li key={step} className={i === now ? 'now' : i < now ? 'done' : ''}>
@@ -268,7 +289,7 @@ function Starting({ trial }: { trial: string }) {
   );
 }
 
-type BlankProps = { title: string; icon?: 'book' | 'search' | 'mac' | 'nodes'; children: ReactNode; action?: ReactNode };
+type BlankProps = { title: string; icon?: 'book' | 'search' | 'mac' | 'layers'; children: ReactNode; action?: ReactNode };
 const Blank = ({ title, icon = 'book', children, action }: BlankProps) => (
   <div className='blank'>
     <Icon name={icon} />
@@ -278,31 +299,56 @@ const Blank = ({ title, icon = 'book', children, action }: BlankProps) => (
   </div>
 );
 function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
-  const { library, searched, found, query, choices, route } = shown;
+  const { library, searched, found, query, choices, route, filter } = shown;
   const { catalogue } = library;
   if (searched && (!catalogue?.ready || !found.key)) return <Blank title='Opening the library'>The first books appear in a moment.</Blank>;
   if (searched && found.failed) return <Blank title='Search stopped'>{mac ? 'Quit the app and open it again.' : 'Reload the page to try again.'}</Blank>;
-  if (query || Object.values(choices).some(Boolean))
+  if (query || Object.values(choices).some(Boolean)) {
+    const rest = searched && catalogue?.rest ? catalogue : undefined;
     return (
       <Blank
         title='No matches'
         icon='search'
         action={
-          <Act className='secondary' on='clear'>
-            Clear search and filters
-          </Act>
+          <>
+            {rest && <LoadAll catalogue={rest} />}
+            {query && filter && (
+              <Act className='secondary' on='search-all'>
+                Search all your books
+              </Act>
+            )}
+            <Act className={rest || (query && filter) ? 'link' : 'secondary'} on='clear'>
+              Clear search and filters
+            </Act>
+          </>
         }
       >
-        {searched && catalogue?.rest
-          ? `Only the ${brief(catalogue.ready)} most used books are loaded. Load all of them below to search the rest.`
+        {rest
+          ? `So far you’ve searched the ${number(rest.ready)} most used books.`
           : searched && !catalogue?.complete
-            ? 'The catalogue is still loading. More books become searchable every second.'
+            ? 'More books are still loading. This page fills in as they arrive.'
             : catalogue
               ? 'Try fewer words, or only a title or an author.'
               : 'Try fewer words, a year or a Gutenberg number.'}
       </Blank>
     );
-  if (!mac && route !== 'saved') return <Blank title='No books here yet'>The catalogue couldn’t be loaded. Reload the page to try again.</Blank>;
+  }
+  if (!mac && route !== 'saved')
+    return (
+      <Blank
+        title='No books here yet'
+        icon='layers'
+        action={
+          <Act className='secondary' on='route' value='collections'>
+            See your collections
+          </Act>
+        }
+      >
+        {library.lists.some((l) => l.on)
+          ? 'Your collections couldn’t be loaded. Check your connection, then reload the page.'
+          : 'Turn on a collection, or add one, to have books to search.'}
+      </Blank>
+    );
   if (route === 'saved')
     return (
       <Blank
@@ -319,8 +365,8 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     );
   if (library.status === 'syncing')
     return (
-      <Blank title='Finding catalogues' icon='nodes'>
-        Checking signed announcements through Bitsocial.
+      <Blank title='Looking for collections' icon='layers'>
+        This can take a minute.
       </Blank>
     );
   if (!library.connected && library.trial === 'idle')
@@ -328,38 +374,38 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
       <div className='blank welcome'>
         <Mark name='logo' />
         <h2>A library kept by its readers</h2>
-        <p>Start three indexers on this Mac. The original goes offline before you search. Find a surviving copy and download it with BitTorrent.</p>
-        <Act className='primary' on='trial'>
-          Start private trial <Icon name='right' />
+        <p>Add a collection to have books to search. Or see how one survives: three start on this Mac, and the first goes offline.</p>
+        <Act className='primary' on='add-collection'>
+          Add a collection
         </Act>
-        <Act className='link' on='connect'>
-          Use my own Bitsocial node
+        <Act className='secondary' on='trial'>
+          Start private trial
         </Act>
       </div>
     );
   return library.connected ? (
     <Blank
-      title='No catalogues available'
-      icon='nodes'
+      title='No collections here'
+      icon='layers'
       action={
         <Act className='secondary' on='refresh'>
-          Refresh catalogues
+          Look again
         </Act>
       }
     >
-      Try another directory or refresh in a moment.
+      Nobody has shared one in this community yet, or they are offline.
     </Blank>
   ) : (
     <Blank
-      title='Find a library'
-      icon='nodes'
+      title='No books here yet'
+      icon='layers'
       action={
-        <Act className='secondary' on='connect'>
-          Connect to Bitsocial
+        <Act className='secondary' on='add-collection'>
+          Add a collection
         </Act>
       }
     >
-      Connect your local Bitsocial node to a directory of independent indexers.
+      Add a collection to have books to search.
     </Blank>
   );
 }

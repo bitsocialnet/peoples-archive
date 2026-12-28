@@ -51,8 +51,9 @@ async function visitor(context: BrowserContext, address: string): Promise<Page> 
     if (!/^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost):|^https:\/\/(?:router\.test|archive\.org\/cors)\/|^(?:blob|data):/.test(request.url()))
       problems.push('Asked ' + request.url());
   });
-  await page.goto(address + '#people');
-  await press(page, 'Add a community');
+  await page.goto(address + '#community');
+  // A phone has it at the top.
+  await page.locator('#settings, #settings-top').filter({ visible: true }).click();
   await press(page, 'Change connections');
   await page.locator('#modal textarea[name=routers]').fill(ROUTER);
   await press(page, 'Save');
@@ -66,11 +67,11 @@ async function openBook(page: Page, title: string): Promise<void> {
 }
 async function join_(page: Page, key: string, messages: RegExp): Promise<void> {
   await press(page, 'Add a community');
-  await page.locator('#community').fill(key);
+  await page.locator('#community-address').fill(key);
   await press(page, 'Look');
-  await page.locator('.join', { hasText: messages }).waitFor({ timeout: 60_000 });
+  await page.locator('#modal .found', { hasText: messages }).waitFor({ timeout: 60_000 });
   await press(page, 'Read and write here');
-  await page.locator('.join', { hasText: 'Shown on book pages' }).waitFor();
+  await page.locator('#modal .found', { hasText: 'Its messages show up on book pages' }).waitFor();
   await page.keyboard.press('Escape');
 }
 
@@ -113,7 +114,7 @@ try {
   const shot = (name: string, of = page) => of.screenshot({ path: join(screens, `talk-${engine === 'chrome' ? '' : engine + '-'}${name}.png`) });
   const run = async () => {
     await openBook(page, 'A built-in book');
-    await page.getByText('Add one to read and write here.').waitFor();
+    await page.getByText('Add one to see what they say, and to write here.').waitFor();
     await shot('none');
     await join_(page, community, /1 message about books/);
     await posts(page).filter({ hasText: 'Does the scan have every page?' }).waitFor();
@@ -129,7 +130,7 @@ try {
     assert.match(await page.locator('#modal').innerText(), /no email[\s\S]*VPN/);
     await page.locator('#modal input[name=name]').fill('Ada');
     await shot('name');
-    const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Make my key and save it')]);
+    const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Make my name and save the key')]);
     const file = join(temp, download.suggestedFilename());
     await download.saveAs(file);
     assert.equal(download.suggestedFilename(), 'Ada key.txt');
@@ -164,6 +165,17 @@ try {
     await press(page, 'Check for new messages');
     await page.getByRole('button', { name: 'Check for new messages', disabled: false }).waitFor();
     await shot('people');
+    // A message leads to its book, also where the list has no room for it.
+    const lookLike = async (layout: string) => {
+      await page.locator('#settings').click();
+      await page.locator(`input[name=layout][value=${layout}]`).check({ force: true });
+      await page.keyboard.press('Escape');
+    };
+    await lookLike('list');
+    await page.locator('.latest').getByRole('button', { name: 'Open A built-in book' }).first().click();
+    await page.locator('#detail h2', { hasText: 'A built-in book' }).waitFor();
+    await page.goBack();
+    await lookLike('covers');
     await page.reload();
     await page.locator('#rooms').waitFor();
     await openBook(page, 'A built-in book');
@@ -186,12 +198,15 @@ try {
     await talked.locator('.card').waitFor();
     assert.equal(await talked.locator('.card').count(), 1);
     await shot('home');
-    await page.locator('#settings').click();
-    await page.locator('input[name=layout][value=conversation]').check({ force: true });
-    await page.keyboard.press('Escape');
+    await lookLike('conversation');
     await page.evaluate(() => (location.hash = '#browse'));
     await page.locator('.topic').nth(1).waitFor();
-    assert.match(await page.locator('.topic').first().innerText(), /A built-in book[\s\S]*Ada: You’re welcome\./);
+    // The browser draws a row a moment after it is there, and only then has a text for it.
+    await page
+      .locator('.topic')
+      .first()
+      .filter({ hasText: /A built-in book[\s\S]*Ada: You’re welcome\./ })
+      .waitFor();
     assert.equal(await page.locator('.topic').count(), books.length);
     await shot('conversation');
 
@@ -251,8 +266,8 @@ try {
       profile,
       null,
       async ({ page: mac, client, capture }) => {
-        await mac.locator('#people').click();
-        await press(mac, 'Add a community');
+        await mac.locator('#nav [data-value=community]').click();
+        await mac.evaluate(() => document.querySelector<HTMLElement>('#settings')?.click());
         await press(mac, 'Change connections');
         await mac.locator('#modal input[name=node]').fill(rpc);
         await press(mac, 'Save');

@@ -76,6 +76,9 @@ if (!window.__PROFILING__) {
       const container = document.createElement('div');
       container.id = 'agentation-dev-tools';
       document.body.appendChild(container);
+      // It starts in the bottom corner, on top of the footer. This is where it goes until somebody moves it.
+      if (!localStorage.getItem('feedback-toolbar-position'))
+        localStorage.setItem('feedback-toolbar-position', JSON.stringify({ x: innerWidth - 357, y: innerHeight - 110 }));
       const root = createRoot(container);
       cleanup = () => {
         root.unmount();

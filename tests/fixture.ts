@@ -65,13 +65,13 @@ export function item(id: string, title: string, sizes: { before: number; lines: 
   return { book, files, torrent, text };
 }
 
-export function catalogueOf(books: Book[], covers: (Buffer | undefined)[] = []): Map<string, Buffer> {
+export function catalogueOf(books: Book[], covers: (Buffer | undefined)[] = [], name = 'Test books'): Map<string, Buffer> {
   const { packs, files } = packsOf(covers);
   const part = gzipSync(encodePart(books));
   const sha256 = createHash('sha256').update(part).digest('hex');
   const manifest: Manifest = {
     schema: SCHEMA,
-    name: 'Test books',
+    name,
     about: '',
     created: '2026-12-27',
     rights: { basis: 'Made up for a test', country: 'US', publishedUpTo: 1930 },

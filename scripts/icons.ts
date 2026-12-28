@@ -7,22 +7,21 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const folder = resolve(import.meta.dirname, '../public');
-const [, color, reader] = /fill="(#[a-f0-9]{6})"[^]*fill="#ffffff" d="([^"]+)"/.exec(readFileSync(join(folder, 'mark.svg'), 'utf8')) ?? [];
-if (!reader) throw Error('Unexpected logo');
+const [, color, logo] = /fill="(#[a-f0-9]{6})"[^]*fill="#ffffff" d="([^"]+)"/.exec(readFileSync(join(folder, 'mark.svg'), 'utf8')) ?? [];
+if (!logo) throw Error('Unexpected logo');
 
-// `side` is the coloured square and `mark` the reader inside it, on a canvas of 1024.
+// `side` is the coloured square and `mark` the logo inside it, on a canvas of 1024.
 export function drawing({ side, radius, mark }: { side: number; radius: number; mark: number }): string {
   const [edge, scale] = [(1024 - side) / 2, mark / 100];
-  // The reader's own drawing is centred a little below the middle of its 100 units.
-  const place = `translate(${512 - 50 * scale} ${512 - 51.5 * scale}) scale(${scale})`;
+  const place = `translate(${512 - 50 * scale} ${512 - 50 * scale}) scale(${scale})`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <rect x="${edge}" y="${edge}" width="${side}" height="${side}" rx="${radius}" fill="${color}"/>
-<path transform="${place}" fill="#ffffff" d="${reader}"/>
+<path transform="${place}" fill="#ffffff" d="${logo}"/>
 </svg>
 `;
 }
-// The reader alone, for the menu bar. macOS gives it the right colour.
-export const silhouette = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><path d="${reader}"/></svg>`;
+// The logo alone, for the menu bar. macOS gives it the right colour.
+export const silhouette = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><path d="${logo}"/></svg>`;
 // macOS turns the drawings into pictures, so this needs a Mac.
 export function draw(svg: string, sizes: { size: number; to: string }[]): void {
   const temp = mkdtempSync(join(tmpdir(), 'pa-icons-'));
@@ -56,17 +55,17 @@ function ico(pictures: { size: number; data: Buffer }[]): Buffer {
 if (import.meta.main) {
   const temp = mkdtempSync(join(tmpdir(), 'pa-icons-'));
   try {
-    // Browsers show these small, so the square fills the canvas and the reader most of the square.
+    // Browsers show these small, so the square fills the canvas and the logo most of the square.
     const small = [16, 32, 48].map((size) => ({ size, to: join(temp, size + '.png') }));
     draw(drawing({ side: 1024, radius: 200, mark: 760 }), small);
     writeFileSync(join(folder, 'favicon.ico'), ico(small.map(({ size, to }) => ({ size, data: readFileSync(to) }))));
-    draw(drawing({ side: 1024, radius: 225, mark: 690 }), [
+    draw(drawing({ side: 1024, radius: 225, mark: 660 }), [
       { size: 192, to: join(folder, 'icon-192.png') },
       { size: 512, to: join(folder, 'icon-512.png') },
     ]);
     // Phones cut these to their own shape. Android may keep only the middle 80%.
-    draw(drawing({ side: 1024, radius: 0, mark: 660 }), [{ size: 180, to: join(folder, 'apple-touch-icon.png') }]);
-    draw(drawing({ side: 1024, radius: 0, mark: 560 }), [{ size: 512, to: join(folder, 'icon-maskable-512.png') }]);
+    draw(drawing({ side: 1024, radius: 0, mark: 640 }), [{ size: 180, to: join(folder, 'apple-touch-icon.png') }]);
+    draw(drawing({ side: 1024, radius: 0, mark: 540 }), [{ size: 512, to: join(folder, 'icon-maskable-512.png') }]);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

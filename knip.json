@@ -11,7 +11,7 @@
     "study/*.ts",
     "profiles/*.test.ts",
     "talk/*.test.ts",
-    "tests/{web,indexers,torrent.test,directories-e2e}.ts"
+    "tests/{web,indexers,torrent.test,collections}.ts"
   ],
   "ignoreBinaries": ["uv"],
   "ignoreDependencies": ["assert", "buffer", "events", "portless"],

@@ -12,11 +12,11 @@ import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { draftKey, reply, send, takeBack, useWriting, write } from '../writing.ts';
 import { Act } from './act.tsx';
-import { Icon, Mark } from './graphics.tsx';
-import { Fact } from './indexers.tsx';
-import { writer } from './results.tsx';
+import { Badge, Cover, Icon } from './graphics.tsx';
+import { Fact } from './collections.tsx';
+import { summary, writer } from './results.tsx';
 
-const roomName = ({ title, key }: Pick<RoomInfo, 'title' | 'key'>): string => title || short(key);
+export const roomName = ({ title, key }: Pick<RoomInfo, 'title' | 'key'>): string => title || short(key);
 
 // Signed text stays text. Only the exact address of a book that is here turns into a control of our own.
 function Said({ text, book, library }: { text: string; book: Book; library: Library }) {
@@ -35,8 +35,9 @@ function Said({ text, book, library }: { text: string; book: Book; library: Libr
   });
 }
 
-type PostProps = { message: Message; under: boolean; book: Book; library: Library };
-function Post({ message: m, under, book, library }: PostProps) {
+// `isTwin` is whether somebody else here writes under the same name.
+type PostProps = { message: Message; under: boolean; isTwin: boolean; book: Book; library: Library };
+function Post({ message: m, under, isTwin, book, library }: PostProps) {
   const [replying, setReplying] = useState(false);
   const mac = useApp((s) => s.mac);
   const { rooms, me } = library;
@@ -45,11 +46,11 @@ function Post({ message: m, under, book, library }: PostProps) {
   const problem = useWriting((s) => (s.problem?.key === m.cid && !replying ? s.problem.text : ''));
   return (
     <li className={under ? 'reply' : undefined}>
-      <Mark />
+      <Badge name={writer(m)} id={m.author} round />
       <div>
         <p className='by'>
-          <b>{writer(m)}</b>
-          {m.mine ? <span className='you'>You</span> : <code title={'Signed by ' + m.author}>{'…' + m.author.slice(-6)}</code>}
+          <b title={'Key: ' + m.author}>{writer(m)}</b>
+          {m.mine ? <span className='you'>You</span> : isTwin && <code title={'Key: ' + m.author}>{'…' + m.author.slice(-6)}</code>}
           <time>{day(m.timestamp)}</time>
         </p>
         {m.cid === m.thread ? m.title && !m.title.startsWith(book.title) && <h4>{m.title}</h4> : !under && <p className='to'>{`In reply to “${m.title || 'a post'}”`}</p>}
@@ -175,10 +176,10 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
   const nothing = !isPublic(book)
     ? connected
       ? `Nobody has written about this edition yet. Posts in ${title || 'this community'} appear here when they link to Gutenberg #${book.pg}.`
-      : 'Connect to Bitsocial to see what people say about this edition.'
+      : 'Start the private trial again to see what people say about this edition.'
     : rooms.length
       ? `Nobody has written about this book in ${rooms.length > 1 ? `your ${rooms.length} communities` : roomName(rooms[0])} yet.`
-      : 'Readers write about books in Bitsocial communities. Add one to read and write here.';
+      : 'Readers write about books in communities they run themselves. Add one to see what they say, and to write here.';
   return (
     <section className='talk'>
       <h3>
@@ -188,7 +189,14 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
       {list.length > 0 ? (
         <ul>
           {list.map((m) => (
-            <Post key={m.cid} message={m} under={m.cid !== m.thread && list.some((x) => x.cid === m.thread)} book={book} library={library} />
+            <Post
+              key={m.cid}
+              message={m}
+              under={m.cid !== m.thread && list.some((x) => x.cid === m.thread)}
+              isTwin={list.some((x) => x.author !== m.author && writer(x) === writer(m))}
+              book={book}
+              library={library}
+            />
           ))}
         </ul>
       ) : (
@@ -196,14 +204,13 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
       )}
       {isPublic(book) &&
         (!rooms.length ? (
-          <Act className='quiet' on='add-community'>
-            <Icon name='plus' />
+          <Act className='secondary' on='add-community'>
             Add a community
           </Act>
         ) : mac && !me ? (
           <p className='hint'>
             To write here,{' '}
-            <Act className='link' on='people'>
+            <Act className='link' on='community'>
               make a profile first
             </Act>
             .
@@ -212,6 +219,47 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
           <Compose key={book.id} book={book} library={library} />
         ))}
     </section>
+  );
+}
+
+// The newest messages about books, wherever they were written.
+const LATEST = 20;
+export function Latest({ library: { talk, talked, rows, rooms } }: { library: Library }) {
+  const latest = talk
+    .flatMap((message) => {
+      const book = [...rows, ...talked].find((b) => message.about.includes(subjectId(b)));
+      return book ? [{ message, book }] : [];
+    })
+    .sort((a, b) => b.message.timestamp - a.message.timestamp)
+    .slice(0, LATEST);
+  if (!latest.length) return rooms.length ? <p>Nobody has written about one of your books yet. Open any book to be the first.</p> : null;
+  return (
+    <ul className='latest'>
+      {latest.map(({ message: m, book }) => (
+        <li key={m.cid}>
+          <Act className='jacket' on='about' value={book.id} aria-label={`Open ${book.title}`}>
+            <Cover book={book} />
+          </Act>
+          <div>
+            <h3>
+              <Act on='about' value={book.id}>
+                {book.title}
+              </Act>
+            </h3>
+            <p className='words'>{summary(m)}</p>
+            <p className='by'>
+              <Badge name={writer(m)} id={m.author} round />
+              <b title={'Key: ' + m.author}>{writer(m)}</b>
+              {m.mine && <span className='you'>You</span>}
+              <time>{day(m.timestamp)}</time>
+              <Act className='link' on='about' value={book.id} aria-label={`Reply to ${writer(m)} about ${book.title}`}>
+                Reply
+              </Act>
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -228,19 +276,18 @@ export function Rooms({ library: { rooms } }: { library: Library }) {
       <p>
         {rooms.length
           ? 'What people write here about a book shows up on its page. The app reads whole communities, so none of them learns which book you look at.'
-          : 'Readers write about books in Bitsocial communities. Add one, and what people say there shows up on each book’s page.'}
+          : 'Readers write about books in communities they run themselves. Add one, and what people say there shows up here and on each book’s page.'}
       </p>
       {rooms.length > 0 && (
         <ul className='rooms'>
           {rooms.map((room) => (
             <li key={room.key}>
-              <Mark />
+              <Badge name={roomName(room)} id={room.key} />
               <div>
-                <h3>{roomName(room)}</h3>
+                <h3 title={room.key}>{roomName(room)}</h3>
                 <p className='hint'>
-                  <code title={room.key}>{short(room.key)}</code>
-                  {room.at ? ` Read ${day(room.at)}.` : ' Not read yet.'}
-                  {room.listed && ' One of your indexers posts here.'}
+                  {room.at ? `Last checked ${day(room.at)}.` : 'Not checked yet.'}
+                  {room.listed && ' One of your collections comes from here.'}
                 </p>
               </div>
               {!room.listed && (
@@ -253,7 +300,7 @@ export function Rooms({ library: { rooms } }: { library: Library }) {
         </ul>
       )}
       <div className='tools'>
-        <Act className='secondary' on='add-community'>
+        <Act className={rooms.length ? 'secondary' : 'primary'} on='add-community'>
           Add a community
         </Act>
         {rooms.length > 0 && (
@@ -353,7 +400,9 @@ export function MakeName({ me, draft }: { me: Me | null; draft?: Draft }) {
     );
   return (
     <>
-      <p>You write under a name and a key that you make here once. There is no email and no account, and you never need either to search, download or read.</p>
+      <p>
+        You make a name here once, with no email and no account. It comes with a key: a small file that proves the name is yours. You don’t need one to search or read.
+      </p>
       <dl className='before'>
         <Fact label='Your words stay public'>
           Your name, what you write and when. Other people keep copies, so deleting something doesn’t take it back from everyone. Anyone can see which messages are by the
@@ -374,7 +423,7 @@ export function MakeName({ me, draft }: { me: Me | null; draft?: Draft }) {
           <input name='name' required pattern='.*\S.*' maxLength={MAX_NAME} autoComplete='off' spellCheck={false} />
         </label>
         <button className='primary' disabled={busy}>
-          Make my key and save it
+          Make my name and save the key
         </button>
         <div className='tools'>
           <UseSavedKey onDone={finish} />
@@ -392,16 +441,10 @@ export function MyName({ me }: { me: Me | null }) {
     return (
       <section className='lately' id='name'>
         <h2>Write under a name</h2>
-        <p>
-          To write about books you need a name and a key, which you make here yourself. There is no email and no account. A page of your own, with notes, needs the Mac
-          app, because a browser stops when you close it.
-        </p>
+        <p>To write about books you need a name, which you make here in a minute. There is no email and no account.</p>
         <div className='tools'>
           <Act className='secondary' on='make-name'>
             {me ? 'Finish saving your key' : 'Make a name'}
-          </Act>
-          <Act className='quiet' on='keep' value='desktop'>
-            About the Mac app
           </Act>
         </div>
       </section>
@@ -413,12 +456,11 @@ export function MyName({ me }: { me: Me | null }) {
   return (
     <section id='name'>
       <article className='way person-card'>
-        <Mark />
+        <Badge name={me.name} id={me.key} round />
         <div>
-          <h2>{me.name}</h2>
+          <h2 title={'Key: ' + me.key}>{me.name}</h2>
           <p className='state'>
             <span>You write under this name</span>
-            <code title={me.key}>{short(me.key)}</code>
           </p>
           {renaming && (
             <form className='profile-form' onSubmit={(event) => void rename(event)}>
@@ -450,11 +492,8 @@ export function MyName({ me }: { me: Me | null }) {
         </div>
       </article>
       <p className='hint aside'>
-        The key is only in this browser and in the file you saved. To have a page of your own with this name, open People in the{' '}
-        <Act className='link' on='keep' value='desktop'>
-          Mac app
-        </Act>{' '}
-        and choose “Use a key you saved”.
+        The key to this name is only in this browser and in the file you saved. With that file you can use the name on another device, and in the Mac app, where it can
+        also have a page of its own.
       </p>
     </section>
   );

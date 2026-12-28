@@ -17,7 +17,7 @@ The [catalogue](../catalogue/README.md) ships inside the app. On first launch a 
 3. Readers get a three-second head start. They are found through the DHT, the archive’s trackers and the [WebSocket trackers](../src/lib/network.ts) that browsers use. After that, missing pieces come from archive.org over HTTPS, four requests at a time. Redirects outside archive.org are refused.
 4. Each piece is checked against the torrent, then again as it sits on disk. The file must also look like its format.
 
-Books are saved in `library/items/<torrent ID>/` with a receipt that says how many bytes came from readers and how many from the archive. **Read text** opens the text in the app. Everything else opens in the Mac’s default app for it. Both check the file’s SHA-256 first.
+Books are saved in `library/items/<torrent ID>/` with a receipt that says how many bytes came from readers and how many from the archive. **Read** opens the text in the app. Everything else opens in the Mac’s default app for it. Both check the file’s SHA-256 first.
 
 **Share book** offers the saved files to anyone on the public network until you stop it or quit, for at most 24 hours. It works on a copy, so it cannot change your files. While a book downloads, readers can already get pieces from you.
 
@@ -27,7 +27,7 @@ Set `PA_CATALOGUE` to another folder made by `catalogue/build.ts` to use that on
 
 ## Profiles
 
-**People** makes and opens [profiles that people host themselves](../profiles/README.md). [`people.ts`](src/people.ts) starts the Kubo 0.43.2 that ships inside the app, only while you have a profile or follow one. Everything is in `~/Library/Application Support/People’s Archive/people/`. The profile's key is a file there that only your account on the Mac can read. macOS does not encrypt it separately, so use FileVault.
+**Community** makes and opens [profiles that people host themselves](../profiles/README.md). [`people.ts`](src/people.ts) starts the Kubo 0.43.2 that ships inside the app, only while you have a profile or follow one. Everything is in `~/Library/Application Support/People’s Archive/people/`. The profile's key is a file there that only your account on the Mac can read. macOS does not encrypt it separately, so use FileVault.
 
 **Settings** has two choices, both off at first: keep running when the window is closed and, with that on, open at login.
 
@@ -35,11 +35,11 @@ Set `PA_CATALOGUE` to another folder made by `catalogue/build.ts` to use that on
 
 [Set it up](#set-up-the-private-trial), then run `corepack yarn electron` from the repository root to build the app and open it in place.
 
-1. Choose **Connect to Bitsocial**, then **Start private trial**. Leave the app in its build folder so it can locate this checkout’s trial companion. On a later launch, use the connection button beside the search box or **On this Mac** to start a new trial.
-2. Wait for **Bitsocial connected**. Open **Indexers**. The original, First Editions, should still have a signed post. Its IPFS catalogue is unavailable. Northstar Library and Riverbank Books should each show two editions.
-3. In **Browse**, search for `Frankenstein 1831`, `Mary Shelley` or `42324`. **File details** shows the signed publisher key, post CID, catalogue CID, hybrid torrent IDs and expected digest. Two catalogues list the 1818 edition. The selector chooses whose metadata to use. Any peer with matching pieces can supply the bytes.
+1. Open **Collections** and choose **Try it** under **See how it survives**, then **Start private trial**. Leave the app in its build folder so it can locate this checkout’s trial companion. On a later launch, use the connection button beside the search box or **On this Mac** to start a new trial.
+2. Wait for **Bitsocial connected**. Open **Collections**. The original, First Editions, should still have a signed post. Its IPFS catalogue is unavailable. Northstar Library and Riverbank Books should each show two editions.
+3. In **Browse**, search for `Frankenstein 1831`, `Mary Shelley` or `42324`. **Technical details** shows the signed publisher key, post CID, catalogue CID, hybrid torrent IDs and expected digest. Two catalogues list the 1818 edition. The selector chooses whose metadata to use. Any peer with matching pieces can supply the bytes.
 4. Choose **Download with BitTorrent**, then **Read book**. Use **⌘F** in the book or catalogue. The reader offers reflow and original line breaks. **Show in Finder** reveals the unmodified file. Search and reading stay local.
-5. Optionally select **Seed book** and confirm. Sharing uses a checked copy until stopped, at most 24 hours. Quit to stop the private nodes. Reopen **On this Mac** offline. Starting another trial creates new keys, DHT endpoints and storage. An earlier download can join a current swarm only if the edition, digest and both torrent IDs agree.
+5. Optionally select **Share book** and confirm. Sharing uses a checked copy until stopped, at most 24 hours. Quit to stop the private nodes. Reopen **On this Mac** offline. Starting another trial creates new keys, DHT endpoints and storage. An earlier download can join a current swarm only if the edition, digest and both torrent IDs agree.
 
 **Settings** (**⌘,**) changes how the app looks. Changes show at once and stay on this Mac.
 
@@ -63,7 +63,7 @@ The trial begins only on request. For another compatible directory, choose **Use
 | Lose every copy of a different text | [#46](https://www.gutenberg.org/ebooks/46) stays searchable. Cancellation and a no-seed timeout leave no additional saved book. After all network processes exit, the saved 1831 edition still opens and in-book search works. |
 | Choose a second source | A separate one-click trial selects Riverbank’s catalogue for the [1818 printing](https://www.gutenberg.org/ebooks/41445), checks all 438,113 bytes and reopens it offline. |
 
-The most demanding steps run in the automated test. The interactive trial leaves the two surviving publishers online until you quit. Explicit catalogue pinning is a lab action. Clicking **Seed book** shares the book only.
+The most demanding steps run in the automated test. The interactive trial leaves the two surviving publishers online until you quit. Explicit catalogue pinning is a lab action. Clicking **Share book** shares the book only.
 
 ## How it works
 

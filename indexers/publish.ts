@@ -1,7 +1,7 @@
 // Browser- and Node-compatible catalogue builder, mirror exporter, and
 // Bitsocial post composer for publishing or taking over an indexer.
 import { encodePack } from '../catalogue/covers.ts';
-import { PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, needsV4, readManifest } from '../catalogue/format.ts';
+import { MAX_PART_TEXT, PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, needsV4, readManifest } from '../catalogue/format.ts';
 import type { Book, Manifest, Pack, Part, Rights } from '../catalogue/format.ts';
 import { MAX_POST, POST, agree, isPlace, manifestOf, readPost, sha256, toBase64 } from './post.ts';
 
@@ -25,6 +25,19 @@ async function gzipBytes(input: Uint8Array): Promise<Bytes> {
   // Normalize gzip OS header byte for deterministic digests across platforms.
   if (raw.length > 9) raw[9] = 255;
   return raw;
+}
+
+// A part as text again. It stops at the size that a part may have.
+export async function unpackPart(data: Bytes): Promise<string> {
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+    if (text.length > MAX_PART_TEXT) throw Error('format');
+  }
 }
 
 const PER_PACK = 60;

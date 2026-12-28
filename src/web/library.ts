@@ -13,7 +13,7 @@ import { Lists } from '../../indexers/lists.ts';
 import type { NetworkThread } from '../../indexers/lists.ts';
 import type { Asking } from '../../indexers/network.ts';
 import type { Bridge, Facets, Job, Place, View } from '../bridge.ts';
-import { FileLists, WEB_LIMIT, sizesIn } from '../lib/formats.ts';
+import { FileLists, WEB_LIMIT, sizesIn, textOf } from '../lib/formats.ts';
 import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
@@ -23,7 +23,7 @@ import { cached } from './cached.ts';
 import { openMe } from './me.ts';
 import { contents, entries, forget, keep, keepSetting, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
-import { builtIn, isKept, keepApp, packSite, remember } from './site.ts';
+import { extras, included, isKept, keepApp, packSite, remember } from './site.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
@@ -55,7 +55,7 @@ function openNetwork(settings: Connections): NetworkThread {
 export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named } = import.meta.env;
   const names = ['lists', 'connections', 'talk', 'me', 'directories'] as const;
-  const [included, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([builtIn(), entries(), Promise.all(names.map(setting))]);
+  const [builtIn, others, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([included(), extras(), entries(), Promise.all(names.map(setting))]);
   const saved = new Map<string, Entry>(all.map((entry) => [entry.book.id, entry]));
   let job: Job | null = null;
   let transfer: AbortController | null = null;
@@ -64,7 +64,8 @@ export async function openLibrary(): Promise<Bridge> {
   const update = () => listener(view());
   const me = openMe({ saved: saidMe, changed: () => update(), saveAs });
   const lists = new Lists({
-    builtIn: included,
+    builtIn,
+    extras: others,
     search: (message) => worker.postMessage(message),
     openNetwork,
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
@@ -104,12 +105,13 @@ export async function openLibrary(): Promise<Bridge> {
     directories: directories.view(),
   });
   worker.addEventListener('error', () => lists.stopped(false));
-  let remembered = false;
+  const comesWith = new Map([...(builtIn ? [[BUILT_IN, builtIn] as const] : []), ...others]);
+  const remembered = new Set<string>();
   worker.addEventListener('message', ({ data }: MessageEvent<FromSearch>) => {
     lists.receive(data);
-    if (remembered || !included || !('event' in data) || data.event !== 'progress' || data.list !== BUILT_IN || !data.ready) return;
-    remembered = true;
-    void remember(included);
+    if (!('event' in data) || data.event !== 'progress' || !data.ready || remembered.has(data.list)) return;
+    remembered.add(data.list);
+    void remember(data.list, comesWith);
   });
   lists.start({ lists: saveds, connections, talk });
   directories.load(savedDirs);
@@ -188,24 +190,10 @@ export async function openLibrary(): Promise<Bridge> {
         return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
       }
     },
-    exportMirrorDraft: async (request) => {
-      try {
-        const bundle = await lists.mirrorDraft(request);
-        const safe =
-          bundle.name
-            .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
-            .trim()
-            .slice(0, 60) || 'catalogue-mirror';
-        saveAs(zip(bundle.files), `${safe}-mirror.zip`);
-        return { ok: true, count: bundle.count, missingParts: 0 };
-      } catch (error) {
-        return { ok: false, reason: error instanceof Error ? error.message : 'worker' };
-      }
-    },
     continueList: (request) => lists.continueList({ ...request, pinIpfs: false }),
-    publishList: (request) => lists.publishList({ ...request, pinIpfs: false }),
     reportListing: (request) => lists.reportListing(request),
-    inspectCollection: (url) => lists.inspectCollection(url),
+    open: lists.open,
+    addBooks: (request) => lists.addBooks(request),
     addDirectShard: (url, expectedSha256) => lists.addDirectShard(url, expectedSha256),
     directories: {
       refresh: async (force) => {
@@ -303,6 +291,7 @@ export async function openLibrary(): Promise<Bridge> {
       return { total, rows: rows.map(toPublicBook) };
     },
     cover: (list, n) => lists.cover(list, n),
+    find: lists.find,
     facets: async (query) => {
       const groups = await Promise.all(facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await questions.ask('facet', name, query)]));
       return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await questions.ask('counts', query) };
@@ -375,7 +364,7 @@ export async function openLibrary(): Promise<Bridge> {
     },
     readItem: async (item) => {
       const copy = await open(item, 'text');
-      return copy ? new TextDecoder().decode(copy.data.data) : false;
+      return copy ? textOf(copy.data.data) : false;
     },
     seed: async (id) => {
       const entry = saved.get(itemOf(id));
@@ -434,7 +423,7 @@ export async function openLibrary(): Promise<Bridge> {
       isKept,
       saveSite: async (report) => {
         try {
-          saveAs(await packSite(included, report), 'peoples-archive-site.zip');
+          saveAs(await packSite(builtIn, others, report), 'peoples-archive-site.zip');
           return true;
         } catch {
           return false;

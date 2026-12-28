@@ -8,7 +8,7 @@ import { clean, languageName, plural } from './format.ts';
 import { formatNames } from './formats.ts';
 
 type Named = { key: string; name: string };
-// Two kinds of indexer: a list the reader follows, and one from a private trial.
+// Two kinds of collection: one the reader added, and one from a private trial.
 export type List = ListInfo & { available: number };
 export type Indexer = IndexInfo | List;
 export const isList = (indexer: Indexer | undefined): indexer is List => !!indexer && 'ready' in indexer;
@@ -20,7 +20,7 @@ export type Library = Omit<View, 'indexes' | 'saved' | 'talked'> & { indexes: In
 // By what they are about.
 export type Messages = ReadonlyMap<string, Message[]>;
 
-export type Route = 'home' | 'browse' | 'saved' | 'indexes' | 'directories' | 'keep' | 'people';
+export type Route = 'home' | 'browse' | 'saved' | 'collections' | 'community' | 'topics' | 'keep';
 export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'size';
 export type Choices = { author: string; local: boolean; talk: boolean; language: string; period: string; format: Format | '' };
 export const noChoices: Choices = { author: '', local: false, talk: false, language: '', period: '', format: '' };
@@ -42,16 +42,16 @@ export const labels: Record<Indexer['status'], string> = {
   verified: 'Available',
   unavailable: 'Unavailable',
   checking: 'Checking',
-  cached: 'Saved index',
-  invalid: 'Invalid catalogue',
-  conflict: 'Conflicting revisions',
+  cached: 'Saved copy',
+  invalid: 'Failed its check',
+  conflict: 'Two versions disagree',
   ready: 'Ready',
   loading: 'Loading',
   off: 'Turned off',
   network: 'Couldn’t be reached',
   integrity: 'Failed its check',
   format: 'Can’t be read',
-  gone: 'Withdrawn',
+  gone: 'Taken down',
   broken: 'Couldn’t be opened',
 };
 
@@ -84,7 +84,7 @@ export const subjectId = (book: Book): string => (isPublic(book) ? book.item : '
 export const messagesOn = (messages: Messages, book: Book): Message[] => messages.get(subjectId(book)) ?? [];
 export const isBusy = ({ job }: Library): boolean => !!job && ['starting', 'connecting', 'receiving', 'seeding', 'stopping'].includes(job.phase);
 
-export const listedBy = (b: Book): string => 'Listed by ' + plural(b.sources.length, 'indexer');
+export const listedBy = (b: Book): string => 'In ' + plural(b.sources.length, 'collection');
 // The year is 0 when nobody knows it.
 export const byline = (b: Book): string => [b.author, b.year || ''].filter(Boolean).join(', ');
 // The same four periods as the catalogue search.
@@ -111,6 +111,8 @@ export const question = ({ query, choices, sort, filter }: Scope): Omit<Question
   order: orders[sort] ?? 'used',
 });
 const PAGE = 60;
+// The best matches come first, so each part that loads can move them.
+const isRanked = ({ text, order }: ReturnType<typeof question>) => !!text && order === 'used';
 const isFull = (rows: readonly unknown[], order: Order) => rows.length >= PAGE && order === 'used';
 // The web app pauses after the most used books until someone asks for the rest.
 const settled = ({ ready, complete, rest }: Pick<CatalogueInfo, 'ready' | 'complete' | 'rest'>) => complete || (rest ? ready : false);
@@ -124,20 +126,17 @@ export function questionKey(scope: Scope, found: Found): string {
   return JSON.stringify([
     asked,
     arrangement(scope.library.lists),
-    found.rows.length > PAGE ? found.stamp : isFull(found.rows, asked.order) ? settled(catalogue) : catalogue.ready,
+    found.rows.length > PAGE && !isRanked(asked) ? found.stamp : isFull(found.rows, asked.order) ? settled(catalogue) : catalogue.ready,
   ]);
 }
+// The same question, asked again because more books have loaded.
+export const isAgain = (key: string, before: Found): boolean => {
+  const asked = (text: string) => JSON.stringify((JSON.parse(text) as unknown[]).slice(0, 2));
+  return !!before.key && asked(before.key) === asked(key);
+};
 export function answer(asked: ReturnType<typeof question>, lists: ListInfo[], catalogue: CatalogueInfo, rows: PublicBook[], total: number, before: Found): Found {
   const stamp = isFull(rows, asked.order) ? settled(catalogue) : catalogue.ready;
   return { ...before, rows: rows.map((book) => publicRow(book, lists)), total, failed: false, stamp, key: JSON.stringify([asked, arrangement(lists), stamp]) };
-}
-
-export function matchedIndexers({ library, query }: Scope): Indexer[] {
-  const terms = clean(query).split(' ');
-  return library.indexes.filter((i) => {
-    const search = clean([i.name, i.key, isList(i) ? `${i.about} ${i.from?.title ?? ''} ${i.from?.community ?? ''}` : i.cid, labels[i.status]].join(' '));
-    return terms.every((t) => search.includes(t));
-  });
 }
 
 // Every row that fits the search and the filters, except the one filter named here.
@@ -181,3 +180,5 @@ export function kindOf(b: Book, size: (n: number) => string): string {
   const volume = b.volume && 'Volume ' + b.volume.replace(/^v(?:ol)?\.?\s*/i, '');
   return [volume, b.language && languageName(b.language), b.formats.map((f) => formatNames[f][0]).join(', ')].filter(Boolean).join(' · ');
 }
+// Directories call a topic “/books/ - Books & Literature”. Readers only need its name.
+export const topicName = (title: string): string => title.replace(/^\/[^/]*\/\s*[-–:]?\s*/, '') || title;

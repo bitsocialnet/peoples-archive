@@ -157,6 +157,7 @@ test('Lists can mirror and continue an offline indexer from local cache and repo
 });
 
 test('hosted takeover preserves exact original manifest digest, rejects stale mirrors, and pins rebuilt manifest to IPFS when enabled', async () => {
+  let full = false;
   // Build a hosted list from an earlier date so any accidental date rewrite would break mirror SHA-256.
   const oldBuilt = await buildList([torrentBook], { name: 'Archive Shelf', about: 'Hosted', created: '2025-01-15' });
   const mirrorBase = 'https://mirror.example/shelf/';
@@ -206,7 +207,7 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
       }) as never,
       close: () => {},
     }),
-    save: () => {},
+    save: () => (full ? Promise.reject(Error('disk')) : undefined),
     me: () => ({ key: '12D3KooW' + 'C'.repeat(44), name: 'Curator', privateKey: 'secret' }),
     kept: {
       get: async (d) => cache.get(d),
@@ -255,19 +256,40 @@ test('hosted takeover preserves exact original manifest digest, rejects stale mi
   assert.deepEqual(parsedPinned.at, ['ipfs:' + pinnedTakeover.ipfsCid]);
   assert.ok(pinnedIpfs.has(pinnedTakeover.ipfsCid));
 
-  // 5. mirrorDraft exports the exact manifest & parts that publishList expects for a newly built hosted catalogue.
-  const draft = await lists.mirrorDraft({ name: 'New Hosted List', about: 'Fresh', books: [oaBook], created: '2026-12-28' });
+  // 5. A collection that the reader made is only on this device, until its copy is online and it is shared.
+  // It is only there once it has been saved.
+  const locals = () => lists.view().lists.filter((l) => l.local);
+  full = true;
+  assert.deepEqual(await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] }), { ok: false, reason: 'disk' });
+  assert.deepEqual(locals(), []);
+  full = false;
+  const added = await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
+  assert.ok(added.ok);
+  const own = lists.view().lists.find((l) => l.key === added.key);
+  assert.deepEqual([own?.name, own?.count, own?.local, own?.from], ['New Hosted List', 1, true, undefined]);
+  assert.equal(published.length, 3);
+  const again = await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
+  assert.deepEqual(again, added);
+  // Adding it once more also turns it on.
+  lists.turn(added.key, false);
+  await lists.addBooks({ name: 'New Hosted List', about: 'Fresh', books: [oaBook] });
+  assert.equal(locals()[0].on, true);
+  // Another book can go into it later. It keeps its name and its place.
+  const second = { name: '', about: '', books: [{ ...oaBook, id: 'oa:second', title: 'A second book' }], into: added.key };
+  full = true;
+  assert.deepEqual(await lists.addBooks(second), { ok: false, reason: 'disk' });
+  assert.deepEqual(locals().map((l) => [l.key, l.count]), [[added.key, 1]]); // prettier-ignore
+  full = false;
+  const more = await lists.addBooks(second);
+  assert.ok(more.ok);
+  assert.deepEqual(locals().map((l) => [l.key, l.name, l.count]), [[more.key, 'New Hosted List', 2]]); // prettier-ignore
+  // The one it was meant for has been replaced since.
+  assert.deepEqual(await lists.addBooks(second), { ok: false, reason: 'gone' });
+  assert.deepEqual(await lists.addBooks({ name: 'Nothing', about: '', books: [] }), { ok: false, reason: 'empty' });
+  const draft = await lists.mirror(more.key);
   const draftBase = 'https://new-host.example/fresh/';
   for (const f of draft.files) hostedFiles.set(draftBase + f.path, f.data);
-  const draftPublished = await lists.publishList({
-    name: 'New Hosted List',
-    about: 'Fresh',
-    books: [oaBook],
-    community: communityKey,
-    created: '2026-12-28',
-    at: [draftBase],
-    pinIpfs: false,
-  });
+  const draftPublished = await lists.continueList({ key: more.key, community: communityKey, at: [draftBase], pinIpfs: false });
   assert.ok('cid' in draftPublished);
   lists.close();
 });
@@ -362,20 +384,20 @@ test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to 
     });
     lists.start({});
 
-    const inspected = await lists.inspectCollection('https://oa.example/col/collection.json');
+    const inspected = await lists.open('oa.example/col');
     assert.equal(inspected.kind, 'collection');
     if (inspected.kind !== 'collection') return;
     assert.equal(inspected.collection.shards.length, 2);
 
     // Rejects mismatched SHA-256.
     const bad = await lists.addDirectShard(inspected.baseUrl + inspected.collection.shards[0].folder, '0'.repeat(64));
-    assert.equal(bad.ok, false);
+    assert.deepEqual(bad, { ok: false, reason: 'integrity' });
 
     // Accepts valid shard, loads its verified part, and mirrors cleanly.
     const shard = inspected.collection.shards[0];
     const ok = await lists.addDirectShard(inspected.baseUrl + shard.folder, shard.sha256);
-    assert.equal(ok.ok, true);
     const key = 'direct:' + inspected.baseUrl + shard.folder;
+    assert.deepEqual(ok, { ok: true, key });
     const mirror = await lists.mirror(key);
     assert.equal(mirror.missingParts, 0);
     assert.equal(mirror.count, shard.count);
@@ -383,4 +405,33 @@ test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('collections that are saved at the same moment keep each other’s books', async () => {
+  const kept = new Map<string, Uint8Array<ArrayBuffer>>();
+  let refused = 0;
+  const lists = new Lists({
+    search: () => {},
+    openNetwork: () => ({ ask: () => Promise.reject(Error('unused')), close: () => {} }),
+    kept: { get: (sha) => Promise.resolve(kept.get(sha)), put: (sha, data) => Promise.resolve(void kept.set(sha, data)) },
+    save: () => (refused-- > 0 ? Promise.reject(Error('full')) : Promise.resolve()),
+    me: () => undefined,
+    read: () => Promise.reject(Error('none')),
+    changed: () => {},
+  });
+  lists.start({});
+  const first = await lists.addBooks({ name: 'Mine', about: '', books: [torrentBook] });
+  assert.ok(first.ok);
+  const more = (id: string, into: string) => lists.addBooks({ name: 'Mine', about: '', books: [{ ...torrentBook, id, title: id }], into });
+  // The second one names the version that the first one replaces.
+  const [a, b] = await Promise.all([more('emma', first.key), more('persuasion', first.key)]);
+  assert.ok(a.ok);
+  assert.deepEqual(b, { ok: false, reason: 'gone' });
+  // The first of these can't be saved. That takes nothing from the second.
+  refused = 1;
+  const [failed, last] = await Promise.all([more('walden', a.key), more('persuasion', a.key)]);
+  assert.deepEqual(failed, { ok: false, reason: 'disk' });
+  assert.ok(last.ok);
+  assert.equal((await lists.mirror(last.key)).count, 3);
+  lists.close();
 });

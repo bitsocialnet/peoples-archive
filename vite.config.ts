@@ -47,6 +47,8 @@ const page = (desktop: boolean): Plugin => ({
 const published = (name: string) => name.replace(/\.json\.gz$/, '.part');
 const catalogue = (): Plugin => {
   const folder = resolve(import.meta.dirname, 'local/catalogue/build');
+  // Project Gutenberg's books, which catalogue/gutenberg.ts lists. The app offers them to the reader.
+  const gutenberg = resolve(import.meta.dirname, 'local/catalogue/gutenberg');
   let output = '';
   return {
     name: 'catalogue',
@@ -56,12 +58,12 @@ const catalogue = (): Plugin => {
     configureServer: ({ middlewares }) => {
       // The catalogue's source code is in a folder of the same name, so leave other requests alone.
       middlewares.use('/catalogue', (request, response, next) => {
-        const name = /^\/(manifest\.json|[a-f0-9]{64}\.(?:part|covers))$/.exec(request.url ?? '')?.[1];
+        const [, inside, name] = /^\/(gutenberg\/)?(manifest\.json|[a-f0-9]{64}\.(?:part|covers))$/.exec(request.url ?? '') ?? [];
         if (!name) {
           next();
           return;
         }
-        const file = join(folder, name.replace(/\.part$/, '.json.gz'));
+        const file = join(inside ? gutenberg : folder, name.replace(/\.part$/, '.json.gz'));
         if (!existsSync(file)) {
           response.writeHead(404).end();
           return;
@@ -75,8 +77,12 @@ const catalogue = (): Plugin => {
         console.warn('No catalogue in local/catalogue/build. The site will have no books.');
         return;
       }
-      mkdirSync(join(output, 'catalogue'), { recursive: true });
-      for (const name of readdirSync(folder)) cpSync(join(folder, name), join(output, 'catalogue', published(name)));
+      const copy = (from: string, to: string) => {
+        mkdirSync(to, { recursive: true });
+        for (const name of readdirSync(from)) cpSync(join(from, name), join(to, published(name)));
+      };
+      copy(folder, join(output, 'catalogue'));
+      if (existsSync(join(gutenberg, 'manifest.json'))) copy(gutenberg, join(output, 'catalogue/gutenberg'));
     },
   };
 };

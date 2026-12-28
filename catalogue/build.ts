@@ -11,7 +11,7 @@ import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { CUTOFF } from './archive-org.ts';
 import type { Exceptions, Item } from './archive-org.ts';
 import { PART_ROWS, SCHEMA, encodePart, formatNames, readManifest, validBook } from './format.ts';
-import type { Book, Format, Part } from './format.ts';
+import type { Book, Format, Manifest, Part } from './format.ts';
 import { author, clip, language, tidy, title } from './text.ts';
 import type { Field } from './text.ts';
 
@@ -63,6 +63,25 @@ export function book(item: Item, formats: Format[]): Book {
   };
 }
 
+// The parts and the manifest of a list, most used books first. The folder is written from scratch.
+export function writeCatalogue(out: string, books: readonly Book[], about: Pick<Manifest, 'name' | 'about' | 'created' | 'rights'>): { parts: Part[]; manifest: string } {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const parts: Part[] = [];
+  for (let i = 0; i < books.length; i += PART_ROWS) {
+    const rows = books.slice(i, i + PART_ROWS);
+    const data = gzipSync(encodePart(rows), { level: 9 });
+    data[9] = 255; // The gzip header names the operating system. Leave it unknown.
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    writeFileSync(join(out, sha256 + '.json.gz'), data);
+    parts.push({ sha256, bytes: data.length, count: rows.length });
+  }
+  const manifest = JSON.stringify({ schema: SCHEMA, ...about, count: books.length, parts, covers: [], withdrawn: [] });
+  readManifest(manifest);
+  writeFileSync(join(out, 'manifest.json'), manifest);
+  return { parts, manifest };
+}
+
 if (import.meta.main) {
   const input = resolve(process.argv[2] ?? 'local/catalogue/archive-org');
   const out = resolve(process.argv[3] ?? 'local/catalogue/build');
@@ -94,34 +113,20 @@ if (import.meta.main) {
     }
   }
   books.sort((a, b) => b.used - a.used || (a.row.id < b.row.id ? -1 : 1));
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-  const parts: Part[] = [];
-  for (let i = 0; i < books.length; i += PART_ROWS) {
-    const rows = books.slice(i, i + PART_ROWS).map(({ row }) => row);
-    const data = gzipSync(encodePart(rows), { level: 9 });
-    data[9] = 255; // The gzip header names the operating system. Leave it unknown.
-    const sha256 = createHash('sha256').update(data).digest('hex');
-    writeFileSync(join(out, sha256 + '.json.gz'), data);
-    parts.push({ sha256, bytes: data.length, count: rows.length });
-  }
-  const manifest = JSON.stringify({
-    schema: SCHEMA,
-    name: 'Internet Archive, up to ' + CUTOFF,
-    about: 'Scanned books from archive.org.',
-    created,
-    rights: {
-      basis: `Marked as not in copyright by the Internet Archive and dated ${CUTOFF} or earlier, with nothing in the record that contradicts the date.`,
-      country: 'US',
-      publishedUpTo: CUTOFF,
+  const { parts, manifest } = writeCatalogue(
+    out,
+    books.map(({ row }) => row),
+    {
+      name: 'Internet Archive, up to ' + CUTOFF,
+      about: 'Scanned books from archive.org.',
+      created,
+      rights: {
+        basis: `Marked as not in copyright by the Internet Archive and dated ${CUTOFF} or earlier, with nothing in the record that contradicts the date.`,
+        country: 'US',
+        publishedUpTo: CUTOFF,
+      },
     },
-    count: books.length,
-    parts,
-    covers: [],
-    withdrawn: [],
-  });
-  readManifest(manifest);
-  writeFileSync(join(out, 'manifest.json'), manifest);
+  );
   const size = parts.reduce((n, p) => n + p.bytes, 0);
   console.log(
     `${files.length} ranges · ${books.length.toLocaleString('en-US')} books · ${doubtful} with doubtful dates left out · ${skipped} unusable · ${parts.length} parts · ${(size / 1e6).toFixed(1)} MB · manifest ${createHash('sha256').update(manifest).digest('hex')}`,
