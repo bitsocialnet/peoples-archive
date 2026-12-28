@@ -206,6 +206,38 @@ try {
   }
   console.log('Two tabs · each keeps what the other did, also when both save at once');
 
+  // On a phone, every page says who made this and what it runs on.
+  const phone = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+  const small = await phone.newPage();
+  small.setDefaultTimeout(15_000);
+  await small.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await small.locator('.home').waitFor();
+  const credited = async (where: string) => {
+    const credits = small.locator('.credits:visible');
+    assert.equal(await credits.count(), 1, where);
+    await credits.scrollIntoViewIfNeeded();
+    assert.match(await credits.innerText(), /Powered by\s+Bitsocial\s+and\s+BitTorrent/, where);
+    // In sight, with nothing on top of it and nothing cut off.
+    await credits.getByText('Report a bug').click({ trial: true });
+    await credits.getByText('BitTorrent').click({ trial: true });
+    assert.ok(await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where);
+  };
+  await credited('home');
+  for (const name of ['saved', 'collections', 'community', 'browse']) {
+    await small.locator(`#nav [data-value=${name}]`).click();
+    await small
+      .locator(name === 'browse' ? '#results .book' : 'h1:visible')
+      .first()
+      .waitFor();
+    await credited(name);
+  }
+  await small.screenshot({ path: join(screens, 'collections-phone.png') });
+  await small.locator('#results .book').first().click();
+  await small.getByRole('button', { name: 'Back to results' }).waitFor();
+  await credited('a book');
+  await phone.close();
+  console.log('Phone · every page says what it is powered by');
+
   // A report goes to whoever can do something about it.
   const reported = async (title: string, words: string) => {
     await page.locator('#results .book', { hasText: title }).first().click();
