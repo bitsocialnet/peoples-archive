@@ -80,6 +80,10 @@ export class Shelf {
     this.directories = new DirectoryRegistry({
       fetch: extras.fetch,
       save: (text) => writeSetting('directories', text),
+      sync: {
+        follow: (address) => this.lists.followCommunity(address),
+        unfollow: (address) => this.lists.unfollowCommunity(address),
+      },
       changed,
     });
   }

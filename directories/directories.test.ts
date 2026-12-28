@@ -258,3 +258,75 @@ test('DirectoryRegistry supports pluggable custom sources, revision updates, and
   reloaded.load(saved);
   assert.equal(reloaded.view().sources.length, 2);
 });
+
+test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with real list subscriptions', async () => {
+  const followed = new Set<string>(['sci-a.bso']);
+  const failFollow = new Set<string>();
+  const reg = new DirectoryRegistry({
+    save: () => {},
+    sync: {
+      follow: async (address) => {
+        if (failFollow.has(address)) throw Error('timeout');
+        followed.add(address);
+      },
+      unfollow: async (address) => {
+        followed.delete(address);
+      },
+    },
+    changed: () => {},
+  });
+  reg.load();
+  const snap1 = reg.importSnapshot('built-in', {
+    schemaVersion: 1,
+    revision: 2,
+    directoryCode: 'books',
+    communities: [{ address: 'sci-a.bso', publicKey: keyA, score: 5, addedAt: 100 }],
+  });
+  assert.equal(snap1.ok, true);
+  reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
+
+  // New winner arrives while unreachable — switch MUST NOT drop old lists or dismiss the notice!
+  failFollow.add('sci-b.bso');
+  failFollow.add(keyB);
+  const snap2 = reg.importSnapshot('built-in', {
+    schemaVersion: 1,
+    revision: 3,
+    directoryCode: 'books',
+    communities: [
+      { address: 'sci-b.bso', publicKey: keyB, score: 10, addedAt: 100 },
+      { address: 'sci-a.bso', publicKey: keyA, score: 5, addedAt: 100 },
+    ],
+  });
+  assert.equal(snap2.ok, true);
+  assert.equal(await reg.applyWinnerChoice('built-in', 'books', 'switch'), false);
+  assert.equal(followed.has('sci-a.bso'), true);
+  assert.ok(reg.view().slots.find((s) => s.code === 'books')?.winnerNotice);
+
+  // Once reachable, switch follows the new winner and drops the old community's lists!
+  failFollow.clear();
+  assert.equal(await reg.applyWinnerChoice('built-in', 'books', 'switch'), true);
+  assert.equal(followed.has('sci-b.bso'), true);
+  assert.equal(followed.has('sci-a.bso'), false);
+  assert.equal(reg.view().slots.find((s) => s.code === 'books')?.winnerNotice, undefined);
+
+  // Enable auto-switch, import revision 4 with winner sci-c.bso, and verify reconcileAutoSwitches updates real subscriptions.
+  reg.setAutoSwitch('built-in', 'books', true);
+  const snap3 = reg.importSnapshot('built-in', {
+    schemaVersion: 1,
+    revision: 4,
+    directoryCode: 'books',
+    communities: [
+      { address: 'sci-c.bso', publicKey: keyC, score: 20, addedAt: 100 },
+      { address: 'sci-b.bso', publicKey: keyB, score: 10, addedAt: 100 },
+    ],
+  });
+  assert.equal(snap3.ok, true);
+  await reg.reconcileAutoSwitches();
+  assert.equal(followed.has('sci-c.bso'), true);
+  assert.equal(followed.has('sci-b.bso'), false);
+
+  // Undo restores sci-b.bso and unfollows sci-c.bso.
+  assert.equal(await reg.applyWinnerChoice('built-in', 'books', 'undo'), true);
+  assert.equal(followed.has('sci-b.bso'), true);
+  assert.equal(followed.has('sci-c.bso'), false);
+});

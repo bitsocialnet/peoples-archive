@@ -119,29 +119,48 @@ function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport
 }
 
 function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
+  const [busyKey, setBusyKey] = useState('');
+  const [noticeError, setNoticeError] = useState('');
   const notices = slots.flatMap((s) => (s.winnerNotice ? [s.winnerNotice] : []));
   if (!notices.length) return null;
+  const resolve = async (sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current') => {
+    const key = `${sourceId}:${code}`;
+    setBusyKey(key);
+    setNoticeError('');
+    const ok = await bridge.directories.resolveWinner(sourceId, code, choice).catch(() => false);
+    setBusyKey('');
+    if (!ok) setNoticeError(`Could not reach the new winner for /${code}/ right now. Your current lists stay unchanged.`);
+  };
   return (
     <section className='dir-notices' role='status'>
-      {notices.map((n) => (
-        <div key={`${n.sourceId}:${n.code}`} className='fit' data-kind='other'>
-          <p>
-            <strong>{`/${n.code}/ has a new winner (revision ${n.revision}).`}</strong> <code>{n.newWinner.address}</code> now ranks first (you currently follow{' '}
-            <code>{n.currentAddress}</code>). Your existing subscriptions stay unchanged unless you choose to switch.
-          </p>
-          <div className='inline-tools'>
-            <button type='button' className='primary' onClick={() => void bridge.directories.resolveWinner(n.sourceId, n.code, 'switch')}>
-              Switch to new winner
-            </button>
-            <button type='button' className='secondary' onClick={() => void bridge.directories.resolveWinner(n.sourceId, n.code, 'keep-both')}>
-              Keep both
-            </button>
-            <button type='button' className='quiet' onClick={() => void bridge.directories.resolveWinner(n.sourceId, n.code, 'keep-current')}>
-              Keep current
-            </button>
+      {notices.map((n) => {
+        const key = `${n.sourceId}:${n.code}`;
+        const busy = busyKey === key;
+        return (
+          <div key={key} className='fit' data-kind='other'>
+            <p>
+              <strong>{`/${n.code}/ has a new winner (revision ${n.revision}).`}</strong> <code>{n.newWinner.address}</code> now ranks first (you currently follow{' '}
+              <code>{n.currentAddress}</code>). Your existing subscriptions stay unchanged unless you choose to switch.
+            </p>
+            <div className='inline-tools'>
+              <button type='button' className='primary' disabled={busy} onClick={() => void resolve(n.sourceId, n.code, 'switch')}>
+                {busy ? 'Switching…' : 'Switch to new winner'}
+              </button>
+              <button type='button' className='secondary' disabled={busy} onClick={() => void resolve(n.sourceId, n.code, 'keep-both')}>
+                Keep both
+              </button>
+              <button type='button' className='quiet' disabled={busy} onClick={() => void resolve(n.sourceId, n.code, 'keep-current')}>
+                Keep current
+              </button>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
+      {noticeError && (
+        <p className='error' role='alert'>
+          {noticeError}
+        </p>
+      )}
     </section>
   );
 }
@@ -280,7 +299,21 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
             Auto-switch on new winner
           </label>
           {slot.subscription.previousAddress && (
-            <button type='button' className='link' onClick={() => void bridge.directories.resolveWinner(slot.sourceId, slot.code, 'undo')}>
+            <button
+              type='button'
+              className='link'
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setFeedback('');
+                void bridge.directories
+                  .resolveWinner(slot.sourceId, slot.code, 'undo')
+                  .then((ok) => {
+                    if (!ok) setFeedback('Could not reach the previous community right now.');
+                  })
+                  .finally(() => setBusy(false));
+              }}
+            >
               Undo switch
             </button>
           )}

@@ -115,6 +115,11 @@ const isHttpsBase = (v: string): boolean => {
   return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash && v.endsWith('/');
 };
 
+export type SubscriptionSync = {
+  follow: (address: string) => Promise<unknown>;
+  unfollow: (address: string) => Promise<unknown>;
+};
+
 export class DirectoryRegistry {
   private sources: DirectorySource[] = [BUILT_IN_SOURCE];
   private defaults = new Map<string, DirectoryDefaultsFile>([[BUILT_IN_SOURCE.id, shippedDefaults]]);
@@ -125,6 +130,7 @@ export class DirectoryRegistry {
   private contests = new Map<string, { criteria: CriteriaDocument; contestId: string; cid: string; topic: string; isTest: boolean }>();
   private errors = new Map<string, string>();
   private lastFetch = new Map<string, { at: number; ok: boolean }>();
+  private pendingAutoSwitches = new Map<string, { sourceId: string; code: string; snapshot: DirectorySnapshot }>();
   private passContract: string = CURATOR_PASS.contract;
   private passChainId: number = CURATOR_PASS.chainId;
   private passRpcUrl = 'https://ethereum-rpc.publicnode.com';
@@ -134,10 +140,11 @@ export class DirectoryRegistry {
   private readonly env: {
     fetch?: typeof fetch;
     save: (text: string) => void | Promise<void>;
+    sync?: SubscriptionSync;
     changed: () => void;
   };
 
-  constructor(env: { fetch?: typeof fetch; save: (text: string) => void | Promise<void>; changed: () => void }) {
+  constructor(env: { fetch?: typeof fetch; save: (text: string) => void | Promise<void>; sync?: SubscriptionSync; changed: () => void }) {
     this.env = env;
   }
 
@@ -339,6 +346,7 @@ export class DirectoryRegistry {
         }
         this.lastFetch.set(source.id, { at: Date.now(), ok: sourceOk });
       }
+      await this.reconcileAutoSwitches();
       this.lastChecked = Date.now();
     } finally {
       this.checking = false;
@@ -365,6 +373,48 @@ export class DirectoryRegistry {
     this.persist();
   }
 
+  private isAddressUsedByOtherSlot(excludeKey: string, addr: string): boolean {
+    const norm = normalizeAddress(addr);
+    for (const [k, sub] of this.subscriptions) {
+      if (k !== excludeKey && sub.subscribedAddresses.includes(norm)) return true;
+    }
+    return false;
+  }
+
+  private knownTargetsFor(snap: DirectorySnapshot | undefined, address: string): string[] {
+    const norm = normalizeAddress(address);
+    const out = [address];
+    const match = snap?.communities.find((c) => normalizeAddress(c.address) === norm);
+    if (match?.publicKey && match.publicKey !== address) out.push(match.publicKey);
+    for (const other of this.snapshots.values()) {
+      const m = other.communities.find((c) => normalizeAddress(c.address) === norm);
+      if (m?.publicKey && !out.includes(m.publicKey)) out.push(m.publicKey);
+    }
+    return out;
+  }
+
+  private async followAny(targets: readonly string[]): Promise<boolean> {
+    if (!this.env.sync) return true;
+    for (const target of targets) {
+      try {
+        await this.env.sync.follow(target);
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  private async unfollowUnused(excludeKey: string, snap: DirectorySnapshot | undefined, addresses: readonly string[], keep: ReadonlySet<string>): Promise<void> {
+    if (!this.env.sync) return;
+    for (const addr of addresses) {
+      const norm = normalizeAddress(addr);
+      if (keep.has(norm) || this.isAddressUsedByOtherSlot(excludeKey, norm)) continue;
+      for (const target of this.knownTargetsFor(snap, addr)) {
+        await this.env.sync.unfollow(target).catch(() => {});
+      }
+    }
+  }
+
   // BSIP-19 change-of-winner handling: never move subscriptions unless opt-in autoSwitch is on.
   private handleWinnerChange(sourceId: string, code: string, snapshot: DirectorySnapshot): void {
     const key = slotKey(sourceId, code);
@@ -379,11 +429,41 @@ export class DirectoryRegistry {
       return;
     }
     if (sub.autoSwitch) {
+      if (this.env.sync) {
+        // Defer mutation until reconcileAutoSwitches() confirms the new community is reachable.
+        this.pendingAutoSwitches.set(key, { sourceId, code, snapshot });
+      } else {
+        sub.previousAddress = sub.acknowledgedWinner;
+        sub.subscribedAddresses = [winnerNorm];
+        sub.acknowledgedWinner = winnerNorm;
+        sub.acknowledgedRevision = snapshot.revision;
+      }
+    }
+  }
+
+  // Execute any queued auto-switches against real list subscriptions before committing them.
+  async reconcileAutoSwitches(): Promise<void> {
+    if (!this.env.sync || !this.pendingAutoSwitches.size) return;
+    const queued = [...this.pendingAutoSwitches.entries()];
+    this.pendingAutoSwitches.clear();
+    let changed = false;
+    for (const [key, { snapshot }] of queued) {
+      const sub = this.subscriptions.get(key);
+      const winner = winnerOf(snapshot);
+      if (!sub || !sub.autoSwitch || !winner || snapshot.revision <= sub.acknowledgedRevision) continue;
+      const winnerNorm = normalizeAddress(winner.address);
+      if (sub.subscribedAddresses.includes(winnerNorm)) continue;
+      const followed = await this.followAny(this.knownTargetsFor(snapshot, winner.address));
+      if (!followed) continue;
+      const previous = [...sub.subscribedAddresses];
+      await this.unfollowUnused(key, snapshot, previous, new Set([winnerNorm]));
       sub.previousAddress = sub.acknowledgedWinner;
       sub.subscribedAddresses = [winnerNorm];
       sub.acknowledgedWinner = winnerNorm;
       sub.acknowledgedRevision = snapshot.revision;
+      changed = true;
     }
+    if (changed) this.persist();
   }
 
   resolveWinnerNotice(sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current' | 'undo'): boolean {
@@ -408,6 +488,32 @@ export class DirectoryRegistry {
     sub.acknowledgedRevision = snap.revision;
     this.persist();
     return true;
+  }
+
+  // Apply a user's winner-change choice to actual followed lists before acknowledging it.
+  async applyWinnerChoice(sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current' | 'undo'): Promise<boolean> {
+    const key = slotKey(sourceId, code);
+    const sub = this.subscriptions.get(key);
+    const snap = this.snapshots.get(key);
+    if (!sub || !snap) return false;
+    if (choice === 'keep-current') return this.resolveWinnerNotice(sourceId, code, choice);
+    if (choice === 'undo') {
+      const prevAddr = sub.previousAddress;
+      if (!prevAddr) return false;
+      const current = [...sub.subscribedAddresses];
+      if (!(await this.followAny(this.knownTargetsFor(snap, prevAddr)))) return false;
+      await this.unfollowUnused(key, snap, current, new Set([normalizeAddress(prevAddr)]));
+      return this.resolveWinnerNotice(sourceId, code, 'undo');
+    }
+    const winner = winnerOf(snap);
+    if (!winner) return false;
+    const winnerNorm = normalizeAddress(winner.address);
+    const previous = [...sub.subscribedAddresses];
+    if (!(await this.followAny(this.knownTargetsFor(snap, winner.address)))) return false;
+    if (choice === 'switch') {
+      await this.unfollowUnused(key, snap, previous, new Set([winnerNorm]));
+    }
+    return this.resolveWinnerNotice(sourceId, code, choice);
   }
 
   setAutoSwitch(sourceId: string, code: string, enabled: boolean): boolean {
