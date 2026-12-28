@@ -151,7 +151,7 @@ export class Following {
   async coverPackBytes(key: string, pack: Pack): Promise<Uint8Array<ArrayBuffer>> {
     const post = this.entry(key)?.source?.content;
     if (!post) throw Error('network');
-    return getPack(readPost(post), pack);
+    return getPack(readPost(post), pack, undefined, this.env.fetch);
   }
 
   async look(address: string): Promise<Offer> {
@@ -202,7 +202,7 @@ export class Following {
     this.env.changed();
     try {
       const post = readPost(source.content);
-      const manifest = await getManifest(post, { text: (cid) => this.env.network().text(cid) });
+      const manifest = await getManifest(post, { text: (cid) => this.env.network().text(cid), fetch: this.env.fetch });
       agree(post, manifest);
       const entry = this.entry(key);
       if (entry) Object.assign(entry, { source, manifest, gone: undefined });
@@ -238,6 +238,14 @@ export class Following {
     if (this.entries.length === before) return false;
     this.commit();
     return true;
+  }
+  dropCommunity(communityKey: string): number {
+    const dropped = this.entries.filter((e) => e.source?.community === communityKey);
+    if (!dropped.length) return 0;
+    this.entries = this.entries.filter((e) => e.source?.community !== communityKey);
+    for (const entry of dropped) this.problems.delete(entry.key);
+    this.commit();
+    return dropped.length;
   }
   move(key: string, to: number): boolean {
     const from = this.entries.findIndex((e) => e.key === key);
@@ -303,7 +311,7 @@ export class Following {
       return data;
     }
     if (!entry.source) throw Error('format');
-    return getPart(readPost(entry.source.content), manifest, index, { text: (cid) => this.env.network().text(cid) });
+    return getPart(readPost(entry.source.content), manifest, index, { text: (cid) => this.env.network().text(cid), fetch: this.env.fetch });
   }
 
   // The pack of covers that has the book in row `n`, and a way to get it.
@@ -328,7 +336,7 @@ export class Following {
       };
     }
     const post = entry?.source?.content;
-    return { pack, base: list.base, get: () => (post ? getPack(readPost(post), pack) : Promise.reject(Error('network'))) };
+    return { pack, base: list.base, get: () => (post ? getPack(readPost(post), pack, undefined, this.env.fetch) : Promise.reject(Error('network'))) };
   }
   // Manifests are read for every change on the screen, so each is only parsed once.
   private read(text: string): Manifest {

@@ -271,7 +271,15 @@ async function start() {
       case 'mirror-list': {
         if (!window || typeof arg !== 'string') return { ok: false, reason: 'format' };
         try {
-          const bundle = await lists.mirror(arg);
+          const ov = key && typeof key === 'object' ? (key as { name?: unknown; about?: unknown }) : undefined;
+          const overrides =
+            ov && (typeof ov.name === 'string' || typeof ov.about === 'string')
+              ? {
+                  ...(typeof ov.name === 'string' && { name: ov.name.slice(0, 60) }),
+                  ...(typeof ov.about === 'string' && { about: ov.about.slice(0, 300) }),
+                }
+              : undefined;
+          const bundle = await lists.mirror(arg, overrides);
           const { canceled, filePaths } = await dialog.showOpenDialog(window, {
             message: `Choose where to save the mirror folder for “${bundle.name}”.`,
             buttonLabel: 'Save mirror here',
@@ -466,12 +474,13 @@ async function start() {
           }
           case 'resolve-winner': {
             const choice = third === 'switch' || third === 'keep-both' || third === 'keep-current' || third === 'undo' ? third : undefined;
-            return !!choice && directories.resolveWinnerNotice(String(first), String(second), choice);
+            return !!choice && (await directories.applyWinnerChoice(String(first), String(second), choice));
           }
           case 'set-auto-switch':
             return directories.setAutoSwitch(String(first), String(second), third === true);
           case 'import-snapshot': {
             const res = directories.importSnapshot(String(first), String(second));
+            if (res.ok) await directories.reconcileAutoSwitches();
             return res.ok ? { ok: true } : res;
           }
           case 'set-pass': {

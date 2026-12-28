@@ -156,6 +156,107 @@ test('Lists can mirror and continue an offline indexer from local cache and repo
   lists.close();
 });
 
+test('hosted takeover preserves exact original manifest digest, rejects stale mirrors, and pins rebuilt manifest to IPFS when enabled', async () => {
+  // Build a hosted list from an earlier date so any accidental date rewrite would break mirror SHA-256.
+  const oldBuilt = await buildList([torrentBook], { name: 'Archive Shelf', about: 'Hosted', created: '2025-01-15' });
+  const mirrorBase = 'https://mirror.example/shelf/';
+  const oldPost = (await composePost(oldBuilt, [mirrorBase]))!;
+  const communityKey = '12D3KooW' + 'A'.repeat(44);
+  const posted: Posted = { cid: 'QmHosted1', author: '12D3KooW' + 'B'.repeat(44), timestamp: 1700000000, content: oldPost };
+
+  const hostedFiles = new Map<string, Uint8Array>([
+    [`${mirrorBase}manifest.json`, new TextEncoder().encode(oldBuilt.manifest)],
+    [`${mirrorBase}${oldBuilt.parts[0].sha256}.part`, oldBuilt.parts[0].data],
+  ]);
+  const published: string[] = [];
+  const pinnedIpfs = new Map<string, string>();
+  let cidSeq = 2;
+  const cache = new Map<string, Uint8Array<ArrayBuffer>>();
+
+  const lists = new Lists({
+    search: () => {},
+    fetch: (async (url: unknown) => {
+      const hit = hostedFiles.get(String(url));
+      return hit ? new Response(new Uint8Array(hit)) : new Response('missing', { status: 404 });
+    }) as unknown as typeof fetch,
+    pinIpfs: async (text) => {
+      const cid = 'b' + String(cidSeq++).padStart(58, 'a');
+      pinnedIpfs.set(cid, text);
+      return cid;
+    },
+    openNetwork: () => ({
+      ask: (async (method: string, ...args: unknown[]) => {
+        if (method === 'community') {
+          return {
+            key: communityKey,
+            title: 'Hosted Hub',
+            posts: [posted],
+            complete: true,
+            fit: { kind: 'made', why: '', notes: [], rules: [] },
+            messages: [],
+            writing: [],
+          } satisfies Community;
+        }
+        if (method === 'say') {
+          const [, post] = args as [string, { text: string }];
+          published.push(post.text);
+          return { cid: 'QmOut' + published.length, author: '12D3KooW' + 'C'.repeat(44), timestamp: 1700000500, waiting: false } satisfies Step;
+        }
+        throw Error('unexpected ' + method);
+      }) as never,
+      close: () => {},
+    }),
+    save: () => {},
+    me: () => ({ key: '12D3KooW' + 'C'.repeat(44), name: 'Curator', privateKey: 'secret' }),
+    kept: {
+      get: async (d) => cache.get(d),
+      put: async (d, data) => {
+        cache.set(d, data);
+      },
+    },
+    read: () => Promise.reject(Error('none')),
+    changed: () => {},
+  });
+
+  lists.start({});
+  const offer = await lists.look(communityKey);
+  assert.ok('lists' in offer);
+  const key = offer.lists[0].key;
+  await lists.add(key);
+  await new Promise((r) => setTimeout(r, 30));
+  // Cache parts locally first.
+  const origMirror = await lists.mirror(key);
+  assert.equal(origMirror.missingParts, 0);
+
+  // 1. Continuing with unchanged metadata preserves the exact original manifest digest so existing mirror URL verifies.
+  const sameRes = await lists.continueList({ key, community: communityKey, name: 'Archive Shelf', about: 'Hosted', at: [mirrorBase], pinIpfs: false });
+  assert.ok('cid' in sameRes);
+  const parsedSame = readPost(published[0]);
+  assert.equal(parsedSame.sha256, oldBuilt.manifestSha256);
+  assert.deepEqual(parsedSame.at, [mirrorBase]);
+
+  // 2. Continuing with changed metadata against the OLD mirror URL without IPFS pinning is rejected (no broken post!).
+  const mismatch = await lists.continueList({ key, community: communityKey, name: 'Renamed Shelf', about: 'Hosted', at: [mirrorBase], pinIpfs: false });
+  assert.ok('reason' in mismatch && mismatch.reason === 'mirror-mismatch' && mismatch.needsHosting === true);
+  assert.equal(published.length, 1);
+
+  // 3. Exporting the mirror WITH the new name produces the exact rebuilt manifest that verifies when hosted!
+  const renamedMirror = await lists.mirror(key, { name: 'Renamed Shelf', about: 'Hosted' });
+  const newMirrorBase = 'https://new-mirror.example/renamed/';
+  for (const f of renamedMirror.files) hostedFiles.set(newMirrorBase + f.path, f.data);
+  const hostedRenamed = await lists.continueList({ key, community: communityKey, name: 'Renamed Shelf', about: 'Hosted', at: [newMirrorBase], pinIpfs: false });
+  assert.ok('cid' in hostedRenamed);
+  assert.equal(published.length, 2);
+
+  // 4. With pinIpfs enabled against a stale mirror URL, it pins the rebuilt manifest to IPFS and publishes ipfs:<cid> instead of the stale URL!
+  const pinnedTakeover = await lists.continueList({ key, community: communityKey, name: 'IPFS Shelf', about: 'Hosted', at: [mirrorBase], pinIpfs: true });
+  assert.ok('cid' in pinnedTakeover && pinnedTakeover.ipfsCid);
+  const parsedPinned = readPost(published[2]);
+  assert.deepEqual(parsedPinned.at, ['ipfs:' + pinnedTakeover.ipfsCid]);
+  assert.ok(pinnedIpfs.has(pinnedTakeover.ipfsCid));
+  lists.close();
+});
+
 test('Lists inspects a sharded collection.json, verifies SHA-256, subscribes to direct shards, and mirrors them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pa-shard-list-'));
   try {

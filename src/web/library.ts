@@ -63,10 +63,6 @@ export async function openLibrary(): Promise<Bridge> {
   const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
   const update = () => listener(view());
   const me = openMe({ saved: saidMe, changed: () => update(), saveAs });
-  const directories = new DirectoryRegistry({
-    save: (text) => keepSetting('directories', text),
-    changed: update,
-  });
   const lists = new Lists({
     builtIn: included,
     search: (message) => worker.postMessage(message),
@@ -77,6 +73,14 @@ export async function openLibrary(): Promise<Bridge> {
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
     readPart: async (base, part) => new Uint8Array(await cached(base + part.sha256 + '.part', part)),
+    changed: update,
+  });
+  const directories = new DirectoryRegistry({
+    save: (text) => keepSetting('directories', text),
+    sync: {
+      follow: (address) => lists.followCommunity(address),
+      unfollow: (address) => lists.unfollowCommunity(address),
+    },
     changed: update,
   });
   const { questions } = lists;
@@ -170,9 +174,9 @@ export async function openLibrary(): Promise<Bridge> {
     check: lists.check,
     connections: lists.connections,
     setConnections: lists.setConnections,
-    mirrorList: async (key) => {
+    mirrorList: async (key, overrides) => {
       try {
-        const bundle = await lists.mirror(key);
+        const bundle = await lists.mirror(key, overrides);
         const safe =
           bundle.name
             .replace(/[^\p{L}\p{N} ._-]+/gu, ' ')
@@ -221,11 +225,12 @@ export async function openLibrary(): Promise<Bridge> {
         if (followed.length) directories.recordSubscription(sourceId, code, followed);
         return { added, followed, ...(!followed.length && { reason: 'timeout' }) };
       },
-      resolveWinner: (sourceId, code, choice) => Promise.resolve(directories.resolveWinnerNotice(sourceId, code, choice)),
+      resolveWinner: (sourceId, code, choice) => directories.applyWinnerChoice(sourceId, code, choice),
       setAutoSwitch: (sourceId, code, enabled) => Promise.resolve(directories.setAutoSwitch(sourceId, code, enabled)),
-      importSnapshot: (sourceId, rawJson) => {
+      importSnapshot: async (sourceId, rawJson) => {
         const res = directories.importSnapshot(sourceId, rawJson);
-        return Promise.resolve(res.ok ? { ok: true } : res);
+        if (res.ok) await directories.reconcileAutoSwitches();
+        return res.ok ? { ok: true } : res;
       },
       setPassConfig: (config) => Promise.resolve(directories.setPassConfig(config)),
       checkPass: async (wallet) => {

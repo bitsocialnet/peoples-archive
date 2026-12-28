@@ -71,6 +71,8 @@ function explainFailure(reason: string): string {
   if (reason === 'incomplete') return 'Some parts of this list have not finished loading yet. Wait until the list is ready, then try again.';
   if (reason === 'missing') return 'No cached parts were found for this list yet. Wait for it to load first.';
   if (reason === 'hosting') return 'This list is too large for a single post. Host a mirror folder and paste its https://…/ URL below, or enable IPFS pinning on Mac.';
+  if (reason === 'mirror-mismatch')
+    return 'The mirror URL does not serve this exact manifest yet. Save the updated mirror folder and upload it first, or enable IPFS pinning on Mac.';
   if (reason === 'place') return 'Each mirror address must start with https:// and end with /, or start with ipfs:.';
   if (reason === 'busy') return 'Another post is already being sent. Wait for it to finish.';
   if (reason === 'timeout') return 'The community didn’t answer in time. Try again in a moment.';
@@ -143,13 +145,13 @@ export function ContinueListDialog({ list, library }: { list: List; library: Lib
     else if ('refused' in res) setError(`The community refused it${res.refused ? `: “${res.refused}”` : '.'}`);
     else if ('reason' in res) {
       setError(explainFailure(res.reason));
-      if (res.needsHosting || res.reason === 'hosting') setNeedsHosting(true);
+      if (res.needsHosting || res.reason === 'hosting' || res.reason === 'mirror-mismatch') setNeedsHosting(true);
     }
   };
 
   const saveMirrorFirst = async () => {
     if (!bridge.mirrorList) return;
-    await bridge.mirrorList(list.key);
+    await bridge.mirrorList(list.key, { name: name.trim(), about: about.trim() });
   };
 
   if (done) {

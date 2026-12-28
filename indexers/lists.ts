@@ -18,7 +18,7 @@ import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
 import { isKey, isName } from './address.ts';
 import { Following } from './following.ts';
 import type { Asking } from './network.ts';
-import { sha256 } from './post.ts';
+import { isPlace, sha256 } from './post.ts';
 import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts } from './publish.ts';
 import type { BuiltList } from './publish.ts';
 
@@ -363,7 +363,7 @@ export class Lists implements Indexing {
   };
   // Assemble the verified bytes of any followed list from local cache (falling back to network/built-in)
   // so a reader can export a static mirror or take over an offline indexer.
-  async collectBuilt(key: string): Promise<{ built: BuiltList; missingParts: number }> {
+  async collectBuilt(key: string, overrides?: { name?: string; about?: string }): Promise<{ built: BuiltList; missingParts: number }> {
     const manifestText = this.following.manifestOf(key);
     if (!manifestText) throw Error('missing');
     const manifest = readManifest(manifestText);
@@ -403,12 +403,33 @@ export class Lists implements Indexing {
       }
       covers.push({ ...pack, data });
     }
-    const built = await rebuildFromParts({ ...manifest, count: parts.reduce((n, p) => n + p.count, 0) }, parts, covers, { created: manifest.created });
+    const nextName = overrides?.name?.trim() || manifest.name;
+    const nextAbout = overrides?.about !== undefined ? overrides.about.trim() : manifest.about;
+    // Preserve exact original manifest bytes whenever metadata and contents are unchanged so
+    // existing hosted mirrors keep matching the announced SHA-256 digest.
+    if (missingParts === 0 && nextName === manifest.name && nextAbout === manifest.about && covers.length === manifest.covers.length) {
+      const manifestBytes = new TextEncoder().encode(manifestText);
+      return {
+        built: {
+          manifest: manifestText,
+          manifestSha256: await sha256(manifestBytes),
+          manifestBytes: manifestBytes.length,
+          parts,
+          covers,
+        },
+        missingParts: 0,
+      };
+    }
+    const built = await rebuildFromParts({ ...manifest, count: parts.reduce((n, p) => n + p.count, 0) }, parts, covers, {
+      name: nextName,
+      about: nextAbout,
+      created: manifest.created,
+    });
     return { built, missingParts };
   }
 
-  async mirror(key: string): Promise<MirrorBundle> {
-    const { built, missingParts } = await this.collectBuilt(key);
+  async mirror(key: string, overrides?: { name?: string; about?: string }): Promise<MirrorBundle> {
+    const { built, missingParts } = await this.collectBuilt(key, overrides);
     const manifest = readManifest(built.manifest);
     const source = this.following.sourceOfEntry(key);
     return {
@@ -417,6 +438,36 @@ export class Lists implements Indexing {
       files: mirrorFiles(built, source && { community: source.community, author: source.author, post: source.cid }),
       missingParts,
     };
+  }
+
+  async unfollowCommunity(address: string): Promise<number> {
+    const typed = address.trim();
+    if (!typed) return 0;
+    let removed = this.following.dropCommunity(typed);
+    if (!removed && isName(typed.toLowerCase())) {
+      try {
+        const key = await this.resolveCommunityKey(typed);
+        removed = this.following.dropCommunity(key);
+      } catch {}
+    }
+    return removed;
+  }
+
+  private async verifyHttpsMirror(baseUrl: string, expectedSha256: string): Promise<boolean> {
+    const fetcher = this.env.fetch ?? globalThis.fetch;
+    if (!fetcher) return false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const res = await fetcher(baseUrl + 'manifest.json', { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!res.ok) return false;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return (await sha256(bytes)) === expectedSha256;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async resolveCommunityKey(address: string): Promise<string> {
@@ -435,15 +486,43 @@ export class Lists implements Indexing {
   ): Promise<Said & { ipfsCid?: string; needsHosting?: boolean }> {
     const communityKey = await this.resolveCommunityKey(communityAddress);
     let ready = built;
-    let places = at.map((p) => p.trim()).filter(Boolean);
+    const rawPlaces = [...new Set(at.map((p) => p.trim()).filter(Boolean))];
+    if (rawPlaces.some((p) => !isPlace(p))) throw Error('place');
+    const verifiedPlaces: string[] = [];
+    for (const place of rawPlaces) {
+      if (place.startsWith('https:')) {
+        if (await this.verifyHttpsMirror(place, ready.manifestSha256)) verifiedPlaces.push(place);
+      } else {
+        const cid = place.slice(5);
+        try {
+          const text = await this.use((network) => network.text(cid));
+          if ((await sha256(new TextEncoder().encode(text))) === ready.manifestSha256) verifiedPlaces.push(place);
+        } catch {}
+      }
+    }
     let ipfsCid: string | undefined;
-    let content = await composePost(ready, places);
-    if (!content && pinIpfs && this.env.pinIpfs) {
-      const pinned = await pinListToIpfs(ready, this.env.pinIpfs);
-      ready = pinned.built;
-      ipfsCid = pinned.manifestCid;
-      places = [`ipfs:${ipfsCid}`, ...places];
-      content = await composePost(ready, places);
+    let content: string | undefined;
+    if (verifiedPlaces.length) {
+      content = await composePost(ready, verifiedPlaces);
+    } else if (rawPlaces.length) {
+      // Supplied mirrors do not serve this exact manifest yet. Pin to IPFS when enabled so
+      // readers get a verifiable manifest, otherwise refuse instead of posting a broken mirror URL.
+      if (pinIpfs && this.env.pinIpfs) {
+        const pinned = await pinListToIpfs(ready, this.env.pinIpfs);
+        ready = pinned.built;
+        ipfsCid = pinned.manifestCid;
+        content = await composePost(ready, [`ipfs:${ipfsCid}`]);
+      } else {
+        return { reason: 'mirror-mismatch', needsHosting: true };
+      }
+    } else {
+      content = await composePost(ready, []);
+      if (!content && pinIpfs && this.env.pinIpfs) {
+        const pinned = await pinListToIpfs(ready, this.env.pinIpfs);
+        ready = pinned.built;
+        ipfsCid = pinned.manifestCid;
+        content = await composePost(ready, [`ipfs:${ipfsCid}`]);
+      }
     }
     if (!content) return { reason: 'hosting', needsHosting: true };
     const manifest = readManifest(ready.manifest);
@@ -459,14 +538,12 @@ export class Lists implements Indexing {
   // One-click indexer takeover: re-publish a verified cached catalogue under the reader's own key.
   async continueList(request: ContinueRequest): Promise<Said & { ipfsCid?: string; needsHosting?: boolean }> {
     try {
-      const { built: original, missingParts } = await this.collectBuilt(request.key);
-      if (missingParts > 0) return { reason: 'incomplete' };
-      const baseManifest = readManifest(original.manifest);
-      const rebuilt = await rebuildFromParts(baseManifest, original.parts, original.covers, {
-        name: request.name?.trim() || baseManifest.name,
-        about: request.about?.trim() ?? baseManifest.about,
+      const { built, missingParts } = await this.collectBuilt(request.key, {
+        name: request.name,
+        about: request.about,
       });
-      return await this.publishBuilt(rebuilt, request.community, request.at ?? [], request.pinIpfs ?? true);
+      if (missingParts > 0) return { reason: 'incomplete' };
+      return await this.publishBuilt(built, request.community, request.at ?? [], request.pinIpfs ?? true);
     } catch (error) {
       return { reason: error instanceof Error ? error.message : 'worker' };
     }
