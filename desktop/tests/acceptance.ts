@@ -51,7 +51,7 @@ async function exercise(session: Session) {
     assert.equal(await results.count(), 1);
     await capture('saved');
     await read();
-    await page.locator('#nav [data-value=browse]').click();
+    await page.locator('#nav [data-value=book]').click();
     await search.fill('1818');
     assert.equal(await results.count(), 1);
     await report('offline', { saved: 1 });
@@ -75,9 +75,9 @@ async function exercise(session: Session) {
   await expectText(gone, 'Key of who shared it');
   // The home page counts how many collections list each edition.
   await button('People’s Archive, home').click();
-  await expectText(page.locator('.home'), 'How safe is the library?');
+  await expectText(page.locator('.home'), 'How safe is the archive?');
   await capture('home');
-  await page.locator('#nav [data-value=browse]').click();
+  await page.locator('#nav [data-value=book]').click();
   await search.fill('Mary Shelley');
   assert.equal(await results.count(), 2);
   await search.fill('frankenstein 1818');

@@ -160,7 +160,7 @@ try {
   }
   await other.getByRole('button', { name: 'People’s Archive, home' }).click();
   await other.locator('.home').getByRole('button', { name: 'Add a collection', exact: true }).click();
-  assert.equal(await other.getByLabel('A link to books').inputValue(), '');
+  assert.equal(await other.getByLabel(/a link$/i).inputValue(), '');
   await alone.close();
   // A report goes to whoever can do something about it.
   const reported = async (title: string, words: string) => {
@@ -175,17 +175,17 @@ try {
   await page.locator('#nav [data-value=collections]').click();
   await press('Add a collection');
   await plain('add a collection');
-  await page.getByLabel('A link to books').fill(open + 'nothing.json');
+  await page.getByLabel(/a link$/i).fill(open + 'nothing.json');
   await press('Look');
   await page.getByRole('alert').filter({ hasText: 'There is nothing at that link.' }).waitFor();
-  await page.getByLabel('A link to books').fill(open + 'papers/');
+  await page.getByLabel(/a link$/i).fill(open + 'papers/');
   await press('Look');
   await page.getByRole('heading', { name: 'Open Papers' }).waitFor();
   assert.equal(await page.locator('.choices input:checked').count(), 2);
   await shot('found');
-  await press('Add 2 books');
-  await page.getByText('2 books are now part of your search.').waitFor();
-  await press('See the books');
+  await press('Add 2 files');
+  await page.getByText('2 files are now part of your search.').waitFor();
+  await press('See what’s in it');
   await page.locator('#results .book').first().waitFor();
   await finds('10.48550/arXiv.2501.00001', 'Distributed Open Libraries');
   await reported('Distributed Open Libraries', 'at books.example');
@@ -193,22 +193,22 @@ try {
   // A list of books on somebody’s site, one book from a link, and a file.
   await page.locator('#nav [data-value=collections]').click();
   await press('Add a collection');
-  await page.getByLabel('A link to books').fill('books.example/feed.json');
+  await page.getByLabel(/a link$/i).fill('books.example/feed.json');
   await press('Look');
   await page.getByText('Calculus Volume 1').waitFor();
   await page.getByLabel('Name of the collection').fill('Textbooks');
   await press('Add 1 book');
-  await page.getByText('1 book is now part of your search.').waitFor();
+  await page.getByText('1 file is now part of your search.').waitFor();
   await close();
   await press('Add a collection');
-  await page.getByLabel('A link to books').fill(open + 'The_Time-Machine.epub');
+  await page.getByLabel(/a link$/i).fill(open + 'The_Time-Machine.epub');
   await press('Look');
   assert.equal(await page.getByLabel('Title').inputValue(), 'The Time Machine');
   await page.getByLabel('Author').fill('H. G. Wells');
   await page.getByLabel('Year').fill('1895');
   assert.equal(await page.getByLabel('Put it in').locator('option:checked').innerText(), 'Textbooks');
   await press('Add 1 book');
-  await page.getByText('1 book is now part of your search.').waitFor();
+  await page.getByText('1 file is now part of your search.').waitFor();
   await close();
   await press('Add a collection');
   await page
@@ -219,18 +219,37 @@ try {
   await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
   assert.equal(await page.getByLabel('Name of the collection').inputValue(), 'My old books');
   await press('Add 1 book');
-  await page.getByText('1 book is now part of your search.').waitFor();
-  await press('See the books');
+  await page.getByText('1 file is now part of your search.').waitFor();
+  await press('See what’s in it');
   await reported('Algebra Volume 1', 'which only you have');
   // Inside one collection the search says so, and leads out of it.
   await page.getByPlaceholder('Search in My old books').fill('time machine wells');
-  await press('Search all your books');
+  await press('Search all your collections');
   await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
+  // A recording has a page of its own, away from the books.
+  await page.locator('#nav [data-value=collections]').click();
+  await press('Add a collection');
+  await page.getByLabel(/a link$/i).fill(open + 'Maple_Leaf_Rag.mp3');
+  await press('Look');
+  await page.getByLabel('Artist').fill('Scott Joplin');
+  await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
+  await page.getByLabel('Name of the collection').fill('Rags');
+  await press('Add 1 recording');
+  await close();
+  await page.locator('#nav [data-value=film]').click();
+  await page.getByRole('heading', { name: 'No films yet' }).waitFor();
+  await page.locator('#nav [data-value=music]').click();
+  await page.locator('#results .book', { hasText: 'Maple Leaf Rag' }).waitFor();
+  assert.equal(await page.locator('#results .book').count(), 1);
+  await page.locator('#nav [data-value=book]').click();
+  await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
+  assert.equal(await page.locator('#results .book', { hasText: 'Maple Leaf Rag' }).count(), 0);
   // None of it needs a name, and all of it survives a reload.
   await page.goto(baseUrl + '#collections');
   await page.reload();
   await row('My old books').getByText('1 book', { exact: true }).waitFor();
   await row('Textbooks').getByText('2 books', { exact: true }).waitFor();
+  await row('Rags').getByText('1 recording', { exact: true }).waitFor();
   await shot('page');
   await plain('collections with more in them');
   console.log('Added a suggestion, a folder, a list, one book and a file · all kept after a reload');

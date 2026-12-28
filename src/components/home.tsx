@@ -139,7 +139,7 @@ function Safety({ library: { rows } }: { library: Library }) {
   ];
   return (
     <>
-      <Bar title='How safe is the library?' parts={parts.filter(({ books }) => books)} />
+      <Bar title='How safe is the archive?' parts={parts.filter(({ books }) => books)} />
       <Cards title='Only in one collection' books={listed(1, 1).slice(0, 4)} />
     </>
   );

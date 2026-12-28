@@ -37,7 +37,7 @@ The kind decides which page of the app shows a file. The tool guesses it from th
 | `paper` | Research | PDF, plain text, EPUB, DjVu |
 | `music` | Music | MP3, FLAC, Ogg, M4A, WAV |
 | `film` | Film | MP4, WebM, Ogg, Matroska, AVI |
-| `image` | Images | JPEG, PNG, TIFF, WebP |
+| `image` | Images | JPEG, PNG, TIFF |
 | `software` | Software | ZIP, TAR.GZ, ISO, Git bundle |
 
 For music, a folder such as `Bessie Smith - Downhearted Blues (1923)` gives every recording in it an artist, an album and a year.

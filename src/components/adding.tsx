@@ -455,7 +455,7 @@ export function AddCollection({ address, library }: { address: string; library: 
               </button>
               <button type='button' className='quiet' disabled={busy} onClick={() => void pickOnMac('folder')}>
                 <Icon name='folder' />
-                Choose a folder of books
+                Choose a folder
               </button>
             </>
           ) : (

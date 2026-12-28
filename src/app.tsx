@@ -477,7 +477,7 @@ export function App() {
             </span>
             <strong className='wordmark'>People’s Archive</strong>
           </Act>
-          <nav id='nav' aria-label='Library'>
+          <nav id='nav' aria-label='Pages'>
             {library && <Navigation library={library} />}
           </nav>
           <div className='side-section'>
