@@ -139,22 +139,53 @@ export class Items {
         const dest = join(folder, listed.path);
         mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
         const out = createWriteStream(dest, { mode: 0o600 });
+        let writeError: Error | undefined;
+        out.on('error', (err) => {
+          writeError ??= err;
+        });
         const hash = createHash('sha256');
         let bytes = 0;
         if (expected) report({ event: 'found', bytes: expected });
         const reader = reply.body.getReader();
         try {
           for (;;) {
+            if (writeError) throw writeError;
             const { done, value } = await reader.read();
             if (done) break;
+            if (writeError) throw writeError;
             bytes += value.length;
             if (bytes > MAX_DIRECT_BYTES) throw Error('size');
             hash.update(value);
-            out.write(value);
+            if (!out.write(value)) {
+              await new Promise<void>((resolve, reject) => {
+                if (writeError) return reject(writeError);
+                const onDrain = () => {
+                  out.off('error', onErr);
+                  resolve();
+                };
+                const onErr = (err: Error) => {
+                  out.off('drain', onDrain);
+                  reject(err);
+                };
+                out.once('drain', onDrain);
+                out.once('error', onErr);
+              });
+            }
             report({ event: 'progress', done: bytes, total: Math.max(expected, bytes), readers: 0 });
           }
-          await new Promise<void>((resolve, reject) => out.end((err?: Error | null) => (err ? reject(err) : resolve())));
+          if (writeError) throw writeError;
+          await new Promise<void>((resolve, reject) => {
+            if (writeError) return reject(writeError);
+            const onErr = (err: Error) => reject(err);
+            out.once('error', onErr);
+            out.end(() => {
+              out.off('error', onErr);
+              if (writeError) reject(writeError);
+              else resolve();
+            });
+          });
         } catch (error) {
+          await reader.cancel().catch(() => {});
           out.destroy();
           throw error;
         }
