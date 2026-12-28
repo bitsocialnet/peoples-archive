@@ -44,7 +44,7 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
           {book.btih
             ? 'Every file is checked against the torrent ID below, so it doesn’t matter who sent it.'
             : 'This file comes straight from the site that publishes it.'}
-          {!book.listed && ' The archive marks this book as out of copyright in the United States. Other countries can differ.'}
+          {!book.listed && ' The archive marks this as out of copyright in the United States. Other countries can differ.'}
         </p>
         <dl>
           {!book.listed && <Fact label='Archive.org item'>{book.item}</Fact>}
@@ -70,7 +70,9 @@ function Proof({ book, source: key, library }: { book: Book; source: string; lib
                   {file.sha256}
                 </Fact>,
                 <Fact key={format + '-origin'} label='Received'>
-                  {book.btih ? bytes(file.readers) + ' from readers' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`) : 'The site that publishes it'}
+                  {book.btih
+                    ? bytes(file.readers) + ' from other people' + (book.listed ? '' : `, ${bytes(file.archive)} from archive.org`)
+                    : 'The site that publishes it'}
                 </Fact>,
               ]
             );
@@ -111,8 +113,8 @@ function Share({ book }: { book: Book }) {
     <>
       {isPublic(book) ? (
         <p>
-          Other readers will be able to get <b>{book.title}</b> from you while this {mac ? 'app' : 'page'} is open. They can see your IP address, which shows roughly
-          where you are, and so can the trackers that introduce you. A VPN shows them its own address instead. Sharing stops when you click Stop or{' '}
+          Other people will be able to get <b>{book.title}</b> from you while this {mac ? 'app' : 'page'} is open. They can see your IP address, which shows roughly where
+          you are, and so can the trackers that introduce you. A VPN shows them its own address instead. Sharing stops when you click Stop or{' '}
           {mac ? 'quit' : 'close the page'}.
         </p>
       ) : (
@@ -132,7 +134,7 @@ function Share({ book }: { book: Book }) {
 const Remove = ({ book }: { book: Book }) => (
   <>
     <p>
-      This deletes <b>{book.title}</b> from this browser. You can download it again while readers or archive.org offer it.
+      This deletes <b>{book.title}</b> from this browser. You can download it again while other people or archive.org offer it.
     </p>
     <Act className='primary' on='remove' value={book.item}>
       Remove book
@@ -142,8 +144,8 @@ const Remove = ({ book }: { book: Book }) => (
 
 const TrialRunning = ({ library }: { library: Library }) => (
   <>
-    <p>Everything runs on this Mac. The first collection has gone offline, and the others still have its books.</p>
-    <p>Quit the app to end the trial. Books you downloaded stay on this Mac.</p>
+    <p>Everything runs on this Mac. The first collection has gone offline, and the others still have its files.</p>
+    <p>Quit the app to end the trial. Files you downloaded stay on this Mac.</p>
     <details className='technical'>
       <summary>Technical details</summary>
       <dl>
@@ -209,7 +211,7 @@ function Connection({ library }: { library: Library }) {
 
 function describe(content: Content, library: Library): { title: string; body: ReactNode } {
   if (content.kind === 'proof') return { title: 'Technical details', body: <Proof {...content} library={library} /> };
-  if (content.kind === 'share') return { title: 'Share this book?', body: <Share {...content} /> };
+  if (content.kind === 'share') return { title: 'Share this file?', body: <Share {...content} /> };
   if (content.kind === 'add-collection') return { title: 'Add a collection', body: <AddCollection key={content.address} address={content.address} library={library} /> };
   if (content.kind === 'add-community') return { title: 'Add a community', body: <AddCommunity library={library} /> };
   if (content.kind === 'me') {
@@ -229,7 +231,7 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'vote-slot') return { title: 'Vote', body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
   if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };
-  if (content.kind === 'remove') return { title: 'Remove this book?', body: <Remove book={content.book} /> };
+  if (content.kind === 'remove') return { title: 'Remove this file?', body: <Remove book={content.book} /> };
   if (content.kind === 'connection')
     return library.trial === 'ready'
       ? { title: 'Private trial', body: <TrialRunning library={library} /> }
@@ -243,7 +245,7 @@ function describe(content: Content, library: Library): { title: string; body: Re
     };
   if (content.reason === 'window')
     return { title: 'Couldn’t open this copy', body: <p>The browser didn’t open a new tab, or the saved file has changed. Save it as a file instead.</p> };
-  return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or has changed. Reopen the app and download the book again.</p> };
+  return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or has changed. Reopen the app and download it again.</p> };
 }
 export function Modal() {
   const content = useApp((s) => s.dialog);

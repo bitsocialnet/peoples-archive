@@ -17,14 +17,22 @@ function isCover(image: HTMLImageElement): boolean {
   return !pen || !isWhitePage(pen.getImageData(0, 0, SAMPLE, SAMPLE).data);
 }
 
+function says(book: Book, image: HTMLImageElement): boolean {
+  const kind = kindAs(book);
+  // An empty page says nothing about a book. The first page of a paper is meant to be white.
+  if (kind === 'book') return isCover(image);
+  // For a recording without a picture, the archive draws its sound waves. Those are much wider than a sleeve.
+  return kind !== 'music' || image.naturalWidth < image.naturalHeight * 1.6;
+}
+
 type Picture = { src: string; shown: boolean; onLoad: (event: SyntheticEvent<HTMLImageElement>) => void; onError: () => void };
 export function useCover(book: Book): Picture | undefined {
   const on = useApp((s) => s.look.covers === 'all');
   const [, look] = useState(0);
   const [packed, setPacked] = useState<{ id: string; url: string }>();
   const [failed, setFailed] = useState('');
-  // A program looks like nothing in particular.
-  const wanted = on && isPublic(book) && book.kind !== 'software' ? book : undefined;
+  // A program looks like nothing in particular, and JSTOR put the same notice in front of all its articles.
+  const wanted = on && isPublic(book) && book.kind !== 'software' && !book.item.startsWith('jstor-') ? book : undefined;
   const id = wanted?.id ?? '';
   const link = wanted && pictureAt(wanted.item);
   useEffect(() => {
@@ -52,8 +60,7 @@ export function useCover(book: Book): Picture | undefined {
     src,
     shown: looked.get(id) === true,
     onLoad: ({ currentTarget }) => {
-      // An empty page says nothing about a book. The first page of a paper is meant to be white.
-      if (!looked.has(id)) looked.set(id, kindAs(book) !== 'book' || isCover(currentTarget));
+      if (!looked.has(id)) looked.set(id, says(book, currentTarget));
       look((n) => n + 1);
     },
     onError: () => setFailed(src),

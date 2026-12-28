@@ -222,7 +222,12 @@ function Shelves({ shown, mac }: { shown: Shown; mac: boolean }) {
   return (
     <>
       <Shelf name={mac ? 'On this Mac' : 'Saved'} note='Ready without a connection.' shown={shown} books={books.filter((b) => savedCopy(library, b.id))} />
-      <Shelf name='People are talking about' note='Files with messages from readers.' shown={shown} books={books.filter((b) => messagesOn(messages, b).length)} />
+      <Shelf
+        name='People are talking about'
+        note='Files with messages from the communities you follow.'
+        shown={shown}
+        books={books.filter((b) => messagesOn(messages, b).length)}
+      />
       {library.indexes.map((i) => (
         <Shelf
           key={i.key}

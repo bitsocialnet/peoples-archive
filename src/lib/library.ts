@@ -91,6 +91,9 @@ export const holdsAll = (library: Library): Kind | '' => {
 // How many files of each kind the reader can search now.
 export const heldBy = ({ lists, rows }: Library): number[] =>
   kinds.map((kind, i) => lists.reduce((n, l) => n + (l.on ? (l.kinds[i] ?? 0) : 0), kind === 'book' ? rows.length : 0));
+// The same with what has not loaded yet. Lists of nothing but books say how many there are.
+export const offeredBy = (library: Library): number[] =>
+  library.lists.reduce((held, l) => (l.on && !l.mixed ? held.with(0, held[0] - (l.kinds[0] ?? 0) + l.count) : held), heldBy(library));
 // What the web app would still fetch if the reader asks, unless none of it can be of this kind.
 export const restOf = ({ catalogue, lists }: Library, kind: Kind | ''): number | undefined =>
   !kind || kind === 'book' || lists.some((l) => l.on && l.mixed && l.ready < l.count) ? catalogue?.rest : undefined;

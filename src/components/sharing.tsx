@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { isPlace } from '../../indexers/post.ts';
-import { plural } from '../lib/format.ts';
+import { count as countOf } from '../lib/kinds.ts';
+import { holds } from '../lib/library.ts';
 import type { Library, List, PublicRow } from '../lib/library.ts';
 import { issues } from '../lib/project.ts';
 import { bridge, commit, useApp } from '../store.ts';
@@ -100,8 +101,8 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
     <form className='found' onSubmit={(event) => void submit(event)}>
       <p>
         {back
-          ? `Whoever shared these ${plural(list.count, 'book')} is gone, but this device still has the collection. Share it again and others can keep using it.`
-          : `Everyone in the community can add these ${plural(list.count, 'book')} to their own search. It’s public, under your name.`}
+          ? `Whoever shared these ${countOf(list.count, holds(list))} is gone, but this device still has the collection. Share it again and others can keep using it.`
+          : `Everyone in the community can add these ${countOf(list.count, holds(list))} to their own search. It’s public, under your name.`}
       </p>
       <label className='field'>
         Name
@@ -137,7 +138,7 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
       )}
       <details className='technical' open={needsCopy || undefined}>
         <summary>Large collections</summary>
-        <p className='hint'>About 170 books fit in one message. For more, put a copy on any website. The app checks that it’s the same collection.</p>
+        <p className='hint'>About 170 files fit in one message. For more, put a copy on any website. The app checks that it’s the same collection.</p>
         <button type='button' className='secondary' onClick={(event) => void saveCopy(list, event.currentTarget.form)}>
           <Icon name='download' />
           Download a copy
@@ -202,7 +203,7 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
             ? 'came from a collection that isn’t here any more.'
             : list.directUrl
               ? `comes from “${list.name}”, at ${new URL(list.directUrl).hostname}. Only the people who run that site can correct it.`
-              : `is in “${list.name}”, which only you have. If something is wrong, remove that collection and add the book again.`}
+              : `is in “${list.name}”, which only you have. If something is wrong, remove that collection and add the file again.`}
         </p>
         <Act className='primary' on='close'>
           Done

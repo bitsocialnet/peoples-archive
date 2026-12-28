@@ -4,7 +4,7 @@ import { go, search } from '../actions.ts';
 import { kinds } from '../../catalogue/format.ts';
 import { number, plural } from '../lib/format.ts';
 import { count, kindNames } from '../lib/kinds.ts';
-import { byline, heldBy, holdsAll, isPublic, kindAs, periodNames, publicRow, savedCopy } from '../lib/library.ts';
+import { byline, heldBy, holdsAll, isPublic, kindAs, offeredBy, periodNames, publicRow, savedCopy } from '../lib/library.ts';
 import type { Book, Library, PublicRow } from '../lib/library.ts';
 import { classics as wellKnown } from '../lib/shelf.ts';
 import { bridge, commit, useApp } from '../store.ts';
@@ -39,7 +39,7 @@ function Cards({ title, books }: { title: string; books: Book[] }) {
 
 // A page for each kind of file, whether or not the reader has any yet.
 function Kinds({ library }: { library?: Library }) {
-  const held = library && heldBy(library);
+  const held = library && offeredBy(library);
   return (
     <section>
       <h2>What are you looking for?</h2>
@@ -272,7 +272,7 @@ export function Home({ shown }: { shown: Shown | null }) {
           {!isEmpty && <Kinds library={library} />}
           {others.length > 0 && <Mixed library={library} books={[...(first ? [first] : []), ...others]} />}
           <Cards title={mac ? 'On this Mac' : 'Saved in this browser'} books={saved.slice(0, 4)} />
-          <Cards title='What readers talk about' books={library.talked.slice(0, 4)} />
+          <Cards title='What people talk about' books={library.talked.slice(0, 4)} />
           <Safety library={library} />
           {shown.searched && hasBooks && (
             <>

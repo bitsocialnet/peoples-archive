@@ -30,7 +30,7 @@ export const formatNames: Record<Format, [short: string, long: string]> = {
   zip: ['ZIP', 'Files (ZIP)'],
   targz: ['TAR.GZ', 'Files (TAR.GZ)'],
   iso: ['ISO', 'Disc image (ISO)'],
-  bundle: ['Git', 'Source code (Git bundle)'],
+  bundle: ['Git bundle', 'Source code (Git bundle)'],
 };
 
 // What a browser may be able to play or show in the page.

@@ -16,9 +16,9 @@ import { Fact } from './collections.tsx';
 type Way = { id: string; icon: IconName; title: string; short: string };
 const web: Way = { id: 'install', icon: 'phone', title: 'Install the app', short: 'It opens even if this website is gone.' };
 const others: Way[] = [
-  { id: 'collection', icon: 'layers', title: 'Add a collection', short: 'More books, from anywhere.' },
+  { id: 'collection', icon: 'layers', title: 'Add a collection', short: 'More files, from anywhere.' },
   { id: 'mirror', icon: 'globe', title: 'Put up a copy', short: 'This whole site, at your own address.' },
-  { id: 'desktop', icon: 'mac', title: 'Use it on a Mac', short: 'No website needed, and more readers in reach.' },
+  { id: 'desktop', icon: 'mac', title: 'Use it on a Mac', short: 'No website needed, and more people in reach.' },
 ];
 
 function Entry({ way: { id, icon }, title, buttons, children }: { way: Way; title: string; buttons?: ReactNode; children: ReactNode }) {
@@ -53,7 +53,7 @@ function Kept({ library: { catalogue } }: { library: Library }) {
     <p className='state' role='status'>
       <Icon name='check' />
       <span>
-        {ready ? `This browser has a copy, with ${number(ready)} books to search. ` : 'This browser has a copy.'}
+        {ready ? `This browser has a copy, with ${number(ready)} files to search. ` : 'This browser has a copy.'}
         {!!catalogue?.rest && (
           <Act className='link' on='load-rest'>
             {`Add the other ${number(catalogue.count - ready)} (${bytes(catalogue.rest)})`}
@@ -79,8 +79,8 @@ function Install({ library }: { library: Library }) {
       }
     >
       <p>
-        It opens like any other app, without a connection and even after this website is taken down. You can search, read what you saved, and still get books from other
-        readers and archive.org.
+        It opens like any other app, without a connection and even after this website is taken down. You can search, read what you saved, and still get files from other
+        people and archive.org.
       </p>
       {asked && !offer && (
         <p className='steps' role='status'>
@@ -147,14 +147,14 @@ function Fragile() {
     <section className='fragile'>
       <h2>What can still go down</h2>
       <dl>
-        <Fact label='This website'>If it goes, installed apps still open, and so do copies of the site. New readers need the address of one.</Fact>
+        <Fact label='This website'>If it goes, installed apps still open, and so do copies of the site. New people need the address of one.</Fact>
         <Fact label='Its address'>
           Whoever takes over a domain can replace the web app the next time you open it online. The Mac app can’t be replaced that way, and neither can copies at other
           addresses.
         </Fact>
-        <Fact label='archive.org'>Most books come from there today. Without it, you can only get the ones that other readers share.</Fact>
-        <Fact label='Finding other readers'>
-          Browsers find each other through two public servers, called trackers. If both stop, browsers can’t share books. The Mac app can also find readers without them.
+        <Fact label='archive.org'>Most files come from there today. Without it, you can only get the ones that other people share.</Fact>
+        <Fact label='Finding other people'>
+          Browsers find each other through two public servers, called trackers. If both stop, browsers can’t share files. The Mac app can also find people without them.
         </Fact>
         <Fact label='Finding communities'>
           The app finds communities and what they share through a few public servers.{' '}
@@ -196,8 +196,8 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
           }
         >
           <p>
-            The Mac app needs no website at all. It reaches many more readers than a browser can, and keeps books as ordinary files. There is no download yet, so for now
-            you build it yourself, on a Mac with Apple silicon and macOS 15 or later.
+            The Mac app needs no website at all. It reaches many more people than a browser can, and keeps everything as ordinary files. There is no download yet, so for
+            now you build it yourself, on a Mac with Apple silicon and macOS 15 or later.
           </p>
         </Entry>
       )}
@@ -216,7 +216,7 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
           </>
         }
       >
-        <p>The more collections there are, the less any one of them matters. Add books from anywhere, then share them from the Collections page.</p>
+        <p>The more collections there are, the less any one of them matters. Add files from anywhere, then share them from the Collections page.</p>
       </Entry>
       <Fragile />
     </div>

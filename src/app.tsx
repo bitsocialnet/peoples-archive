@@ -1,5 +1,5 @@
 // The frame around the results: navigation, search, notices and the status line.
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { BUILT_IN, formatNames as allFormats, formatsOf, kinds } from '../catalogue/format.ts';
 import type { Format, Kind } from '../catalogue/format.ts';
 import { go, toTop } from './actions.ts';
@@ -252,9 +252,15 @@ function Kinds({ shown }: { shown: Shown }) {
   const { route, kind } = shown;
   const counts = countsOf(shown);
   const offered = route === 'saved' ? kinds.filter((k) => counts.has(k) || k === kind) : kinds;
+  const row = useRef<HTMLElement>(null);
+  // On a phone the row is wider than the screen, so the current kind may be out of sight.
+  useLayoutEffect(() => {
+    const now = row.current?.querySelector<HTMLElement>('[aria-current=true]');
+    if (row.current && now) row.current.scrollLeft = now.offsetLeft + now.offsetWidth > row.current.clientWidth ? now.offsetLeft - 40 : 0;
+  }, [kind, counts.size]);
   if (offered.length < 2) return null;
   return (
-    <nav className='kinds' aria-label='Kinds of file' data-page={route === 'browse' && kind ? 'one' : undefined}>
+    <nav className='kinds' aria-label='Kinds of file' data-page={route === 'browse' && kind ? 'one' : undefined} ref={row}>
       <Act on='kind' value='' aria-current={!kind}>
         All
       </Act>

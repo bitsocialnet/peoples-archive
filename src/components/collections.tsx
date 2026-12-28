@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import type { MirrorOutcome } from '../bridge.ts';
 import { linkTo } from '../lib/address.ts';
 import { day, number, plural, short } from '../lib/format.ts';
-import { isList, labels, topicName } from '../lib/library.ts';
+import { count as countOf } from '../lib/kinds.ts';
+import { holds, isList, labels, topicName } from '../lib/library.ts';
 import type { Indexer, Library, List } from '../lib/library.ts';
 import { bridge, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
@@ -26,7 +27,7 @@ const about: Record<Trial['status'], string> = {
   unavailable: 'Its announcement is still up, but the collection itself can’t be fetched.',
   cached: 'Whoever shared it may be offline. This Mac uses the copy it saved.',
   checking: 'Checking it.',
-  invalid: 'It isn’t what its maker signed, so none of its books were added.',
+  invalid: 'It isn’t what its maker signed, so nothing in it was added.',
   conflict: 'Its maker signed two different versions as the same one, so neither was added.',
 };
 // Only what the reader might wonder about.
@@ -34,11 +35,11 @@ const states: Partial<Record<List['status'], string>> = {
   network: 'Nobody who has it answered. The app tries again when you open it.',
   integrity: 'What arrived isn’t what was shared, so the app didn’t use it.',
   format: 'The app can’t read this collection. A newer version of the app might.',
-  gone: 'It was taken down, so its books no longer show up.',
+  gone: 'It was taken down, so its files no longer show up.',
   broken: 'It couldn’t be opened. Reopen the app to try again.',
 };
 const stateOf = ({ status, local }: List) =>
-  local && status === 'network' ? 'Its books are no longer on this device. Add them again from the same file or link.' : states[status];
+  local && status === 'network' ? 'It is no longer on this device. Add it again from the same file or link.' : states[status];
 
 function ListFacts({ list: { key, created, rights, from, directUrl, local } }: { list: List }) {
   const mac = useApp((s) => s.mac);
@@ -62,7 +63,7 @@ function ListFacts({ list: { key, created, rights, from, directUrl, local } }: {
           {from.sha256 && <Fact label='SHA-256'>{from.sha256}</Fact>}
         </>
       ) : (
-        <Fact label='Comes from'>{directUrl ?? (local ? 'You added it here' : `The app itself. Its books are on ${key === 'gutenberg' ? 'archive.org' : key}.`)}</Fact>
+        <Fact label='Comes from'>{directUrl ?? (local ? 'You added it here' : `The app itself. Its files are on ${key.includes('.') ? key : 'archive.org'}.`)}</Fact>
       )}
     </dl>
   );
@@ -130,7 +131,7 @@ function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of:
     const saved = await bridge.mirrorList(key).catch((): MirrorOutcome => ({ ok: false, reason: 'worker' }));
     if (saved.ok)
       onSaid(
-        `Saved a copy with ${plural(saved.count ?? list.count, 'book')}.${saved.missingParts ? ' Some of the collection hadn’t loaded yet, so it isn’t complete.' : ''}`,
+        `Saved a copy with ${countOf(saved.count ?? list.count, holds(list))}.${saved.missingParts ? ' Some of the collection hadn’t loaded yet, so it isn’t complete.' : ''}`,
       );
     else onSaid(saved.reason === 'cancelled' ? '' : 'Wait until the collection has loaded, then try again.');
   };
@@ -194,11 +195,11 @@ function Own({ list, selected, at, of }: { list: List; selected: boolean; at: nu
         {list.about && <p>{list.about}</p>}
         <p className='statusline'>
           {available > 0 ? (
-            <Act className='link' on='filter' value={key} aria-label={`See ${plural(count, 'book')} in ${name}`}>
-              {plural(count, 'book')}
+            <Act className='link' on='filter' value={key} aria-label={`See ${countOf(count, holds(list))} in ${name}`}>
+              {countOf(count, holds(list))}
             </Act>
           ) : (
-            <span>{plural(count, 'book')}</span>
+            <span>{countOf(count, holds(list))}</span>
           )}
           {local && <span>Only on this device</span>}
           {from && <span>{`From ${from.title || short(from.community)}`}</span>}
@@ -266,14 +267,14 @@ function Suggested({ library: { suggestions } }: { library: Library }) {
   return (
     <section className='lately'>
       <h2>Suggested</h2>
-      {suggestions.map(({ key, name, about: what, count }) => (
+      {suggestions.map(({ key, name, about: what, count, mixed }) => (
         <article key={key} className='collection' data-key={key}>
           <Badge name={name} id={key} />
           <div>
             <h3>{name}</h3>
             <p>{what}</p>
             <p className='statusline'>
-              <span>{plural(count, 'book')}</span>
+              <span>{countOf(count, mixed ? '' : 'book')}</span>
             </p>
           </div>
           <Act className='secondary' on='add-list' value={key} aria-label={'Add ' + name}>
@@ -291,7 +292,7 @@ function Topics({ library: { directories } }: { library: Library }) {
   return (
     <section className='lately'>
       <h2>By topic</h2>
-      <p>Readers vote for the best collections on each topic.</p>
+      <p>People vote for the best collections on each topic.</p>
       <div className='tools'>
         {filled.map((slot) => (
           <Act key={slot.sourceId + slot.code} className='secondary' on='topics'>
@@ -310,7 +311,7 @@ export function Collections({ shown: { library, selection } }: { shown: Shown })
     <div className='page collections-page'>
       <header>
         <h1>Collections</h1>
-        <p>{library.indexes.length ? 'These are the books you search. Add more from anywhere.' : 'Add a collection to have books to search.'}</p>
+        <p>{library.indexes.length ? 'Everything you search is in one of these. Add more from anywhere.' : 'Add a collection to have something to search.'}</p>
         <div className='tools'>
           <Act className='primary' on='add-collection'>
             <Icon name='plus' />
@@ -336,7 +337,7 @@ export function Collections({ shown: { library, selection } }: { shown: Shown })
       {mac && library.trial === 'idle' && (
         <section className='lately'>
           <h2>See how it survives</h2>
-          <p>Three collections start on this Mac, and the first one goes offline. You can still find and get its books.</p>
+          <p>Three collections start on this Mac, and the first one goes offline. You can still find and get its files.</p>
           <Act className='secondary' on='connect'>
             Try it
           </Act>

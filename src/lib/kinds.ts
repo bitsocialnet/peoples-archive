@@ -15,6 +15,11 @@ export const kindNames: Record<Kind, { page: 'books' | 'research' | 'music' | 'f
 // Without a kind, or with several, they are files.
 export const nounOf = (kind: Kind | ''): string => (kind ? kindNames[kind].one : 'file');
 export const count = (n: number, kind: Kind | ''): string => plural(n, nounOf(kind));
+// The kind of all of these, or nothing if they differ.
+export const sameKind = (items: readonly { kind?: Kind }[]): Kind | '' => {
+  const [first = 'book', ...others] = new Set(items.map(({ kind }) => kind ?? 'book'));
+  return others.length ? '' : first;
+};
 export const titled = (kind: Kind): string => kindNames[kind].one.replace(/^./, (c) => c.toUpperCase());
 // `held` has a number for each kind, in the order of `kinds`.
 export const onlyKind = (held: readonly number[]): Kind | '' => {
