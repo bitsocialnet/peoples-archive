@@ -244,6 +244,18 @@ try {
   await page.locator('#nav [data-value=book]').click();
   await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
   assert.equal(await page.locator('#results .book', { hasText: 'Maple Leaf Rag' }).count(), 0);
+  // A phone with the top menu: every page can be reached, and settings stay on the first line.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => (document.documentElement.dataset.nav = 'top'));
+  const line = async (id: string) => (await page.locator(id).boundingBox())!;
+  const [brand, nav, settings] = [await line('#brand'), await line('#nav'), await line('#settings')];
+  assert.ok(nav.x >= 0 && nav.x + nav.width <= 391, 'the pages are cut off');
+  assert.ok(settings.y < brand.y + brand.height && nav.y >= brand.y + brand.height, 'the settings slipped to another line');
+  await page.locator('#nav [data-value=community]').click();
+  await page.getByRole('heading', { name: 'Community', exact: true }).waitFor();
+  await page.evaluate(() => (document.documentElement.dataset.nav = 'sidebar'));
+  if (wide) await page.setViewportSize(wide);
   // None of it needs a name, and all of it survives a reload.
   await page.goto(baseUrl + '#collections');
   await page.reload();

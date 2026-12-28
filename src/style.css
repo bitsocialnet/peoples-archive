@@ -3878,14 +3878,28 @@ fieldset.three:not(:has(> div)) {
       height: auto;
       padding: 0 14px 10px 16px;
     }
-    #bar .wordmark {
-      display: none;
+    #brand {
+      height: 50px;
+      margin-right: auto;
     }
+    /* More pages than fit on a phone, so they move sideways on a line of their own. */
     #nav {
-      margin-left: auto;
+      order: 5;
+      flex: 0 0 calc(100% + 30px);
+      margin: 0 -14px 10px -16px;
+      padding: 0 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    #nav button {
+      flex: none;
+      height: 44px;
+    }
+    #nav .apart::before {
+      inset-block: 13px;
     }
     #tools {
-      order: 5;
+      order: 6;
       flex-basis: 100%;
     }
     #bar .search {
