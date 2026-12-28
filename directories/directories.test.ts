@@ -363,3 +363,38 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
   assert.equal(capped.has('sci-b.bso'), true);
   assert.ok(regCapped.view().slots.find((s) => s.code === 'books')?.winnerNotice);
 });
+
+test('an automatic switch is kept when another tab saves in the middle of it', async () => {
+  const community = (address: string, publicKey: string, score: number) => ({ address, publicKey, score, addedAt: 100 });
+  const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
+  // `meanwhile` is what another tab saves while this one waits for the network. It gets the settings from before.
+  const switching = async (meanwhile: (before: string) => string) => {
+    let before = '';
+    const reg: DirectoryRegistry = new DirectoryRegistry({
+      save: () => {},
+      sync: { follow: () => Promise.resolve(reg.load(meanwhile(before))), unfollow: () => Promise.resolve() },
+      changed: () => {},
+    });
+    reg.importSnapshot('built-in', ranking(2, community('sci-a.bso', keyA, 5)));
+    reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
+    reg.setAutoSwitch('built-in', 'books', true);
+    before = reg.text;
+    reg.importSnapshot('built-in', ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5)));
+    await reg.reconcileAutoSwitches();
+    return reg;
+  };
+  const subscription = (reg: DirectoryRegistry) => reg.view().slots.find((s) => s.code === 'books')?.subscription;
+  const switched = {
+    sourceId: 'built-in',
+    code: 'books',
+    subscribedAddresses: ['sci-b.bso'],
+    acknowledgedWinner: 'sci-b.bso',
+    acknowledgedRevision: 3,
+    autoSwitch: true,
+    previousAddress: 'sci-a.bso',
+  };
+  const first = await switching((before) => before);
+  assert.deepEqual(subscription(first), switched);
+  // The other tab made the same switch. Going back still leads to the community from before it.
+  assert.deepEqual(subscription(await switching(() => first.text)), switched);
+});

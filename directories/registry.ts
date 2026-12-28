@@ -469,10 +469,13 @@ export class DirectoryRegistry {
       if (!followed) continue;
       const previous = [...sub.subscribedAddresses];
       await this.unfollowUnused(key, snapshot, previous, new Set([winnerNorm]));
-      sub.previousAddress = sub.acknowledgedWinner;
-      sub.subscribedAddresses = [winnerNorm];
-      sub.acknowledgedWinner = winnerNorm;
-      sub.acknowledgedRevision = snapshot.revision;
+      // Another tab may have saved while this one waited, and may have made the same switch.
+      const now = this.subscriptions.get(key);
+      if (!now || now.acknowledgedRevision >= snapshot.revision) continue;
+      now.previousAddress = now.acknowledgedWinner;
+      now.subscribedAddresses = [winnerNorm];
+      now.acknowledgedWinner = winnerNorm;
+      now.acknowledgedRevision = snapshot.revision;
       changed = true;
     }
     if (changed) this.persist();
