@@ -183,6 +183,8 @@ function SlotCard({ slot }: { slot: DirectorySlotView }) {
       );
     } else if (res.reason === 'empty') {
       setFeedback('No community holds this slot yet.');
+    } else if (res.reason === 'none-added') {
+      setFeedback('No book lists could be followed from this slot (no active lists available or 64-list limit reached).');
     } else {
       setFeedback('Could not reach the communities in this slot right now. Try again later.');
     }

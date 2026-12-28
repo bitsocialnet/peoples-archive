@@ -228,16 +228,18 @@ export async function openLibrary(): Promise<Bridge> {
             : slot.nominations.slice(0, mode === 'winner' ? 1 : 3).map((n) => n.name ?? n.publicKey);
         if (!targets.length) return { added: 0, followed: [], reason: 'empty' };
         let added = 0;
+        let reachable = 0;
         const followed: string[] = [];
         for (const address of targets) {
           try {
             const res = await lists.followCommunity(address);
+            reachable++;
             added += res.added;
-            followed.push(address);
+            if (res.followed > 0) followed.push(address);
           } catch {}
         }
         if (followed.length) directories.recordSubscription(sourceId, code, followed);
-        return { added, followed, ...(!followed.length && { reason: 'timeout' }) };
+        return { added, followed, ...(!followed.length && { reason: reachable ? 'none-added' : 'timeout' }) };
       },
       resolveWinner: (sourceId, code, choice) => directories.applyWinnerChoice(sourceId, code, choice),
       setAutoSwitch: (sourceId, code, enabled) => Promise.resolve(directories.setAutoSwitch(sourceId, code, enabled)),
