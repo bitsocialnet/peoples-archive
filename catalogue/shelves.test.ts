@@ -7,6 +7,7 @@ import { FileStore } from './file-store.ts';
 import { SCHEMA, decodePart, encodePart, validBook } from './format.ts';
 import type { Book, Format } from './format.ts';
 import { Shelves } from './shelves.ts';
+import { rankOf } from './store.ts';
 import type { FoundBook } from './shelves.ts';
 import { decodePack, encodePack, imageType, packFor, pictureAt } from './covers.ts';
 
@@ -88,6 +89,38 @@ test('lists are merged in every order, page by page', (t) => {
   }
   assert.deepEqual(ids(shelves.search({ order: 'new' }).rows).slice(0, 2), ['small0', 'large129']);
   assert.equal(shelves.search({ order: 'title' }).rows[0].id, comic.id);
+});
+
+test('the best matches come first, and lists take turns', (t) => {
+  const plants = make('plants', 'On the popular names of plants, with the origin of each species', 1870, ['pdf'], 'R. Prior');
+  const about = make('about', 'A key to the origin of species', 1900, ['pdf'], 'Ann Author');
+  const darwin = make('darwin', 'On the origin of species', 1871, ['pdf'], 'Charles Darwin');
+  const own = make('own', 'The Origin of Species: a first edition', 1859, ['pdf'], 'Charles Darwin');
+  const shelves = new Shelves();
+  shelves.arrange([
+    { key: 'a', store: store(t, [plants, about, darwin, make('darwin2', 'Origin of species', 1880, ['pdf'], 'Charles Darwin')]).opened },
+    { key: 'b', store: store(t, [own]).opened },
+  ]);
+  const found = shelves.search({ text: 'origin of spec' });
+  assert.deepEqual([ids(found.rows), found.total], [['darwin', 'own', 'darwin2', 'about', 'plants'], 5]);
+  // Without their accents, and by the author's name.
+  assert.deepEqual(ids(shelves.search({ text: 'charles dárwin' }).rows), ['darwin', 'own', 'darwin2']);
+  assert.deepEqual(ids(shelves.search({ text: 'origin of species', order: 'old' }).rows)[0], 'own');
+  // A whole name comes before the start of a longer one.
+  assert.deepEqual([rankOf('walden', { title: 'Walden', author: 'Henry David Thoreau' }), rankOf('walden', { title: 'Genom Canada', author: 'P. Waldenström' })], [0, 1]);
+});
+
+test('a search with many matches shows each one once, page by page', (t) => {
+  const many = Array.from({ length: 700 }, (_, i) => make('many' + i, i % 7 ? `A tale of ${i}` : `Tale ${i}`, 1900));
+  const shelves = new Shelves();
+  shelves.arrange([
+    { key: 'a', store: store(t, many).opened },
+    { key: 'b', store: store(t, [...many.slice(0, 40), ...Array.from({ length: 330 }, (_, i) => make('more' + i, `Tale more ${i}`, 1900))]).opened },
+  ]);
+  const pages = Array.from({ length: 18 }, (_, i) => shelves.search({ text: 'tale', offset: i * 60 }));
+  assert.deepEqual(new Set(pages.map((page) => page.total)), new Set([1030]));
+  assert.equal(pages.slice(0, 17).every((page) => page.rows.length === 60), true); // prettier-ignore
+  assert.equal(new Set(pages.flatMap((page) => ids(page.rows))).size, 1030);
 });
 
 test('filters by format and counts across lists', (t) => {

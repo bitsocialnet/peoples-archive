@@ -1,8 +1,9 @@
 // Several lists, searched as one, in the order the reader put them.
 //
 // A book that is in two lists is shown once, as the first of them describes it.
-// Sorted by use, the books of the first list come first.
-import { PAGE, facetLimits } from './store.ts';
+// Sorted by use, the books of the first list come first. When something was typed, the best matches
+// of every list come first, and the lists take turns, so that a small one is not buried by a large one.
+import { BEST, PAGE, RANKS, facetLimits } from './store.ts';
 import type { Facet, FacetName, Filters, Order, Query, Store, StoredBook } from './store.ts';
 
 type Entry = { key: string; store: Store };
@@ -85,12 +86,19 @@ export class Shelves {
     let total = 0;
     const described = (key: string) => (book: StoredBook) => ({ ...book, list: key, lists: this.elsewhere.get(book.id) ?? [key] });
     if (order === 'used' || entries.length === 1) {
-      let skip = offset;
+      const best = order === 'used' ? this.best(query, entries) : [];
+      for (const { key, store, n } of best.slice(offset, offset + PAGE)) {
+        const book = store.get(n);
+        if (book) rows.push(described(key)(book));
+      }
+      // The ones above are the first matches of each list. Here are the others.
+      const above = best.length ? BEST : 0;
+      let skip = Math.max(0, offset - best.length);
       for (const { key, store } of entries) {
-        const found = store.search({ ...query, offset: skip, limit: PAGE - rows.length });
+        const found = store.search({ ...query, offset: above + skip, limit: PAGE - rows.length });
         rows.push(...found.rows.map(described(key)));
         total += found.total;
-        skip = Math.max(0, skip - found.total);
+        skip = Math.max(0, skip - Math.max(0, found.total - above));
       }
       return { rows, total };
     }
@@ -100,6 +108,15 @@ export class Shelves {
       total += found.total;
     }
     return { rows: rows.sort(orders[order]).slice(offset, offset + PAGE), total };
+  }
+
+  private best(query: Partial<Query>, entries: Entry[]) {
+    return entries
+      .flatMap(({ key, store }, place) => {
+        const turns = Array.from({ length: RANKS }, () => 0);
+        return store.best(query).map(({ n, rank }) => ({ key, store, n, rank, turn: turns[rank]++, place }));
+      })
+      .sort((a, b) => a.rank - b.rank || a.turn - b.turn || a.place - b.place);
   }
 
   facet(name: FacetName, asked: Partial<Filters & { list: string }>): Facet {

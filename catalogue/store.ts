@@ -16,6 +16,9 @@ export type Statement = { run: (...values: Value[]) => unknown; get: (...values:
 export type Database = { exec: (sql: string) => unknown; prepare: (sql: string) => Statement; close: () => void };
 
 export const PAGE = 60;
+// How many matches are looked at to find the best ones. The most used come first, so what people
+// mean is nearly always among these, and a search for “the” stays as fast as any other.
+export const BEST = 300;
 const periods: readonly (readonly [number, number])[] = [
   [1450, 1799],
   [1800, 1849],
@@ -43,6 +46,29 @@ export type StoredBook = Book & { n: number };
 export type Found = { rows: StoredBook[]; total: number };
 // `whole` also counts the books that another list already shows.
 type Asked = Partial<Query> & { limit?: number; whole?: boolean };
+// Case, accents and punctuation don't matter, and neither does what a title begins with.
+const plain = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+const bare = (text: string) => text.replace(/^(?:(?:on|the|a|an) )+/, '');
+// 0 for a book with this title or by this author, 1 if the last word is only the start of theirs, 2 if
+// the title has these words further on, and 3 if they are somewhere else in its record.
+export const RANKS = 4;
+export function rankOf(typed: string, { title, author }: Pick<Book, 'title' | 'author'>): number {
+  const wanted = bare(plain(typed));
+  const words = wanted.split(' ');
+  const last = words.pop() ?? '';
+  const names = plain(author).split(' ');
+  const named = bare(plain(title)) + ' ';
+  const isBy = words.every((word) => names.includes(word));
+  if (named.startsWith(wanted + ' ') || (isBy && names.includes(last))) return 0;
+  if (named.startsWith(wanted) || (isBy && names.some((name) => name.startsWith(last)))) return 1;
+  return ` ${named}`.includes(' ' + wanted) ? 2 : 3;
+}
 const bit = (format: Format) => 1 << formatNames.indexOf(format);
 
 export class Store {
@@ -232,6 +258,15 @@ export class Store {
         ? this.count('SELECT count(*) AS n FROM words WHERE words MATCH ?' + (hiding ? ' AND rowid NOT IN (SELECT n FROM hidden)' : ''), match)
         : this.size - (hiding ? this.hidden : 0);
     return { rows, total };
+  }
+
+  // The first matches of what was typed, as row numbers, with how well each one fits. None if nothing was.
+  best(query: Asked): { n: number; rank: number }[] {
+    const { match, sql, values } = this.where(query);
+    if (!match) return [];
+    return this.prepare(`SELECT b.n, b.title, b.author ${sql} ORDER BY w.rowid LIMIT ?`)
+      .all(...values, BEST)
+      .map(({ n, title, author }) => ({ n: Number(n), rank: rankOf(query.text ?? '', { title: String(title), author: String(author) }) }));
   }
 
   // How many books each language, period, author or format would leave. A group
