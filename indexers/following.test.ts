@@ -119,6 +119,13 @@ test('lists can be added, ordered, turned off and removed, the built-in one too'
   assert.deepEqual(keys(again), [key, BUILT_IN]);
 });
 
+test('a list that was made here says when its books are gone from this device', async () => {
+  const { following } = reader({ now: community([]), standing: 'posted' });
+  const added = await following.addLocal(await manifestOf(readPost(post('Mine')) as Parameters<typeof manifestOf>[0]), 'c'.repeat(64));
+  assert.ok(added.ok);
+  await assert.rejects(following.part(added.key, 0), /^Error: network$/);
+});
+
 test('follows new versions, and drops a list whose post was taken back', async () => {
   const state: Parameters<typeof reader>[0] = { now: community([posted('c1', post('Austen'))]), standing: 'posted' };
   const { following } = reader(state);

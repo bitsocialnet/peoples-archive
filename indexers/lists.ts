@@ -555,7 +555,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     try {
       for (const part of own?.parts ?? []) {
         const data = await kept.get(part.sha256);
-        if (!data) return { ok: false, reason: 'disk' };
+        if (!data) return { ok: false, reason: 'gone' };
         for (const book of decodePart(await unpackPart(data), part.count)) all.set(book.id, book);
       }
     } catch {

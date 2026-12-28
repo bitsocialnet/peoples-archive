@@ -386,7 +386,8 @@ export class Following {
       if (data.length !== part.bytes || (await sha256(data)) !== part.sha256) throw Error('integrity');
       return data;
     }
-    if (!entry.source) throw Error('format');
+    // Nobody else has a list that was made here.
+    if (!entry.source) throw Error(entry.local ? 'network' : 'format');
     return getPart(readPost(entry.source.content), manifest, index, { text: (cid) => this.env.network().text(cid), fetch: this.env.fetch });
   }
 
