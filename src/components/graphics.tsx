@@ -43,12 +43,16 @@ export const Icon = ({ name }: { name: IconName }) => (
   </svg>
 );
 
-// The mark is one reader holding an open book. In a private trial it also counts readers.
-const reader =
-  'M50 9a15.5 15.5 0 1 0 0 31a15.5 15.5 0 1 0 0-31ZM46.5 54C38.5 41 23.5 37 5 40L5 84C23.5 81 38.5 83 46.5 94ZM53.5 54C61.5 41 76.5 37 95 40L95 84C76.5 81 61.5 83 53.5 94Z';
-export const Mark = ({ name = 'person' }: { name?: 'person' | 'logo' }) => (
+// The logo is an A for Archive with a person standing in its door. On its own, the
+// same person counts who has a book in a private trial.
+const marks = {
+  logo: 'M35 5H65L97 95H70.1L64.1 70.5C62.18 62.66 57.9 56.5 50 56.5C42.1 56.5 37.82 62.66 35.9 70.5L29.9 95H3ZM38 37.5a12 12 0 1 0 24 0a12 12 0 1 0-24 0Z',
+  person:
+    'M50 5a15.54 15.54 0 1 0 0 31.08a15.54 15.54 0 1 0 0-31.08ZM76.03 95L68.26 63.27C65.77 53.12 60.23 45.14 50 45.14C39.77 45.14 34.23 53.12 31.74 63.27L23.97 95Z',
+};
+export const Mark = ({ name = 'person' }: { name?: keyof typeof marks }) => (
   <svg className={name} aria-hidden='true' viewBox='0 0 100 100' fill='currentColor'>
-    <path d={reader} />
+    <path d={marks[name]} />
   </svg>
 );
 // A collection has a small cloth binding with its initial, and a person a round one.

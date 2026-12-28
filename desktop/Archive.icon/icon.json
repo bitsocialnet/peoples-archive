@@ -16,8 +16,8 @@
     {
       "layers": [
         {
-          "image-name": "reader.svg",
-          "name": "reader"
+          "image-name": "doorway.svg",
+          "name": "doorway"
         }
       ],
       "shadow": {

@@ -55,7 +55,7 @@ function icon(temp: string): string[] {
       sizes.push({ size: size * scale, to: join(folder, 'icon_' + size + 'x' + size + (scale === 2 ? '@2x' : '') + '.png') });
     }
   // Apple's grid for icons before macOS 26 leaves a margin around the square.
-  draw(drawing({ side: 824, radius: 185, mark: 560 }), sizes);
+  draw(drawing({ side: 824, radius: 185, mark: 530 }), sizes);
   execFileSync('/usr/bin/iconutil', ['-c', 'icns', folder]);
   const plain = join(temp, 'Archive.icns');
   try {
