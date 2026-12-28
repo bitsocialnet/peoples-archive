@@ -64,6 +64,22 @@ const close = async () => {
   await page.locator('#modal').waitFor({ state: 'hidden' });
 };
 const shot = (name: string) => page.screenshot({ path: join(screens, `collections-${name}.png`) });
+// Waits until the browser has written a setting down, with these words in it.
+const savedAs = (tab: playwright.Page, name: string, words = '') =>
+  tab.waitForFunction(
+    ([setting, part]) =>
+      new Promise<boolean>((done) => {
+        const opening = indexedDB.open('library');
+        opening.onsuccess = () => {
+          const asked = opening.result.transaction('settings').objectStore('settings').get(setting);
+          asked.onsuccess = () => {
+            opening.result.close();
+            done(typeof asked.result === 'string' && asked.result.includes(part));
+          };
+        };
+      }),
+    [name, words],
+  );
 const finds = async (typed: string, title: string) => {
   await page.locator('#query').fill(typed);
   await page.locator('#results .book', { hasText: title }).first().waitFor();
@@ -133,19 +149,7 @@ try {
   await other.getByRole('button', { name: 'Add Project Gutenberg' }).click();
   await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
   // Its books arrive a moment after its name, and then it is kept.
-  await other.waitForFunction(
-    () =>
-      new Promise<boolean>((done) => {
-        const opening = indexedDB.open('library');
-        opening.onsuccess = () => {
-          const asked = opening.result.transaction('settings').objectStore('settings').get('catalogue-gutenberg');
-          asked.onsuccess = () => {
-            opening.result.close();
-            done(!!asked.result);
-          };
-        };
-      }),
-  );
+  await savedAs(other, 'catalogue-gutenberg');
   await alone.route('**/manifest.json', (route) => route.abort());
   await other.reload({ waitUntil: 'domcontentloaded' });
   await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
@@ -162,6 +166,46 @@ try {
   await other.locator('.home').getByRole('button', { name: 'Add a collection', exact: true }).click();
   assert.equal(await other.getByLabel('A link to books').inputValue(), '');
   await alone.close();
+
+  // Two tabs at once. Each shows what the other did, and neither undoes it. In the second round they
+  // don't hear from each other, as when both save at the same moment, and still nothing gets lost.
+  for (const hears of [true, false]) {
+    const both = await browser.newContext();
+    if (!hears) await both.addInitScript(() => Object.assign(BroadcastChannel.prototype, { postMessage: () => {} }));
+    const [first, second] = [await both.newPage(), await both.newPage()];
+    const uses = (tab: playwright.Page, name: string) => tab.getByRole('switch', { name: 'Search ' + name });
+    for (const tab of [first, second]) {
+      tab.setDefaultTimeout(15_000);
+      await tab.goto(baseUrl + '#collections', { waitUntil: 'domcontentloaded' });
+      await uses(tab, 'Internet Archive').waitFor();
+    }
+    const add = () => first.getByRole('button', { name: 'Add Project Gutenberg' }).click();
+    if (hears) {
+      await add();
+      await uses(second, 'Project Gutenberg').waitFor();
+      await uses(second, 'Internet Archive').click();
+    } else {
+      await uses(second, 'Internet Archive').click();
+      await savedAs(second, 'lists', '"on":false');
+      await add();
+    }
+    // The first one now shows both, whichever way it learned about the second.
+    await first.getByRole('switch', { name: 'Search Internet Archive', checked: false }).waitFor();
+    await savedAs(first, 'lists', '"key":"gutenberg"');
+    await first.reload({ waitUntil: 'domcontentloaded' });
+    await uses(first, 'Project Gutenberg').waitFor();
+    await first.getByRole('switch', { name: 'Search Internet Archive', checked: false }).waitFor();
+    // Whoever removes one also removes it from the other.
+    if (hears) {
+      await first.getByRole('button', { name: 'More about Project Gutenberg' }).click();
+      await first.getByRole('button', { name: 'Remove', exact: true }).click();
+      await first.getByRole('button', { name: 'Remove collection' }).click();
+      await uses(second, 'Project Gutenberg').waitFor({ state: 'detached' });
+    }
+    await both.close();
+  }
+  console.log('Two tabs · each keeps what the other did, also when both save at once');
+
   // A report goes to whoever can do something about it.
   const reported = async (title: string, words: string) => {
     await page.locator('#results .book', { hasText: title }).first().click();

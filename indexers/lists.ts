@@ -118,10 +118,13 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
       },
     });
   }
-  start(saved: { lists?: string; connections?: string; talk?: string }): void {
+  private connect(saved: string): void {
     try {
-      if (saved.connections) this.connected = readConnections(JSON.parse(saved.connections), this.connected);
+      this.connected = readConnections(JSON.parse(saved), this.connected);
     } catch {}
+  }
+  start(saved: { lists?: string; connections?: string; talk?: string }): void {
+    if (saved.connections) this.connect(saved.connections);
     this.following.load(saved.lists);
     this.talk.load(saved.talk);
     this.arrange();
@@ -130,6 +133,17 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     };
     check();
     this.checks = setInterval(check, AGAIN);
+  }
+  // The app is also open somewhere else, and this was saved there.
+  reload(name: 'lists' | 'connections' | 'talk', saved: string): void {
+    if (name === 'lists') this.following.load(saved);
+    else if (name === 'talk') this.talk.load(saved);
+    else {
+      this.connect(saved);
+      this.disconnect();
+    }
+    this.arrange();
+    void this.findTalked();
   }
 
   private async use<T>(work: (network: Asking) => Promise<T>): Promise<T> {

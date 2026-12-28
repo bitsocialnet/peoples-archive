@@ -95,9 +95,13 @@ export class Following {
       this.entries = first;
     }
   }
+  // What is saved.
+  get text(): string {
+    return JSON.stringify(this.entries);
+  }
   // Whether the lists were saved too. Most changes don't wait for that.
   private async commit(): Promise<boolean> {
-    const saving = (async () => this.env.save(JSON.stringify(this.entries)))();
+    const saving = (async () => this.env.save(this.text))();
     this.env.changed();
     return saving.then(
       () => true,

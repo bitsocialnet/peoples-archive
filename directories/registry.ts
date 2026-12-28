@@ -152,10 +152,13 @@ export class DirectoryRegistry {
     return this.env.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
+  // Also for what another tab saved while this one was open.
   load(savedText?: string): void {
     if (savedText) {
       try {
         const parsed = JSON.parse(savedText) as Partial<SavedState>;
+        this.subscriptions.clear();
+        this.votes.clear();
         if (Array.isArray(parsed.sources) && parsed.sources.length) {
           const valid = parsed.sources.filter(
             (s) => s && typeof s.id === 'string' && isDirectoryCode(s.namespace) && (s.id === BUILT_IN_SOURCE.id || isHttpsBase(s.baseUrl)),
@@ -163,6 +166,8 @@ export class DirectoryRegistry {
           const normalized = valid.map((s) => (s.id === BUILT_IN_SOURCE.id ? { ...BUILT_IN_SOURCE, enabled: s.enabled } : s));
           const hasBuiltIn = normalized.some((s) => s.id === BUILT_IN_SOURCE.id);
           this.sources = hasBuiltIn ? normalized : [BUILT_IN_SOURCE, ...normalized];
+          for (const known of [this.defaults, this.snapshots])
+            for (const key of known.keys()) if (!this.sources.some((s) => key === s.id || key.startsWith(s.id + ':'))) known.delete(key);
         }
         if (parsed.defaults && typeof parsed.defaults === 'object') {
           for (const [id, def] of Object.entries(parsed.defaults)) {
@@ -204,7 +209,8 @@ export class DirectoryRegistry {
     void this.recomputeContests();
   }
 
-  private persist(): void {
+  // What is saved.
+  get text(): string {
     const state: SavedState = {
       sources: this.sources,
       defaults: Object.fromEntries(this.defaults),
@@ -215,7 +221,10 @@ export class DirectoryRegistry {
       passChainId: this.passChainId,
       passRpcUrl: this.passRpcUrl,
     };
-    void Promise.resolve(this.env.save(JSON.stringify(state))).catch(() => {});
+    return JSON.stringify(state);
+  }
+  private persist(): void {
+    void Promise.resolve(this.env.save(this.text)).catch(() => {});
     this.env.changed();
   }
 

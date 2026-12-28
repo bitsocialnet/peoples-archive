@@ -4,7 +4,7 @@ import { MAX_NAME } from '../../profiles/profile.ts';
 import { isPrivateKey, keyFile, newPrivateKey, publicKeyOf, readKeyFile } from '../../talk/key.ts';
 import type { Writer } from '../../talk/key.ts';
 import type { Browser, Me } from '../bridge.ts';
-import { keepSetting } from './saved.ts';
+import { saveSetting } from './tabs.ts';
 
 type Saved = Writer & { kept: boolean };
 type Env = { saved?: string; changed: () => void; saveAs: (data: Blob, name: string) => void };
@@ -18,12 +18,17 @@ function read(saved = ''): Saved | null {
   }
 }
 
-export function openMe({ saved, changed, saveAs }: Env): { view: () => Me | null; writer: () => Writer | undefined; actions: Browser['me'] } {
+export function openMe({ saved, changed, saveAs }: Env): {
+  view: () => Me | null;
+  writer: () => Writer | undefined;
+  load: (saved: string) => void;
+  actions: Browser['me'];
+} {
   let now = read(saved);
   // It counts only once this browser has written it down.
   const set = async (next: Saved | null): Promise<boolean> => {
     try {
-      await keepSetting('me', next ? JSON.stringify(next) : '');
+      await saveSetting('me', next ? JSON.stringify(next) : '');
     } catch {
       return false;
     }
@@ -39,6 +44,9 @@ export function openMe({ saved, changed, saveAs }: Env): { view: () => Me | null
   };
   return {
     view: () => now && { key: now.key, name: now.name, kept: now.kept },
+    load: (text) => {
+      now = read(text);
+    },
     writer: () => (now?.kept ? { name: now.name, key: now.key, privateKey: now.privateKey } : undefined),
     actions: {
       create: async (typed) => {
