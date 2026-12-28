@@ -131,7 +131,7 @@ async function pickBooks(parent: BrowserWindow, folder: boolean): Promise<Found 
   if (canceled || !filePaths[0]) return false;
   if (!folder) {
     const found = await Promise.all(filePaths.map(async (path) => booksInFile(path, new Uint8Array(await readFile(path)))));
-    return { books: found.flatMap((f) => f.books), skipped: found.reduce((n, f) => n + f.skipped, 0), name: found[0].name };
+    return { books: found.flatMap((f) => f.books), skipped: found.reduce((n, f) => n + f.skipped, 0), name: (found.find((f) => f.books.length) ?? found[0]).name };
   }
   const [root] = filePaths;
   const isBook = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;

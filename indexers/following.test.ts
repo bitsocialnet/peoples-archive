@@ -97,7 +97,8 @@ test('lists can be added, ordered, turned off and removed, the built-in one too'
   const offer = await following.look('home');
   assert.deepEqual([offer.title, offer.lists.length, offer.lists[0].known], ['Home', 1, false]);
   assert.equal(following.add(key), true);
-  assert.equal(following.add(key), false);
+  // A second click is no mistake, and adds nothing.
+  assert.equal(following.add(key), true);
   await settle(following);
   assert.deepEqual(keys(following), [BUILT_IN, key]);
   assert.equal(following.move(key, 0), true);

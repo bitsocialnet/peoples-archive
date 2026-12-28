@@ -238,14 +238,20 @@ export async function more(): Promise<void> {
   const { key, rows, total } = app().found;
   if (!shown.searched || rows.length >= Math.min(total, ROW_LIMIT)) return;
   asking = key;
-  const result = await bridge.search({ ...question(shown), offset: rows.length }).catch(() => false as const);
-  if (asking !== key) return;
-  asking = '';
-  if (!result) return;
-  // Books that have moved down since the last page are here already.
+  // Books that have moved down since the last page are here already. A page of nothing else is passed over.
   const here = new Set(rows.map(({ id }) => id));
-  const next = result.rows.filter(({ id }) => !here.has(id));
-  if (!next.length) return;
+  let offset = rows.length;
+  let next: PublicBook[] = [];
+  let result: Awaited<ReturnType<Bridge['search']>>;
+  do {
+    result = await bridge.search({ ...question(shown), offset }).catch(() => false as const);
+    if (asking !== key) return;
+    if (!result) break;
+    offset += result.rows.length;
+    next = result.rows.filter(({ id }) => !here.has(id));
+  } while (result.rows.length && !next.length);
+  asking = '';
+  if (!result || !next.length) return;
   commit({ found: { ...app().found, rows: [...rows, ...next.map((book) => publicRow(book, shown.library.lists))], total: result.total } });
 }
 
