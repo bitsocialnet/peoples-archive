@@ -18,13 +18,16 @@
   <a href="#research">Research</a>
 </p>
 
+> [!WARNING]
+> **Pre-release (alpha) — under active development.** This project has not launched yet. There is no public community, hosted web app, signed installer, or deployed `CPASS` contract yet, and formats or settings may still change. See [What is missing](#what-is-missing) and the [roadmap](roadmap.md).
+
 **What happens to the books when a library disappears?** Start the trial in the app and it happens in front of you. First Editions publishes a catalogue, shares *Frankenstein* and shuts down for good. Its name stays in the list. So does the book, because another library kept a copy. Find it, check it against its signed record and read it offline.
 
 [![People’s Archive showing three covers. The 1818 Frankenstein is selected, with two indexers listing it, its file size, a BitTorrent download button and the first reader’s message.](docs/readme/covers.webp)](#try-it-on-a-mac)
 
 People’s Archive is a desktop app for finding, checking and keeping books. Independent indexers publish the catalogues. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. Readers talk about the books in ordinary [Bitsocial](https://bitsocial.net) communities.
 
-**Early preview.** The Mac app and the web app search 1.39 million public-domain books and download them. Both can add book lists from any Bitsocial community, and read and write messages about books there. The Mac app can also host your profile. Those parts are tested on private networks only: there is no public community of ours yet, the web app is not online, and there is no installer.
+**What works today.** The Mac app and the web app search 1.39 million public-domain books and download them. Both can add book lists from any Bitsocial community, browse decentralized BSIP-19 directories and sharded open-access collections, publish or continue catalogues, and read and write messages about books. The Mac app can also host your profile. Those network features are tested on private networks only so far.
 
 ## 1.39 Million Books to Start With
 
