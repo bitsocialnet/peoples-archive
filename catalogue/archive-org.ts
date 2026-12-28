@@ -54,7 +54,7 @@ type Page = { items: Item[]; total: number; cursor?: string };
 export const query = (from: number, to: number) =>
   `mediatype:texts AND possible-copyright-status:NOT_IN_COPYRIGHT AND format:"Archive BitTorrent" AND year:[${from} TO ${to}]`;
 
-async function page(params: Record<string, string>): Promise<Page> {
+export async function page(params: Record<string, string>): Promise<Page> {
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(SCRAPE + '?' + new URLSearchParams(params), {

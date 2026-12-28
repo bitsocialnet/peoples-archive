@@ -22,6 +22,20 @@ The third rule matters. The archive's year is sometimes that of the first volume
 
 **These rules reduce mistakes. They do not prove that every book is free to share.** Other countries have other rules, and a wrong year with nothing to contradict it still gets through.
 
+## Project Gutenberg
+
+```sh
+corepack yarn catalogue:gutenberg   # Fetch and build it. About a minute, 2 MB.
+```
+
+The app suggests a second collection of 30,570 books from [Project Gutenberg](https://www.gutenberg.org), as the Internet Archive keeps them. Unlike gutenberg.org, archive.org lets a web page read them, and each has a torrent.
+
+- Only books with Gutenberg's own note, “Public domain in the USA.”, are listed. Gutenberg also offers books that are still in copyright, with their authors' permission.
+- About 24,000 books at the archive have no such note, so they are left out too.
+- Books that the record files under erotica are left out, because the app suggests this list to everybody. There were 37.
+
+It goes to `local/catalogue/gutenberg`, and both builds include it if it is there. The reader decides whether to add it.
+
 ## Format
 
 `peoples-archive/catalogue/3` and `peoples-archive/catalogue/4` suit a list of three books or of millions. The built-in catalogue uses `catalogue/3`, and every list that an [indexer](../indexers/README.md) posts uses `catalogue/3` (for BitTorrent-backed items) or `catalogue/4` (adding open-access HTTPS file locators, optional file SHA-256 digests, and DOIs). `peoples-archive/index/1`, which the private trial uses, is older and stops at 256.
@@ -38,7 +52,7 @@ corepack yarn catalogue:import arxiv feed.xml local/arxiv
 corepack yarn catalogue:import doab doab.csv local/doab
 ```
 
-Use `--shard-by size|language|year` and `--shard-size <n>` to split large datasets into independently verifiable shards (`collection.json` + per-shard `manifest.json` and `.part` files) that load smoothly on both Mac and web. Readers can open any hosted `collection.json` or mirrored `manifest.json` directly inside the app via **Indexers → Browse collection** and subscribe only to the shards they want.
+Use `--shard-by size|language|year` and `--shard-size <n>` to split large datasets into independently verifiable shards (`collection.json` + per-shard `manifest.json` and `.part` files) that load smoothly on both Mac and web. Readers can open any hosted `collection.json` or mirrored `manifest.json` directly in the app with **Add a collection**, and add only the shards they want.
 
 **The manifest** is a small JSON file that names the parts.
 
