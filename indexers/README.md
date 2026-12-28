@@ -1,6 +1,8 @@
-# Run your own indexer
+# Share a collection
 
-An indexer is anyone who publishes a list of books. You don't need a server or an account. You make a list on your computer and post it in a [Bitsocial](https://bitsocial.net) community. Readers who add you see your books in their searches, next to everyone else's.
+A collection is a list of books. You don't need a server or an account to share one. **The app does it for you:** open **Collections**, add your books, then choose **Share with others** in the collection's menu. It posts the collection in a [Bitsocial](https://bitsocial.net) community, and readers who add it see your books in their searches.
+
+This guide is for doing the same from the command line, for large collections, and for covers. The commands and the code call whoever shares a collection an *indexer*.
 
 You need [Node.js](https://nodejs.org) 24.2 or later and a copy of this repository:
 
@@ -67,11 +69,11 @@ The tool checks that website first. Add `--at` more than once to name several co
 corepack yarn indexer post ~/my-list --to community-name.bso --ipfs http://127.0.0.1:5001/api/v0
 ```
 
-In the Mac app, **Publish a list** and **Continue list** can also pin large catalogues to the built-in Kubo node automatically.
+The Mac app can do this too, under **Large collections** when you share one.
 
-## Mirror or continue an existing indexer
+## Copy a collection, or bring one back
 
-Inside the app (**Indexers**), every followed list has **Mirror** (exports the verified `manifest.json`, `.part`, and `.covers` files as a static folder on Mac or a `.zip` in the browser) and **Continue list** (republishes your cached copy under your own signing key, preserving part SHA-256 digests so existing readers reuse their cached parts).
+In the app, the menu of every collection has **Download a copy**. It saves the verified `manifest.json`, `.part` and `.covers` files as a folder on a Mac, or as a `.zip` in the browser. When whoever shared a collection is gone, **Bring it back** posts your copy again under your own key. The parts keep their SHA-256 digests, so readers who have them don't download them again.
 
 From the command line:
 
@@ -80,9 +82,9 @@ corepack yarn indexer mirror community-name.bso "Early comics" ~/mirror-folder
 corepack yarn indexer continue ~/mirror-folder --to community-name.bso --at https://your-mirror.example/comics/
 ```
 
-## Browse sharded collections and HTTPS mirrors directly
+## Share it as a link
 
-You can also serve a sharded `collection.json` (built with `corepack yarn catalogue:import --shard-by ...`) or a mirrored `manifest.json` folder over any HTTPS host with CORS enabled (`access-control-allow-origin: *`). Readers open **Indexers → Browse collection**, paste the URL, pick which shards to follow (for example by language or year), and add them directly. Every shard manifest and `.part` file is verified by SHA-256 before indexing, and can still be mirrored or continued later.
+You don't need a community for this. Serve a sharded `collection.json` (built with `corepack yarn catalogue:import --shard-by ...`) or a mirrored `manifest.json` folder over any HTTPS host with CORS enabled (`access-control-allow-origin: *`). Readers paste the address into **Add a collection** and pick the parts they want, for example by language or year. Every shard manifest and `.part` file is verified by SHA-256 before indexing, and can still be copied or shared again later.
 
 ## 4. Change it
 
@@ -102,7 +104,7 @@ bitsocial community edit your-community.bso --suggested.uiType books
 
 ## How people add you
 
-Give them the community's address and your indexer key. In the app they open **Indexers**, choose **Add an indexer**, and enter the address. The app shows the key next to each list, so they can tell yours from an imitation. A link to `#indexers/<address>` in any copy of the web app opens that dialog.
+Give them the community's address and your indexer key. In the app they choose **Add a collection** and enter the address. Under **Check who shared these** the app shows the key behind each collection, so they can tell yours from an imitation. A link to `#collections/<address>` in any copy of the web app opens that dialog.
 
 ## Before you start
 

@@ -36,4 +36,4 @@ Readers only find your copy if they know its address, so share it wherever they 
 - Your host sees who visits, and may receive complaints about what the list names. The included list only has books that the Internet Archive marks as out of copyright in the United States. The rules in your country may differ.
 - To update your copy, replace all files with a newer folder. Upload `index.html`, `files.json` and `service.js` last. Readers get the new version the next time they open your site.
 - To check a copy that you got from someone else, compare it with a copy you trust. The app checks the list of books by itself, but nothing checks the program for you.
-- To offer a different list of books, replace the folder `catalogue`, or leave it out and tell your readers which indexers to add.
+- To offer a different list of books, replace the folder `catalogue`, or leave it out and tell your readers which collections to add.

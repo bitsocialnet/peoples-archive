@@ -2,9 +2,9 @@
 
 What the first public version contains, what is built, and what each part waits on. Update this file in the change that finishes or reshapes an item.
 
-Last reviewed December 27, 2026.
+Last reviewed December 28, 2026.
 
-**Launch means the Mac app and the web app together, as a beta.** Anyone can search, download and read. People with the Mac app can also host a profile of their own, with no email and no company. Directories and a pass of our own come with it.
+**Launch means the Mac app and the web app together, as a beta.** Anyone can search, download and read. People with the Mac app can also host a profile of their own, with no email and no company. Topics that readers vote on, with a pass of our own, stay hidden until the pass exists.
 
 **This project does not depend on Bitsocial Forge.** Forge is a company and has to comply with takedowns. None of its services is used here, not even as a default, and nothing we set up for this project runs on its servers or accounts.
 
@@ -13,8 +13,11 @@ Last reviewed December 27, 2026.
 | Part | What it does | State | Waits on |
 | --- | --- | --- | --- |
 | Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | **Built.** [1,394,226 books](catalogue/README.md), included in both apps | |
-| Public indexers | Add, order, turn off and remove book lists from any Bitsocial community, including the built-in one | **Built** in both apps, with [a tool and a guide](indexers/README.md) for publishers. Tested on a private network | The first public community, which needs Tom's approval |
-| Whether a community fits | Say if it is made for book lists, before anyone adds or posts one | **Built** in both apps and the tool. It never blocks one | |
+| Add a collection | One box that takes a link, a file or a community address. The books are in the search at once, with no name and no account | **Built** in both apps, for torrents, folders, single books, OPDS, OpenAlex, arXiv, DOAB and Gutenberg lists | |
+| A suggested collection | [Project Gutenberg](catalogue/README.md#project-gutenberg), one click away | **Built.** 30,570 books | |
+| Plain words | No protocol names, keys or hashes on screen until somebody opens the technical details. `test:collections` checks this | **Built** in both apps | |
+| Shared collections | Post one in any Bitsocial community, and add, order, turn off and remove those of others, including the built-in one | **Built** in both apps, with [a tool and a guide](indexers/README.md) for large ones. Tested on a private network | The first public community, which needs Tom's approval |
+| Whether a community fits | Say if it is made for something else, before anyone adds it or posts a list there | **Built** in both apps and the tool. It never blocks one | |
 | Downloads and sharing | PDF, plain text, EPUB, DjVu, MOBI, comics and more, from readers or from archive.org | **Built** in both apps. Not yet tested with outside readers | |
 | Covers | Linked from archive.org, with a designed one when there is none | **Built.** No picture is stored in this project | |
 | Works offline, and can be copied | Install the web app, save the whole site, host a mirror | **Built.** [Mirror guide](MIRROR.md) | A domain, and publishing |
@@ -23,11 +26,11 @@ Last reviewed December 27, 2026.
 | Pages hosted at home, in browsers | Seeders with a public address pass them on | Software exists. [How it works](profiles/README.md#in-a-browser) | Several people who run a seeder, none of them on Forge servers |
 | Writing about books | Messages and replies on a book's page, in any community that the reader adds | **Built** in both apps. Tested on a private network, in the engines of Chrome, Safari and Firefox | The first public community |
 | A name in the web app | A key that the person makes on their first message, and keeps in a file. The Mac app can turn it into a profile | **Built** | |
-| Directories ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Decentralized starter slots (`/books/`, `/textbooks/`, `/papers/`, `/comics/`, `/reference/`), top-3 list merging, change-of-winner notices, and optional pluggable BSIP-19 Format 1 HTTPS sources (no `bitsocialnet/lists` GitHub repo required) | **Built** in both apps, with shipped local slots, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities (and optional `bitsocialnet/lists` mirror if desired) |
-| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 `Ballot` signing, and live `@bitsocial/pubsub-voting` gossipsub tallies & nominations over the Bitsocial node | **Built** in both apps (configurable contract/RPC for testnet/mainnet; verified in two-peer pubsub tests) | Tom deploys the MintPass `CPASS` contract (see [proposals.md](research/proposals.md#3-the-peoples-archive-pass)), adds a mint page, and finalizes BSIP-19 tally rules (Decision 4) |
-| Taking over an indexer & in-app publishing | Publish lists from folders, `.torrent` files, or open-access feeds; export verified mirrors; continue any offline indexer under your own key (with Kubo IPFS pinning on Mac) | **Built** in both apps and `corepack yarn indexer` | |
-| Open-access catalogues & sharding | `catalogue/4` direct open-access HTTPS locators with SHA-256 & DOI search, sharded collections (`collection.json`), in-app **Browse collection** shard picker, and importers for Gutenberg, OPDS 1.2/2.0, OpenAlex, arXiv, and DOAB | **Built** in both apps and `corepack yarn catalogue:import` | |
-| Reports and rules | Report one listing to its indexer’s community, and a short policy for our defaults | **Report flow built** in both apps; policy waits on review | Legal advice on the policy |
+| Topics ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Decentralized starter slots (`/books/`, `/textbooks/`, `/papers/`, `/comics/`, `/reference/`), top-3 list merging, change-of-winner notices, and optional pluggable BSIP-19 Format 1 HTTPS sources (no `bitsocialnet/lists` GitHub repo required) | **Built** in both apps, out of sight until a topic has a collection in it, with shipped local slots, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities (and optional `bitsocialnet/lists` mirror if desired) |
+| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 `Ballot` signing, and live `@bitsocial/pubsub-voting` gossipsub tallies & nominations over the Bitsocial node | **Built** in both apps, with **Vote** shown only once a pass contract is set (configurable contract/RPC for testnet/mainnet; verified in two-peer pubsub tests) | Tom deploys the MintPass `CPASS` contract (see [proposals.md](research/proposals.md#3-the-peoples-archive-pass)), adds a mint page, and finalizes BSIP-19 tally rules (Decision 4) |
+| Bringing a collection back | Download a verified copy of any collection, and share it again under your own key when whoever shared it is gone (with Kubo IPFS pinning on Mac) | **Built** in both apps and `corepack yarn indexer` | |
+| Open-access catalogues & sharding | `catalogue/4` direct open-access HTTPS locators with SHA-256 & DOI search, sharded collections (`collection.json`) whose parts can be picked in **Add a collection**, and importers for Gutenberg, OPDS 1.2/2.0, OpenAlex, arXiv, and DOAB | **Built** in both apps and `corepack yarn catalogue:import` | |
+| Reports and rules | Report one book to the community that its collection came from, and a short policy for our defaults | **Report flow built** in both apps; policy waits on review | Legal advice on the policy |
 | Installers | A signed Mac app, then Windows and Linux | Not started | An Apple Developer ID |
 
 ## Rules we have settled
@@ -70,7 +73,7 @@ Last reviewed December 27, 2026.
 ### Moderation
 
 - A community moderates the lists posted in it. This works today, but it removes a whole list, not one book.
-- **Report this listing** goes to the indexer that published it and to the moderators of the community it came from.
+- **Report a problem** on a book goes to whoever shared its collection and to the moderators of the community it came from.
 - An indexer removes one book by publishing a new version with that book marked as withdrawn. The app then hides it. This works today.
 - We publish a short policy for what we choose ourselves: the slots, the first rankings, and any community or indexer we run. It says how to report a listing, ask for a removal and appeal. Tom takes this to a lawyer before launch.
 - Also for the lawyer: Google's scans open with a page that asks for non-commercial use and for the notice to stay in place. The app does not change the files.
