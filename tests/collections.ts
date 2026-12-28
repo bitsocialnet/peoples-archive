@@ -124,6 +124,18 @@ try {
   await row('Project Gutenberg').getByRole('button', { name: 'Add Project Gutenberg' }).click();
   await page.getByRole('switch', { name: 'Search Project Gutenberg' }).waitFor();
   await finds('moonstone', 'The Moonstone');
+  // It stays when the site is gone, also for someone who only uses this one.
+  const alone = await browser.newContext();
+  const other = await alone.newPage();
+  other.setDefaultTimeout(15_000);
+  await other.goto(baseUrl + '#collections', { waitUntil: 'domcontentloaded' });
+  await other.getByRole('switch', { name: 'Search Internet Archive' }).click();
+  await other.getByRole('button', { name: 'Add Project Gutenberg' }).click();
+  await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
+  await alone.route('**/manifest.json', (route) => route.abort());
+  await other.reload({ waitUntil: 'domcontentloaded' });
+  await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
+  await alone.close();
 
   // A link that leads nowhere, then one to a folder with two parts.
   await page.locator('#nav [data-value=collections]').click();

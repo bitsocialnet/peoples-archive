@@ -105,12 +105,13 @@ export async function openLibrary(): Promise<Bridge> {
     directories: directories.view(),
   });
   worker.addEventListener('error', () => lists.stopped(false));
-  let remembered = false;
+  const comesWith = new Map([...(builtIn ? [[BUILT_IN, builtIn] as const] : []), ...others]);
+  const remembered = new Set<string>();
   worker.addEventListener('message', ({ data }: MessageEvent<FromSearch>) => {
     lists.receive(data);
-    if (remembered || !builtIn || !('event' in data) || data.event !== 'progress' || data.list !== BUILT_IN || !data.ready) return;
-    remembered = true;
-    void remember(builtIn, others);
+    if (!('event' in data) || data.event !== 'progress' || !data.ready || remembered.has(data.list)) return;
+    remembered.add(data.list);
+    void remember(data.list, comesWith);
   });
   lists.start({ lists: saveds, connections, talk });
   directories.load(savedDirs);

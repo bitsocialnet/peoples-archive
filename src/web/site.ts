@@ -1,6 +1,6 @@
 // The website as something the reader can keep: a copy that opens without a
 // connection, and a zip that anyone can put online again.
-import { readManifest } from '../../catalogue/format.ts';
+import { BUILT_IN, readManifest } from '../../catalogue/format.ts';
 import { zip } from '../lib/zip.ts';
 import type { Packed } from '../lib/zip.ts';
 import { cached, forgetOthers } from './cached.ts';
@@ -39,21 +39,29 @@ async function comes(base: string, name: string): Promise<Included | undefined> 
   const manifest = isManifest(found) ? found : last;
   return manifest ? { manifest, base } : undefined;
 }
-export const included = (): Promise<Included | undefined> => comes(catalogue, 'catalogue');
+const settingOf = (key: string) => (key === BUILT_IN ? 'catalogue' : 'catalogue-' + key);
+export const included = (): Promise<Included | undefined> => comes(catalogue, settingOf(BUILT_IN));
 // Lists that come with the site and wait until the reader adds them. Their address here is also their key.
 const offered = ['gutenberg'];
 export async function extras(): Promise<Map<string, Included>> {
-  const found = await Promise.all(offered.map(async (key) => [key, await comes(`${catalogue}${key}/`, 'catalogue-' + key)] as const));
+  const found = await Promise.all(offered.map(async (key) => [key, await comes(`${catalogue}${key}/`, settingOf(key))] as const));
   return new Map(found.flatMap(([key, list]) => (list ? [[key, list] as const] : [])));
 }
-// Called once some of its books have arrived. Until then, the last one is worth more.
-export async function remember(list: Included, others: ReadonlyMap<string, Included>): Promise<void> {
-  const last = await setting('catalogue');
-  await keepSetting('catalogue', list.manifest).catch(() => {});
-  for (const [key, { manifest }] of others) await keepSetting('catalogue-' + key, manifest).catch(() => {});
-  // Once the current list has been used, older ones only take up space.
-  if (last === list.manifest)
-    await forgetOthers(new Set([list, ...others.values()].flatMap(({ manifest, base }) => filesOf(manifest).map(({ name }) => base + name)))).catch(() => {});
+// Called for a list once some of its own books have arrived. Until then, the last one is worth more.
+export async function remember(key: string, lists: ReadonlyMap<string, Included>): Promise<void> {
+  const list = lists.get(key);
+  if (!list) return;
+  const last = await setting(settingOf(key));
+  await keepSetting(settingOf(key), list.manifest).catch(() => {});
+  if (last !== list.manifest) return;
+  // Once the current list has been used, older ones only take up space. Another list may still need its last one.
+  const needed = await Promise.all(
+    [...lists].map(async ([other, { manifest, base }]) => {
+      const kept = await setting(settingOf(other));
+      return [manifest, ...(kept && isManifest(kept) ? [kept] : [])].flatMap((text) => filesOf(text).map(({ name }) => base + name));
+    }),
+  );
+  await forgetOthers(new Set(needed.flat())).catch(() => {});
 }
 
 // Keeps the app itself. The browser looks for a new version each time it opens.
