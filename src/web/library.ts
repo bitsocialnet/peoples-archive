@@ -82,6 +82,7 @@ export async function openLibrary(): Promise<Bridge> {
     sync: {
       follow: (address) => lists.followCommunity(address),
       unfollow: (address) => lists.unfollowCommunity(address),
+      drop: (key) => lists.drop(key),
     },
     changed: update,
   });

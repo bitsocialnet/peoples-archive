@@ -204,14 +204,15 @@ export class Following {
     const clean = url.endsWith('/') ? url : url + '/';
     return !!this.entry('direct:' + clean);
   }
-  async followCommunity(address: string, limit = 8): Promise<{ added: number; followed: number; total: number; community: string; title: string }> {
+  // `keys` are the lists that this added.
+  async followCommunity(address: string, limit = 8): Promise<{ added: number; keys: string[]; followed: number; total: number; community: string; title: string }> {
     const offer = await this.look(address);
-    let added = 0;
+    const keys: string[] = [];
     let rebound = false;
     for (const item of offer.lists.slice(0, limit)) {
       const existing = this.entry(item.key);
       if (!existing) {
-        if (this.add(item.key)) added++;
+        if (this.add(item.key)) keys.push(item.key);
       } else if (existing.source && existing.source.community !== offer.key) {
         const offered = this.offered.get(item.key);
         if (offered) {
@@ -228,7 +229,7 @@ export class Following {
       const entry = this.entry(item.key);
       return !!entry?.on && entry.source?.community === offer.key;
     }).length;
-    return { added, followed, total: offer.lists.length, community: offer.key, title: offer.title };
+    return { added: keys.length, keys, followed, total: offer.lists.length, community: offer.key, title: offer.title };
   }
   async coverPackBytes(key: string, pack: Pack): Promise<Uint8Array<ArrayBuffer>> {
     const post = this.entry(key)?.source?.content;

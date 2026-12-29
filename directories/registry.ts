@@ -122,8 +122,11 @@ const isHttpsBase = (v: string): boolean => {
 };
 
 export type SubscriptionSync = {
-  follow: (address: string) => Promise<{ followed?: number } | unknown>;
+  // Gives how many of its lists are followed now, and which ones this added.
+  follow: (address: string) => Promise<{ followed?: number; keys?: string[] } | void>;
   unfollow: (address: string) => Promise<unknown>;
+  // Drops one list.
+  drop: (key: string) => unknown;
 };
 
 export class DirectoryRegistry {
@@ -409,16 +412,14 @@ export class DirectoryRegistry {
     return out;
   }
 
-  // How many lists this added, or nothing if none of these could be followed.
-  private async followAny(targets: readonly string[]): Promise<number | undefined> {
-    if (!this.env.sync) return 0;
+  // The lists that this added, or nothing if none of these could be followed.
+  private async followAny(targets: readonly string[]): Promise<string[] | undefined> {
+    if (!this.env.sync) return [];
     for (const target of targets) {
       try {
         const res = await this.env.sync.follow(target);
-        if (res && typeof res === 'object' && 'followed' in res && typeof res.followed === 'number' && res.followed <= 0) {
-          continue;
-        }
-        return res && typeof res === 'object' && 'added' in res && typeof res.added === 'number' ? res.added : 0;
+        if (res?.followed !== undefined && res.followed <= 0) continue;
+        return res?.keys ?? [];
       } catch {}
     }
     return undefined;
@@ -480,7 +481,8 @@ export class DirectoryRegistry {
       // off or chosen something else, and then that counts.
       const now = this.subscriptions.get(key);
       if (!now?.autoSwitch || now.acknowledgedRevision >= snapshot.revision || now.subscribedAddresses.join() !== previous.join()) {
-        if (added) await this.unfollowUnused(key, snapshot, [winnerNorm], new Set(now?.subscribedAddresses));
+        // The reader may have had other lists from there already. Those stay.
+        if (!now?.subscribedAddresses.includes(winnerNorm) && !this.isAddressUsedByOtherSlot(key, winnerNorm)) for (const list of added) this.env.sync.drop(list);
         continue;
       }
       now.previousAddress = now.acknowledgedWinner;

@@ -272,6 +272,7 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
       unfollow: async (address) => {
         followed.delete(address);
       },
+      drop: () => {},
     },
     changed: () => {},
   });
@@ -339,6 +340,7 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
       unfollow: async (address) => {
         capped.delete(address);
       },
+      drop: () => {},
     },
     changed: () => {},
   });
@@ -369,19 +371,25 @@ test('an automatic switch goes by what another tab saves in the middle of it', a
   const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
   const newer = ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5));
   // `meanwhile` is what another tab does while this one waits for the network.
-  const switching = async (meanwhile: (other: DirectoryRegistry) => void) => {
-    const followed = new Set(['sci-a.bso']);
+  // Each list is named after its community. `before` are the ones that the reader already had.
+  const switching = async (meanwhile: (other: DirectoryRegistry) => void, before: string[] = []) => {
+    const followed = new Set(['sci-a.bso', ...before]);
     const other = new DirectoryRegistry({ save: () => {}, changed: () => {} });
     const reg: DirectoryRegistry = new DirectoryRegistry({
       save: () => {},
       sync: {
         follow: (address) => {
-          followed.add(address);
+          const keys = [address, address + '/2'].filter((key) => !followed.has(key));
+          for (const key of keys) followed.add(key);
           meanwhile(other);
           reg.load(other.text);
-          return Promise.resolve({ added: 1, followed: 1 });
+          return Promise.resolve({ followed: 2, keys });
         },
-        unfollow: (address) => Promise.resolve(followed.delete(address)),
+        unfollow: (address) => {
+          for (const key of followed) if (key.startsWith(address)) followed.delete(key);
+          return Promise.resolve();
+        },
+        drop: (key) => followed.delete(key),
       },
       changed: () => {},
     });
@@ -394,7 +402,7 @@ test('an automatic switch goes by what another tab saves in the middle of it', a
     const { subscribedAddresses, previousAddress, autoSwitch } = reg.view().slots.find((s) => s.code === 'books')!.subscription!;
     return { followed: [...followed], subscribedAddresses, previousAddress, autoSwitch };
   };
-  const switched = { followed: ['sci-b.bso'], subscribedAddresses: ['sci-b.bso'], previousAddress: 'sci-a.bso', autoSwitch: true };
+  const switched = { followed: ['sci-b.bso', 'sci-b.bso/2'], subscribedAddresses: ['sci-b.bso'], previousAddress: 'sci-a.bso', autoSwitch: true };
   assert.deepEqual(await switching(() => {}), switched);
   // The other tab made the same switch. Going back still leads to the community from before it.
   const same = await switching((other) => other.importSnapshot('built-in', newer));
@@ -403,6 +411,9 @@ test('an automatic switch goes by what another tab saves in the middle of it', a
   // There the reader turned it off, or chose for themselves.
   const stays = { followed: ['sci-a.bso'], subscribedAddresses: ['sci-a.bso'], previousAddress: undefined };
   assert.deepEqual(await switching((other) => other.setAutoSwitch('built-in', 'books', false)), { ...stays, autoSwitch: false });
+  // Lists that they already had from there stay.
+  const had = await switching((other) => other.setAutoSwitch('built-in', 'books', false), ['sci-b.bso/2', 'sci-b.bso/old']);
+  assert.deepEqual(had, { ...stays, followed: ['sci-a.bso', 'sci-b.bso/2', 'sci-b.bso/old'], autoSwitch: false });
   const kept = await switching((other) => {
     other.setAutoSwitch('built-in', 'books', false);
     other.importSnapshot('built-in', newer);
@@ -438,9 +449,10 @@ test('a switch by hand records the community that it followed, also when a newer
         followed.add('sci-d.bso');
         other.importSnapshot('built-in', ranking(4, community('sci-c.bso', keyC, 20), a));
         reg.load(other.text);
-        return Promise.resolve({ added: 1, followed: 1 });
+        return Promise.resolve({ followed: 1 });
       },
       unfollow: (address) => Promise.resolve(followed.delete(address)),
+      drop: () => {},
     },
     changed: () => {},
   });
