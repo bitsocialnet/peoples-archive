@@ -197,6 +197,13 @@ code {
   gap: 7px;
   padding: 7px 9px;
 }
+.quiet:is(a) {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius);
+}
 .primary,
 .secondary {
   min-height: 36px;
@@ -231,18 +238,20 @@ code {
 }
 .secondary,
 .title,
-:is(.tile, .card, .topic, .kind-link, .help) strong,
+:is(.tile, .card, .topic, .kind-link, .help, .forum-section-name) strong,
 :is(.result, td) .book,
-.latest h3 button {
+.latest h3 button,
+.forum-thread-title {
   color: var(--accent);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 :is(.secondary, .title):hover,
-:is(.tile, .card, .topic, .kind-link, .help):hover strong,
+:is(.tile, .card, .topic, .kind-link, .help, .forum-section-link):hover strong,
 :is(.result, td) .book:hover,
-.latest h3 button:hover {
+.latest h3 button:hover,
+.forum-thread-title:hover {
   text-decoration-thickness: 2px;
 }
 [data-seen='true'] strong,
@@ -1418,6 +1427,7 @@ button + .formats {
   flex-shrink: 0;
   width: 15px;
   height: 15px;
+  margin: 0;
   accent-color: var(--accent);
 }
 .formats small {
@@ -1983,7 +1993,7 @@ tbody tr {
 }
 /* What does not fit is in the details below the table. */
 @media (max-width: 900px) {
-  th,
+  :is(th, th:first-child),
   :is(td, td:first-child) {
     padding-inline: 6px;
   }
@@ -2007,6 +2017,9 @@ td:nth-child(n + 3) {
 .names {
   margin-left: 9px;
   color: var(--muted);
+}
+.names:first-child {
+  margin-left: 0;
 }
 [data-view='table'] #detail {
   height: clamp(210px, 32vh, 264px);
@@ -2365,6 +2378,14 @@ button.share:hover span {
   h1 {
     font-size: 28px;
     margin-bottom: 10px;
+    white-space: normal;
+  }
+  /* A button is as wide as its words, and a row of them starts at the left. */
+  .primary {
+    width: auto;
+  }
+  .tools {
+    justify-content: flex-start;
   }
   > header p {
     font-size: 17px;
@@ -2376,9 +2397,6 @@ button.share:hover span {
     justify-content: flex-start;
     gap: 6px 14px;
     margin-top: 18px;
-  }
-  > header .primary {
-    width: auto;
   }
   dl {
     display: grid;
@@ -2395,7 +2413,8 @@ button.share:hover span {
 }
 .collections-page,
 .forum-page,
-.editorial-page {
+.editorial-page,
+.keep {
   max-width: 1012px;
 }
 .collection {
@@ -2750,9 +2769,6 @@ button.share:hover span {
   .look label {
     flex: 1;
   }
-  .look input {
-    height: 42px;
-  }
   .person-card {
     margin-top: 18px;
   }
@@ -2833,15 +2849,24 @@ button.share:hover span {
   li {
     align-items: flex-start;
   }
-  li > div {
+  li > div:not(.inline-tools) {
     flex: 1;
     min-width: 0;
   }
   h3 {
     margin: 0;
   }
-  .tools {
-    margin-top: 18px;
+  ul {
+    gap: 0;
+    max-width: none;
+  }
+  li {
+    gap: 16px;
+    padding: 18px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .inline-tools {
+    gap: 4px 16px;
   }
 }
 :is(#rooms, #name) > .tools {
@@ -3030,6 +3055,9 @@ dialog h2 {
   margin: 10px 0 16px;
   overflow-wrap: anywhere;
 }
+#modal-content > p:last-child {
+  margin-bottom: 0;
+}
 #modal label {
   display: block;
   margin-bottom: 16px;
@@ -3068,6 +3096,22 @@ dialog h2 {
 .connections {
   margin-top: 16px;
 }
+/* As tall as the field next to it */
+.look :is(.primary, .secondary) {
+  min-height: 38px;
+}
+/* A list to choose from says so. */
+select:is(.field *, .where *, #modal *) {
+  padding-right: 32px;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 42%, var(--muted) 42% 58%, transparent 58%), linear-gradient(135deg, transparent 42%, var(--muted) 42% 58%, transparent 58%);
+  background-repeat: no-repeat;
+  background-position:
+    right 17px center,
+    right 12px center;
+  background-size: 5px 5px;
+}
 #modal .connections label {
   margin-bottom: 0;
 }
@@ -3100,7 +3144,6 @@ dialog h2 {
       font-weight: 600;
     }
     input {
-      height: 42px;
       font: inherit;
       font-weight: 400;
     }
@@ -3153,6 +3196,10 @@ dialog h2 {
     margin: 0;
     border: 0;
   }
+}
+.suggested {
+  display: grid;
+  gap: 18px;
 }
 .suggested li {
   display: grid;
@@ -4115,8 +4162,14 @@ fieldset.three:not(:has(> div)) {
     flex: 1 1 360px;
     max-width: 680px;
   }
-  .tools {
-    margin-top: 4px;
+}
+/* These stand on the line of the heading next to them. */
+.forum-page :is(.forum-head-top, .forum-group-head, .forum-thread-header) .tools {
+  flex-shrink: 0;
+  gap: 4px 12px;
+  margin: 0;
+  > .quiet:last-child {
+    margin-right: -9px;
   }
 }
 .forum-tabs {
@@ -4162,16 +4215,24 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-sections {
   display: grid;
-  gap: 30px;
+  gap: 36px;
   .topic-settings {
     margin-top: 0;
-    padding-top: 4px;
+    padding-top: 0;
     border-top: 0;
   }
 }
-.forum-group h2 {
-  font-size: 18px;
+.forum-page :is(.forum-group, .forum-open-bar, .lately) h2 {
+  font-size: 21px;
   margin-bottom: 10px;
+}
+.forum-open-bar {
+  padding-bottom: 28px;
+}
+/* The line under the tabs is there already. */
+.forum-identity > .lately:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .forum-group-head {
   display: flex;
@@ -4180,7 +4241,7 @@ fieldset.three:not(:has(> div)) {
   justify-content: space-between;
   gap: 8px 16px;
   margin-bottom: 10px;
-  h2 {
+  .forum-page & h2 {
     margin-bottom: 0;
   }
 }
@@ -4195,34 +4256,24 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-section-link {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) minmax(150px, 220px);
-  gap: 8px 16px;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(150px, 220px);
+  gap: 8px 14px;
   align-items: start;
-  width: 100%;
+  /* The words stay in line with the heading, and the colour goes past them. */
+  width: calc(100% + 16px);
+  margin-inline: -8px;
   padding: 14px 8px;
   text-align: left;
   border-radius: 0;
   &:hover {
     background: var(--surface);
-    .forum-section-name strong {
-      color: var(--accent);
-      text-decoration: underline;
-      text-underline-offset: 3px;
-    }
   }
 }
 .forum-section-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
   color: var(--accent);
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
   .glyph {
-    width: 18px;
-    height: 18px;
+    width: 22px;
+    height: 22px;
   }
 }
 .forum-section-copy {
@@ -4237,16 +4288,11 @@ fieldset.three:not(:has(> div)) {
   gap: 6px 10px;
   strong {
     font: 600 17px/1.25 var(--sans);
-    color: var(--ink);
   }
 }
 .forum-code,
 .forum-code-badge {
-  font:
-    500 13px/1.2 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
+  font: 13px/1.2 var(--sans);
   color: var(--muted);
 }
 .forum-section-desc {
@@ -4257,22 +4303,23 @@ fieldset.three:not(:has(> div)) {
 .forum-section-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px 6px;
-  margin-top: 3px;
 }
-.forum-tag,
+/* These are examples and lead nowhere, so they don't look like buttons. */
+.forum-tag {
+  font-size: 13px;
+  color: var(--muted);
+  & + &::before {
+    content: '·';
+    margin-inline: 6px;
+  }
+}
 .forum-flair {
   display: inline-block;
   padding: 1px 7px;
   font: 500 12px/1.4 var(--sans);
-  color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
-}
-.forum-flair {
-  color: var(--ink);
-  border-color: var(--line);
 }
 .forum-section-status {
   display: grid;
@@ -4329,7 +4376,8 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-community-head {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 14px 16px;
   align-items: start;
   .forum-community-info {
     min-width: 0;
@@ -4343,9 +4391,9 @@ fieldset.three:not(:has(> div)) {
     margin-top: 6px;
   }
   .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    grid-column: 2;
+    gap: 6px 10px;
+    margin: 0;
   }
 }
 .forum-rules {
@@ -4360,9 +4408,8 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-competing,
 .forum-section-threads,
-.forum-shared-sources,
-.forum-open-bar {
-  margin-top: 22px;
+.forum-shared-sources {
+  margin-top: 26px;
 }
 .topic-card.compact {
   padding-top: 0;
@@ -4379,19 +4426,16 @@ fieldset.three:not(:has(> div)) {
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  .forum-page & h3 {
+    margin: 0;
+  }
   p {
     max-width: 640px;
   }
   .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 16px;
-  }
-  .primary,
-  .secondary {
-    width: auto;
+    gap: 6px 20px;
+    margin-top: 4px;
   }
 }
 .forum-shared-sources {
@@ -4427,11 +4471,8 @@ fieldset.three:not(:has(> div)) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 18px;
-  margin-bottom: 16px;
-  .primary {
-    width: auto;
-  }
+  gap: 12px 18px;
+  margin-bottom: 18px;
 }
 .forum-controls {
   display: flex;
@@ -4447,6 +4488,7 @@ fieldset.three:not(:has(> div)) {
   gap: 6px;
 }
 .chip {
+  min-height: 32px;
   padding: 4px 10px;
   font: 500 13px/1.3 var(--sans);
   color: var(--muted);
@@ -4467,10 +4509,10 @@ fieldset.three:not(:has(> div)) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
 }
 .forum-filter-input {
-  height: 34px;
+  height: 32px;
   width: 210px;
   padding: 0 10px;
   font-size: 14px;
@@ -4486,7 +4528,7 @@ fieldset.three:not(:has(> div)) {
   grid-template-columns: minmax(0, 1fr) 72px;
   gap: 10px 18px;
   align-items: start;
-  padding: 15px 4px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--rule);
 }
 .forum-thread-heading {
@@ -4497,12 +4539,6 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-thread-title {
   font: 600 17px/1.3 var(--sans);
-  color: var(--accent);
-  text-align: left;
-  &:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
 }
 .forum-thread-excerpt {
   margin-top: 4px;
@@ -4518,9 +4554,12 @@ fieldset.three:not(:has(> div)) {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
-  margin-top: 7px;
+  margin-top: 8px;
   font-size: 13px;
   color: var(--muted);
+  .link {
+    min-height: 0;
+  }
 }
 .forum-thread-stats {
   display: grid;
@@ -4535,7 +4574,7 @@ fieldset.three:not(:has(> div)) {
   }
 }
 .forum-empty {
-  padding: 18px 0;
+  padding: 6px 0 18px;
 }
 
 /* Native Archive File Card inside Forum */
@@ -4561,6 +4600,7 @@ fieldset.three:not(:has(> div)) {
     gap: 2px;
   }
   .forum-file-title {
+    min-height: 0;
     font-weight: 600;
     text-align: left;
   }
@@ -4569,9 +4609,14 @@ fieldset.three:not(:has(> div)) {
     flex-shrink: 0;
   }
 }
+.forum-file-card {
+  margin: 18px 0 8px;
+}
 .forum-file-chip {
-  padding: 6px 10px;
-  margin: 7px 0 2px;
+  width: fit-content;
+  max-width: min(580px, 100%);
+  padding: 8px 14px 8px 8px;
+  margin: 10px 0;
   .jacket {
     width: 30px;
   }
@@ -4591,18 +4636,24 @@ fieldset.three:not(:has(> div)) {
     display: block;
     width: 100%;
     margin-top: 5px;
-    padding: 8px 10px;
-    background: var(--ground);
+    padding: 0 11px;
+    background-color: var(--ground);
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+  :is(input, select) {
+    height: 38px;
   }
-  .primary {
-    width: auto;
+  textarea {
+    padding-block: 9px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  .forum-attach-wrap > .quiet {
+    margin-left: -9px;
+  }
+  .tools {
+    margin: 0;
   }
 }
 .forum-composer-head {
@@ -4660,10 +4711,6 @@ fieldset.three:not(:has(> div)) {
     font-size: 24px;
     line-height: 1.2;
   }
-  .tools {
-    display: flex;
-    gap: 8px;
-  }
 }
 .forum-posts {
   margin-top: 6px;
@@ -4700,16 +4747,18 @@ fieldset.three:not(:has(> div)) {
     line-height: 1.55;
   }
   .tools {
-    display: flex;
     gap: 14px;
-    margin-top: 8px;
+    margin-top: 6px;
   }
 }
 .forum-reply-form {
   max-width: 700px;
-  margin-top: 22px;
-  .primary {
-    width: auto;
+  margin-top: 24px;
+  .hint {
+    margin-top: 8px;
+  }
+  .tools {
+    margin: 0;
   }
 }
 .forum-reply-head {
@@ -4732,8 +4781,16 @@ fieldset.three:not(:has(> div)) {
   max-width: 820px;
   > header {
     max-width: none;
-    padding-bottom: 22px;
+    margin-bottom: 0;
+    padding-bottom: 24px;
     border-bottom: 1px solid var(--line);
+  }
+  > .technical {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  > .technical dl {
+    padding: 10px 0 6px;
   }
   .lead {
     max-width: 66ch;
@@ -4780,8 +4837,8 @@ fieldset.three:not(:has(> div)) {
 .principles-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 28px;
-  margin-top: 10px;
+  gap: 24px 28px;
+  margin-top: 16px;
   h3 {
     font: 600 17px/1.3 var(--sans);
     margin-bottom: 6px;
@@ -4807,14 +4864,26 @@ fieldset.three:not(:has(> div)) {
     border-bottom: 1px solid var(--rule);
     line-height: 1.45;
   }
+  /* Whole sentences, so the columns share the width. */
+  table-layout: fixed;
+  th:first-child {
+    width: 23%;
+  }
+  th:nth-child(2) {
+    width: 36%;
+  }
   thead th {
-    font-weight: 600;
-    border-bottom: 2px solid var(--line);
-    color: var(--ink);
+    box-shadow: none;
+    border-bottom: 1px solid var(--edge);
+  }
+  td {
+    white-space: normal;
+  }
+  tbody tr {
+    cursor: auto;
   }
   tbody td:first-child {
     font-weight: 600;
-    white-space: nowrap;
   }
   tbody td:nth-child(2) {
     color: var(--muted);
@@ -4842,15 +4911,11 @@ fieldset.three:not(:has(> div)) {
     margin-bottom: 14px;
   }
   .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
+    gap: 8px 20px;
     margin-top: 14px;
   }
-  .primary,
-  .secondary {
-    width: auto;
+  .quiet {
+    padding-inline: 0;
   }
 }
 .faq-jump {
@@ -4860,7 +4925,7 @@ fieldset.three:not(:has(> div)) {
   margin-top: 16px;
 }
 .faq-group {
-  padding: 24px 0 8px;
+  padding: 28px 0 8px;
   scroll-margin-top: 20px;
   h2 {
     font-size: 20px;
@@ -4873,7 +4938,7 @@ fieldset.three:not(:has(> div)) {
 .faq-item {
   border-bottom: 1px solid var(--rule);
   summary {
-    padding: 14px 4px;
+    padding: 14px 0;
     font: 600 16px/1.35 var(--sans);
     cursor: pointer;
     list-style: none;
@@ -4893,7 +4958,7 @@ fieldset.three:not(:has(> div)) {
     content: '−';
   }
   .faq-answer {
-    padding: 0 4px 16px;
+    padding: 0 0 18px;
     max-width: 70ch;
     line-height: 1.6;
     color: var(--muted);
@@ -4904,40 +4969,111 @@ fieldset.three:not(:has(> div)) {
 }
 
 @media (max-width: 760px) {
-  .forum-section-link {
-    grid-template-columns: 32px minmax(0, 1fr);
-    padding: 12px 2px;
+  /* The four pages of the Forum on one line */
+  .forum-tabs {
+    flex-wrap: nowrap;
+    gap: 14px;
+    margin-top: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .forum-tab {
+    flex-shrink: 0;
+    gap: 5px;
+    min-height: 44px;
+    padding-inline: 0;
+    font-size: 14px;
+    white-space: nowrap;
+    &[aria-current='page']::after {
+      bottom: 0;
+    }
+    small {
+      padding: 0;
+      background: none;
+      border: 0;
+    }
   }
   .forum-section-status {
     grid-column: 2;
     justify-items: start;
     text-align: left;
-    margin-top: 4px;
   }
-  .forum-community-head {
-    grid-template-columns: 38px minmax(0, 1fr);
-    .tools {
-      grid-column: 1 / -1;
+  .forum-section-link {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+  .forum-community-head .tools {
+    grid-column: 1 / -1;
+  }
+  #rooms li {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    .inline-tools {
+      flex-basis: calc(100% - 56px);
+      margin-left: 56px;
     }
+  }
+  .forum-controls-right,
+  .forum-latest-head .hint {
+    flex-basis: 100%;
+  }
+  .forum-filter-input {
+    flex: 1;
+    width: auto;
+    height: 40px;
+  }
+  .chip {
+    min-height: 36px;
+    padding-inline: 12px;
   }
   .forum-thread-row {
     grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
   }
   .forum-thread-stats {
     display: flex;
-    gap: 6px;
-    justify-items: start;
+    gap: 4px;
+    justify-content: flex-start;
+    strong {
+      font: inherit;
+      font-weight: 600;
+    }
   }
-  .forum-filter-input {
-    width: 100%;
+  .forum-composer {
+    padding: 16px;
+  }
+  :is(.forum-composer, .look) :is(input, select) {
+    height: 44px;
   }
   .principles-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .compare-table tbody td:first-child {
-    white-space: normal;
+  .compare-table {
+    min-width: 330px;
+    font-size: 13px;
+    th,
+    td,
+    :is(th, td):first-child {
+      padding: 10px 8px;
+    }
+    th:first-child {
+      width: 27%;
+    }
   }
   .forum-page :is(input, textarea, select) {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 400px) {
+  .forum-page .forum-group-head .tools {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    gap: 0 16px;
+  }
+  .forum-file-card {
+    flex-wrap: wrap;
+    .forum-file-meta {
+      flex: 1 1 140px;
+    }
   }
 }
