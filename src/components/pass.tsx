@@ -9,7 +9,7 @@ import { topicName } from '../lib/library.ts';
 import type { Library } from '../lib/library.ts';
 import { bridge, commit } from '../store.ts';
 import { Act, Outside } from './act.tsx';
-import { Icon } from './graphics.tsx';
+import { Icon, SectionIcon } from './graphics.tsx';
 
 const priceOf = ({ annualUsd, threeYearUsd }: Library['directories']['pass']) => `$${annualUsd} a year, or $${threeYearUsd} for three years`;
 
@@ -102,50 +102,63 @@ function Contract({ pass }: { pass: Library['directories']['pass'] }) {
 
 const leaderOf = ({ winner, candidates, nominations }: DirectorySlotView) =>
   winner ? `${winner.address} leads ${plural(candidates.length + nominations.length, 'community')}` : 'Nobody leads it yet';
+const facts = [
+  ['One vote in every section', 'Every pass counts the same. You can change a vote or take it back at any time.'],
+  ['Fewer questions', 'Communities can let holders post without a captcha.'],
+  ['What you need', 'An Ethereum wallet. No account, and it isn’t tied to your profile.'],
+  ['What others see', 'Your votes are public, next to the address of your wallet. Use a separate wallet if you’d rather not show what else is in it.'],
+  ['What never needs it', 'Searching, reading, downloading and writing.'],
+] as const;
 export function PassPage({ library }: { library: Library }) {
   const { pass, slots } = library.directories;
   return (
     <div className='pass-page'>
       <section className='pass-head'>
-        <h2>{pass.name}</h2>
-        <p>
-          The Forum has no owner. Whoever holds this pass votes on which community leads each section, and the leading ones are where people find sources and discussions
-          first.
-        </p>
-        <p className='pass-price'>
-          <b>{priceOf(pass)}</b>
-          <span>{pass.contract ? `On ${pass.chainName}, at ${short(pass.contract)}` : 'Not on sale yet'}</span>
-        </p>
-        <Outside className='link' to={CURATOR_PASS.docsUrl}>
-          How the pass is made
-        </Outside>
+        <div>
+          <h2>{pass.name}</h2>
+          <p>
+            The Forum has no owner. Whoever holds this pass votes on which community leads each section, and the leading ones are where people find sources and
+            discussions first.
+          </p>
+          <Outside className='link' to={CURATOR_PASS.docsUrl}>
+            How the pass is made
+          </Outside>
+        </div>
+        <div className='pass-price'>
+          <dl>
+            <div>
+              <dt>One year</dt>
+              <dd>${pass.annualUsd}</dd>
+            </div>
+            <div>
+              <dt>Three years</dt>
+              <dd>${pass.threeYearUsd}</dd>
+            </div>
+          </dl>
+          <p>{pass.contract ? `On ${pass.chainName}, at ${short(pass.contract)}` : 'Not on sale yet'}</p>
+        </div>
       </section>
-      <dl className='before'>
-        <dt>One vote in every section</dt>
-        <dd>Every pass counts the same. You can change a vote or take it back at any time.</dd>
-        <dt>Fewer questions</dt>
-        <dd>Communities can let holders post without a captcha.</dd>
-        <dt>What you need</dt>
-        <dd>An Ethereum wallet. No account, and it isn’t tied to your profile.</dd>
-        <dt>What others see</dt>
-        <dd>Your votes are public, next to the address of your wallet. Use a separate wallet if you’d rather not show what else is in it.</dd>
-        <dt>What never needs it</dt>
-        <dd>Searching, reading, downloading and writing.</dd>
+      <dl className='pass-facts'>
+        {facts.map(([label, text]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
       </dl>
       {pass.contract && <Check />}
       <section className='lately'>
         <h2>What you vote on</h2>
-        <ul className='profile-rows'>
+        <ul className='pass-sections'>
           {slots.map((slot) => (
             <li key={`${slot.sourceId}:${slot.code}`}>
-              <div>
-                <h3>
-                  <Act className='link' on='forum-section' value={slot.code}>
-                    {topicName(slot.title)}
-                  </Act>
-                </h3>
-                <p>{leaderOf(slot)}</p>
-              </div>
+              <SectionIcon slot={slot} />
+              <h3>
+                <Act className='link' on='forum-section' value={slot.code}>
+                  {topicName(slot.title)}
+                </Act>
+              </h3>
+              <p>{leaderOf(slot)}</p>
               {pass.contract && (
                 <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'vote-slot', sourceId: slot.sourceId, code: slot.code } })}>
                   Vote

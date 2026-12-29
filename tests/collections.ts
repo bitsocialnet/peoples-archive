@@ -491,7 +491,7 @@ try {
   // Configure Curator Pass and verify custom section source add/remove.
   await page.locator('.pass-card', { hasText: 'It isn’t on sale yet.' }).getByRole('button', { name: 'See how it works' }).click();
   await page.getByRole('heading', { name: /^People.s Archive Curator Pass$/ }).waitFor();
-  assert.equal(await page.locator('.pass-page .profile-rows > li').count(), 10);
+  assert.equal(await page.locator('.pass-sections > li').count(), 10);
   await plain('pass');
   await shot('forum-pass');
   await page.getByText('Technical settings').click();

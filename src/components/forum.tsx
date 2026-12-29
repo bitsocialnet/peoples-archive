@@ -17,8 +17,7 @@ import { bridge } from '../store.ts';
 import { draftKey, send, useWriting, write } from '../writing.ts';
 import { Act, Outside } from './act.tsx';
 import { SlotCard, TechnicalSectionSettings, VoteButton, WinnerNotices } from './directories.tsx';
-import { Badge, Cover, Icon } from './graphics.tsx';
-import type { IconName } from './graphics.tsx';
+import { Badge, Cover, Icon, SectionIcon } from './graphics.tsx';
 import { PassCard, PassPage } from './pass.tsx';
 import { summary, writer } from './results.tsx';
 import { Author, roomName } from './talk.tsx';
@@ -37,23 +36,6 @@ type ThreadSummary = {
 };
 
 type ThreadSort = 'active' | 'newest' | 'replies';
-
-const sectionIcons: Record<string, IconName> = {
-  books: 'books',
-  research: 'research',
-  music: 'music',
-  film: 'film',
-  images: 'images',
-  software: 'software',
-  sources: 'layers',
-  preservation: 'verified',
-  requests: 'flag',
-  meta: 'talk',
-};
-
-const iconForSection = (code: string, kind?: string): IconName =>
-  sectionIcons[code] ??
-  (kind === 'paper' ? 'research' : kind === 'audio' ? 'music' : kind === 'video' ? 'film' : kind === 'image' ? 'images' : kind === 'software' ? 'software' : 'talk');
 
 function knownBookFor(ids: readonly string[], library: Library): Book | undefined {
   if (!ids.length) return undefined;
@@ -938,7 +920,7 @@ function SectionDetail({ code, library }: { code: string; library: Library }) {
 
       <header className='forum-section-head'>
         <div className='forum-section-title'>
-          <Icon name={iconForSection(slot.code, slot.kind)} />
+          <SectionIcon slot={slot} />
           <div>
             <h2>{topicName(slot.title)}</h2>
             {slot.description && <p>{slot.description}</p>}
@@ -1025,7 +1007,7 @@ function SectionRow({ slot }: { slot: DirectorySlotView }) {
     <li className='forum-section-row topic-card' data-code={slot.code}>
       <button type='button' className='forum-section-link' onClick={() => openForum({ tab: 'sections', section: slot.code })}>
         <span className='forum-section-icon'>
-          <Icon name={iconForSection(slot.code, slot.kind)} />
+          <SectionIcon slot={slot} />
         </span>
         <span className='forum-section-copy'>
           <span className='forum-section-name'>

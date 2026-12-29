@@ -59,6 +59,25 @@ export const Icon = ({ name }: { name: IconName }) => (
   </svg>
 );
 
+// Each section of the Forum has the picture of what it is about.
+const sectionIcons: Record<string, IconName> = {
+  books: 'books',
+  research: 'research',
+  music: 'music',
+  film: 'film',
+  images: 'images',
+  software: 'software',
+  sources: 'layers',
+  preservation: 'verified',
+  requests: 'flag',
+  meta: 'talk',
+};
+
+const iconForSection = (code: string, kind?: string): IconName =>
+  sectionIcons[code] ??
+  (kind === 'paper' ? 'research' : kind === 'audio' ? 'music' : kind === 'video' ? 'film' : kind === 'image' ? 'images' : kind === 'software' ? 'software' : 'talk');
+export const SectionIcon = ({ slot: { code, kind } }: { slot: { code: string; kind?: string } }) => <Icon name={iconForSection(code, kind)} />;
+
 // The logo is an A for Archive with a person standing in its door. On its own, the
 // same person counts who has a book in a private trial.
 const marks = {
