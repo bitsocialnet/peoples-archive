@@ -9,7 +9,7 @@ import { formatNames } from './formats.ts';
 import { onlyKind } from './kinds.ts';
 
 type Named = { key: string; name: string };
-// Two kinds of collection: one the reader added, and one from a private trial.
+// Two kinds of source: one the reader added, and one from a private trial.
 export type List = ListInfo & { available: number };
 export type Indexer = IndexInfo | List;
 export const isList = (indexer: Indexer | undefined): indexer is List => !!indexer && 'ready' in indexer;
@@ -21,7 +21,7 @@ export type Library = Omit<View, 'indexes' | 'saved' | 'talked'> & { indexes: In
 // By what they are about.
 export type Messages = ReadonlyMap<string, Message[]>;
 
-export type Route = 'home' | 'browse' | 'saved' | 'collections' | 'community' | 'topics' | 'keep';
+export type Route = 'home' | 'browse' | 'saved' | 'sources' | 'forum' | 'about' | 'faq' | 'keep';
 export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'size';
 export type Choices = { author: string; local: boolean; talk: boolean; language: string; period: string; format: Format | '' };
 export const noChoices: Choices = { author: '', local: false, talk: false, language: '', period: '', format: '' };
@@ -73,6 +73,7 @@ export const receive = (view: View): Library => ({
   talked: view.talked.map((book) => publicRow(book, view.lists)),
   // Also what the reader wrote with the same key somewhere else.
   talk: view.talk.map((m) => (m.author === view.me?.key ? { ...m, mine: true } : m)),
+  topics: view.topics.map((m) => (m.author === view.me?.key ? { ...m, mine: true } : m)),
 });
 export function byBook(talk: readonly Message[]): Messages {
   const messages = new Map<string, Message[]>();
@@ -108,7 +109,7 @@ export const subjectId = (book: Book): string => (isPublic(book) ? book.item : '
 export const messagesOn = (messages: Messages, book: Book): Message[] => messages.get(subjectId(book)) ?? [];
 export const isBusy = ({ job }: Library): boolean => !!job && ['starting', 'connecting', 'receiving', 'seeding', 'stopping'].includes(job.phase);
 
-export const listedBy = (b: Book): string => 'In ' + plural(b.sources.length, 'collection');
+export const listedBy = (b: Book): string => 'In ' + plural(b.sources.length, 'source');
 // The year is 0 when nobody knows it.
 export const byline = (b: Book): string => [b.author, b.year || ''].filter(Boolean).join(', ');
 // The same four periods as the catalogue search.

@@ -12,7 +12,12 @@ test('each kind of file has an address of its own', () => {
   assert.equal(addressOf(place), '#research');
   assert.deepEqual(placeAt('#research'), place);
   assert.deepEqual(placeAt('#browse'), { route: 'browse', kind: '' });
-  assert.deepEqual(placeAt('#collections/example.bso'), { route: 'collections', kind: '' });
+  assert.deepEqual(placeAt('#sources/example.bso'), { route: 'sources', kind: '' });
+  assert.deepEqual(placeAt('#collections/example.bso'), { route: 'sources', kind: '' });
+  assert.deepEqual(placeAt('#forum/s/books'), { route: 'forum', kind: '', forum: { tab: 'sections', section: 'books' } });
+  assert.deepEqual(placeAt('#forum/c/books.bso/t/Qm123'), { route: 'forum', kind: '', forum: { tab: 'communities', community: 'books.bso', thread: 'Qm123' } });
+  assert.deepEqual(placeAt('#about'), { route: 'about', kind: '' });
+  assert.deepEqual(placeAt('#faq'), { route: 'faq', kind: '' });
   assert.deepEqual(placeAt('#nowhere'), { route: 'home', kind: '' });
 });
 test('files are named after their kind, unless they differ', () => {

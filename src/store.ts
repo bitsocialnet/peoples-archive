@@ -20,7 +20,8 @@ import {
   wantsCatalogue,
 } from './lib/library.ts';
 import type { Book, Choices, Found, Library, List, PublicRow, Route, Scope, Sort } from './lib/library.ts';
-import { placeAt } from './lib/address.ts';
+import { defaultForum, placeAt } from './lib/address.ts';
+import type { ForumView } from './lib/address.ts';
 import { applyLook, restoreLook, saveLook, systemDark } from './lib/look.ts';
 import type { LayoutName, Look } from './lib/look.ts';
 
@@ -75,6 +76,7 @@ export type App = {
   library: Library | null;
   route: Route;
   kind: Kind | '';
+  forum: ForumView;
   filter: string;
   choices: Choices;
   query: string;
@@ -103,12 +105,13 @@ export type App = {
 };
 
 const preferred = localStorage.getItem('format');
+const initialPlace = window.archive ? null : placeAt(location.hash);
 export const useApp = create<App>(() => ({
   mac: !!window.archive,
   library: null,
-  route: 'browse',
-  kind: '',
-  ...(!window.archive && placeAt(location.hash)),
+  route: initialPlace?.route ?? 'browse',
+  kind: initialPlace?.kind ?? '',
+  forum: initialPlace?.forum ?? defaultForum,
   filter: '',
   choices: noChoices,
   query: '',
@@ -153,7 +156,7 @@ function show(state: App, scope: Scope): App {
   const { route, kind, library, messages, filter, choices, query } = scope;
   const { found, opened, look, visited } = state;
   const searched = wantsCatalogue(scope);
-  const matched = route === 'collections' ? [] : matchedBooks(scope);
+  const matched = route === 'sources' || route === 'forum' || route === 'about' || route === 'faq' || route === 'keep' ? [] : matchedBooks(scope);
   const everything = !query.trim() && !choices.language && !choices.format && choices.period === '' && !choices.author;
   // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
   const only = library.lists.filter((l) => l.on && l.ready);
@@ -166,7 +169,7 @@ function show(state: App, scope: Scope): App {
   const isApart = searched && everything && !filter && !!visited && visited.id === state.selection && !listed.some((b) => b.id === visited.id);
   const books = isApart ? [visited, ...listed] : listed;
   const book = books.find((b) => b.id === state.selection) ?? books[0];
-  const selection = (route === 'collections' ? library.indexes.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
+  const selection = (route === 'sources' ? library.indexes.find((i) => i.key === state.selection)?.key : book?.id) ?? '';
   let { source } = state;
   if (book && !book.item) {
     // The copy on this Mac keeps the source it came from.
