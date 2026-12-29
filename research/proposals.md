@@ -56,7 +56,13 @@ Tom decided on December 27–28, 2026 that the pass always funds him and Rinse t
 
 One thing to settle before deployment:
 
-- **Legal advice.** Whoever earns from a library is an easier target than a library that nobody earns from. Courts in the United States look at that when they decide who answers for other people's infringement. Our own list has only public-domain books, but anyone can publish another list.
+- **Legal advice.** Whoever earns from a library is an easier target than a library that nobody earns from. Courts in the United States look at that when they decide who answers for other people's infringement. Our own list has only public-domain books, but anyone can publish another list. The same lawyer should confirm that we may call a payment that comes with a vote a donation, and how it is taxed.
+
+### How we describe it
+
+Tom asked on December 29, 2026 that wherever the app or a sale page presents the pass, it says two things: the pass is a way to donate to the developers of this app, and votes cost money because free ones could be spammed from any number of free wallets. It also says that anyone can fork the app and change or remove the pass.
+
+Two limits on the wording. A price makes buying many votes expensive, not impossible, so we never say that it stops them. Buyers also get a vote for their money, so we always name it next to the word donation, and never call the payment charitable or tax-deductible.
 
 ### What we rehearsed
 

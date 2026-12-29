@@ -545,7 +545,10 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
 
   return (
     <>
-      <p>Which community should lead this section? You need a {pass.name} in your Ethereum wallet. Your vote is public.</p>
+      <p>
+        Which community should lead this section? You need a {pass.name} in your Ethereum wallet. It is a donation to the developers of this app, and its price keeps
+        spammers from cheaply casting thousands of votes. Your vote is public.
+      </p>
       {!pass.contract && (
         <div className='fit' data-kind='unknown'>
           <p>

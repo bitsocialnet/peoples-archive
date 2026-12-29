@@ -167,6 +167,17 @@ export function FaqPage() {
         </p>
       ),
     },
+    {
+      id: 'why-votes-cost-money',
+      q: 'Why does voting cost money?',
+      a: (
+        <p>
+          To keep votes from being spammed. Anyone can make a thousand wallets for free, so with free votes one person could outvote everybody else. The Curator Pass puts
+          a price on each vote, and the money is a donation to the two developers of this app. Searching, reading, downloading and writing never need it. The app is open
+          source, so anyone can make a version with another pass, or with none.
+        </p>
+      ),
+    },
   ];
 
   const privacyQa: QA[] = [

@@ -7,7 +7,7 @@
   </a>
 </h1>
 
-<p align="center"><em>An archive kept by the people who use it. No owner, no central server, nothing to donate to.</em></p>
+<p align="center"><em>An archive kept by the people who use it. No owner, no central server.</em></p>
 
 <p align="center">
   <strong><a href="#try-it-on-a-mac">Try it on a Mac</a></strong> ·
@@ -227,6 +227,10 @@ People’s Archive is software, like a BitTorrent client. Whether you may share 
 ### Do I need an account, a wallet or a token?
 
 No. Searching, downloading and reading need none of them. To write, you sign up with an email, or continue without one and keep a key yourself. A wallet is only for the [Curator Pass](research/proposals.md#3-the-peoples-archive-pass), which votes on the Forum's sections and is not on sale yet.
+
+### Why does voting cost money?
+
+To keep votes from being spammed. Anyone can make a thousand wallets for free, so with free votes one person could outvote everybody else. The Curator Pass puts a price on each vote, and the money is a donation to the two developers of this app, Tom and Rinse. It gives no advantage in searching, downloading or reading. The app is [open source](LICENSE), so anyone can make a version with another pass, or with none.
 
 ### Can it be taken down?
 

@@ -22,7 +22,8 @@ export function PassCard({ library: { directories } }: { library: Library }) {
       <div>
         <h2>Curator Pass</h2>
         <p>
-          Vote on which community leads each of the {slots.length} sections. {priceOf(pass)}.{!pass.contract && ' It isn’t on sale yet.'}
+          Donate to the developers of this app, and vote on which community leads each of the {slots.length} sections. Votes cost money so that nobody can cheaply cast
+          thousands. {priceOf(pass)}.{!pass.contract && ' It isn’t on sale yet.'}
         </p>
       </div>
       <Act className='secondary' on='pass'>
@@ -103,11 +104,17 @@ function Contract({ pass }: { pass: Library['directories']['pass'] }) {
 const leaderOf = ({ winner, candidates, nominations }: DirectorySlotView) =>
   winner ? `${winner.address} leads ${plural(candidates.length + nominations.length, 'community')}` : 'Nobody leads it yet';
 const facts = [
+  [
+    'Why votes cost money',
+    'Anyone can make a thousand wallets for free. If votes were free too, one spammer could outvote everybody else. The price makes that expensive.',
+  ],
+  ['Where the money goes', 'To Tom and Rinse, the two developers of this app. Not to a company, and not to the communities you vote for.'],
   ['One vote in every section', 'Every pass counts the same. You can change a vote or take it back at any time.'],
   ['Fewer questions', 'Communities can let holders post without a captcha.'],
   ['What you need', 'An Ethereum wallet. No account, and it isn’t tied to your profile.'],
   ['What others see', 'Your votes are public, next to the address of your wallet. Use a separate wallet if you’d rather not show what else is in it.'],
   ['What never needs it', 'Searching, reading, downloading and writing.'],
+  ['If you disagree', 'The app is open source. Anyone can make a version of it with another pass, or with none.'],
 ] as const;
 export function PassPage({ library }: { library: Library }) {
   const { pass, slots } = library.directories;
@@ -117,8 +124,8 @@ export function PassPage({ library }: { library: Library }) {
         <div>
           <h2>{pass.name}</h2>
           <p>
-            The Forum has no owner. Whoever holds this pass votes on which community leads each section, and the leading ones are where people find sources and
-            discussions first.
+            This pass is a way to donate to the developers of this app. With it you also vote on which community leads each section of the Forum, where people find
+            sources and discussions first.
           </p>
           <Outside className='link' to={CURATOR_PASS.docsUrl}>
             How the pass is made
