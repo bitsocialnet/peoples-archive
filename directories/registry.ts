@@ -392,12 +392,8 @@ export class DirectoryRegistry {
     this.persist();
   }
 
-  private isAddressUsedByOtherSlot(excludeKey: string, addr: string): boolean {
-    const norm = normalizeAddress(addr);
-    for (const [k, sub] of this.subscriptions) {
-      if (k !== excludeKey && sub.subscribedAddresses.includes(norm)) return true;
-    }
-    return false;
+  private isUsed(address: string): boolean {
+    return [...this.subscriptions.values()].some((sub) => sub.subscribedAddresses.includes(address));
   }
 
   private knownTargetsFor(snap: DirectorySnapshot | undefined, address: string): string[] {
@@ -425,14 +421,15 @@ export class DirectoryRegistry {
     return undefined;
   }
 
-  private async unfollowUnused(excludeKey: string, snap: DirectorySnapshot | undefined, addresses: readonly string[], keep: ReadonlySet<string>): Promise<void> {
+  // For communities that were just replaced, once that is saved.
+  private async unfollowUnused(snap: DirectorySnapshot, addresses: readonly string[]): Promise<void> {
     if (!this.env.sync) return;
-    for (const addr of addresses) {
-      const norm = normalizeAddress(addr);
-      if (keep.has(norm) || this.isAddressUsedByOtherSlot(excludeKey, norm)) continue;
-      for (const target of this.knownTargetsFor(snap, addr)) {
-        await this.env.sync.unfollow(target).catch(() => {});
-      }
+    for (const address of addresses.map(normalizeAddress)) {
+      if (this.isUsed(address)) continue;
+      const targets = this.knownTargetsFor(snap, address);
+      for (const target of targets) await this.env.sync.unfollow(target).catch(() => {});
+      // The reader may have chosen it again while this waited, here or in another tab.
+      if (this.isUsed(address)) await this.followAny(targets);
     }
   }
 
@@ -467,7 +464,6 @@ export class DirectoryRegistry {
     if (!this.env.sync || !this.pendingAutoSwitches.size) return;
     const queued = [...this.pendingAutoSwitches.entries()];
     this.pendingAutoSwitches.clear();
-    let changed = false;
     for (const [key, { snapshot }] of queued) {
       const sub = this.subscriptions.get(key);
       const winner = winnerOf(snapshot);
@@ -482,17 +478,16 @@ export class DirectoryRegistry {
       const now = this.subscriptions.get(key);
       if (!now?.autoSwitch || now.acknowledgedRevision >= snapshot.revision || now.subscribedAddresses.join() !== previous.join()) {
         // The reader may have had other lists from there already. Those stay.
-        if (!now?.subscribedAddresses.includes(winnerNorm) && !this.isAddressUsedByOtherSlot(key, winnerNorm)) for (const list of added) this.env.sync.drop(list);
+        if (!this.isUsed(winnerNorm)) for (const list of added) this.env.sync.drop(list);
         continue;
       }
       now.previousAddress = now.acknowledgedWinner;
       now.subscribedAddresses = [winnerNorm];
       now.acknowledgedWinner = winnerNorm;
       now.acknowledgedRevision = snapshot.revision;
-      changed = true;
-      await this.unfollowUnused(key, snapshot, previous, new Set([winnerNorm]));
+      this.persist();
+      await this.unfollowUnused(snapshot, previous);
     }
-    if (changed) this.persist();
   }
 
   resolveWinnerNotice(
@@ -539,7 +534,7 @@ export class DirectoryRegistry {
     const previous = [...now.subscribedAddresses];
     if (choice === 'undo') now.previousAddress = target;
     this.resolveWinnerNotice(sourceId, code, choice, snap);
-    if (choice !== 'keep-both') await this.unfollowUnused(key, snap, previous, new Set([normalizeAddress(target)]));
+    if (choice !== 'keep-both') await this.unfollowUnused(snap, previous);
     return true;
   }
 

@@ -468,3 +468,38 @@ test('a switch by hand records the community that it followed, also when a newer
   // The one that came in meanwhile is still to be decided on.
   assert.ok(slot.winnerNotice);
 });
+
+test('a community that is chosen again while its lists are being removed stays', async () => {
+  const community = (address: string, publicKey: string, score: number) => ({ address, publicKey, score, addedAt: 100 });
+  const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
+  for (const how of ['by itself', 'by hand']) {
+    const followed = new Set(['sci-a.bso']);
+    const other = new DirectoryRegistry({ save: () => {}, changed: () => {} });
+    const saves: string[] = [];
+    const reg: DirectoryRegistry = new DirectoryRegistry({
+      save: (text) => void saves.push(text),
+      sync: {
+        follow: (address) => Promise.resolve(void followed.add(address)),
+        unfollow: (address) => {
+          // In another tab, which already has the switch, the reader wants both.
+          if (address === 'sci-a.bso') {
+            other.load(saves.at(-1));
+            other.recordSubscription('built-in', 'books', ['sci-a.bso']);
+            reg.load(other.text);
+          }
+          return Promise.resolve(followed.delete(address));
+        },
+        drop: () => {},
+      },
+      changed: () => {},
+    });
+    reg.importSnapshot('built-in', ranking(2, community('sci-a.bso', keyA, 5)));
+    reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
+    reg.setAutoSwitch('built-in', 'books', how === 'by itself');
+    reg.importSnapshot('built-in', ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5)));
+    if (how === 'by itself') await reg.reconcileAutoSwitches();
+    else await reg.applyWinnerChoice('built-in', 'books', 'switch');
+    assert.deepEqual(reg.view().slots.find((s) => s.code === 'books')?.subscription?.subscribedAddresses, ['sci-b.bso', 'sci-a.bso'], how);
+    assert.deepEqual([...followed].sort(), ['sci-a.bso', 'sci-b.bso'], how);
+  }
+});

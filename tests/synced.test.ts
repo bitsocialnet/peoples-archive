@@ -97,10 +97,27 @@ test('what the app starts with is not a change', async () => {
   await second.set({ c: true });
   assert.deepEqual(saved(), { b: true, c: true });
 });
-test('turning something off and on while the other tab’s change comes in leaves no difference', async () => {
+test('the last thing done in a tab counts, also when it only undoes the one before', async () => {
   const { tab, saved } = browser({ a: true });
   const [first, second] = [tab(), tab()];
   await second.set({ a: false });
+  // Off and on again, while what the other tab saved is still coming in.
   await Promise.all([first.catchUp(), first.set({ a: false }), first.set({ a: true })]);
+  assert.deepEqual(first.uses(), { a: true });
+  assert.deepEqual(saved(), { a: true });
+});
+test('changes that could not be saved for a while all go along once it works again', async () => {
+  const { tab, saved, fail } = browser({ a: true, b: true });
+  const [first, second] = [tab(), tab()];
+  fail(3);
+  await first.set({ c: true });
+  await first.catchUp();
+  await first.set({ a: false });
+  await first.remove('b').catch(() => {});
+  await second.set({ d: true });
+  await first.catchUp();
+  assert.deepEqual(first.uses(), { a: false, c: true, d: true });
+  await first.set({ e: true });
+  assert.deepEqual(saved(), { a: false, c: true, d: true, e: true });
   assert.deepEqual(first.uses(), saved());
 });
