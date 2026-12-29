@@ -21,7 +21,7 @@
 > [!WARNING]
 > **Pre-release (alpha) — under active development.** This project has not launched yet. There is no public community, hosted web app or signed installer yet, and formats or settings may still change. See [What is missing](#what-is-missing) and the [roadmap](roadmap.md).
 
-[![The home page of People’s Archive. Tabs for books, research, music, film, images and software run down the side. Below the search box is a card for each kind, then a row with a book, a paper, a record, a film, a photograph and a program.](docs/readme/home.webp)](#try-it-on-a-mac)
+[![The home page of People’s Archive. Tabs for books, research, music, film, images and software run down the side. Below the search box is a link for each kind with the number of files, then a row with a book, a paper, a record, a film, a photograph and a program.](docs/readme/home.webp)](#try-it-on-a-mac)
 
 People’s Archive is an app for finding, checking and keeping files that should not disappear: **books, research, music, film, images and software.** The files come in collections, and anyone can make and share one. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. People talk about them in ordinary [Bitsocial](https://bitsocial.net) communities.
 
@@ -109,15 +109,15 @@ You don't have to stay online. People who follow you keep your last version and 
 
 Open **Settings** (**⌘,**) to choose how you browse. Changes show at once.
 
-| List with filters, top bar, Lapis | Shelves, sidebar, Bronze |
+| List with filters, top bar, Oxblood | Shelves, sidebar, Bronze |
 | :---: | :---: |
 | ![Search results with filters for messages, collection and author](docs/readme/list.webp) | ![One large book above a shelf for each collection](docs/readme/shelves.webp) |
 | **Table, top bar, Slate** | **A theme of your own** |
 | ![A table of editions with the chosen book’s details below](docs/readme/table.webp) | ![The theme editor with a name and five colours](docs/readme/theme.webp) |
 
 - **Five layouts:** Covers and details, Conversation, List with filters, Table and Shelves.
-- **Three navigation styles:** a narrow sidebar, a wide sidebar or a top bar.
-- **Eight themes,** each light and dark: Oxblood, Lapis, Ink, Pine, Stone, Slate, Bronze and Porphyry.
+- **Three navigation styles:** a narrow sidebar, a wide sidebar with numbers or a top bar. The button above the sidebar switches between narrow and wide.
+- **Eight themes,** each light and dark: Lapis, Oxblood, Ink, Pine, Stone, Slate, Bronze and Porphyry.
 - **Your own themes.** Pick five colours. If text would be hard to read, the app strengthens it.
 
 ## Try It on a Mac
@@ -308,4 +308,4 @@ The [desktop guide](desktop/README.md#rebuild-and-verify) lists the full tests, 
 
 ## License
 
-[GPL-3.0-or-later](LICENSE) for the code. [Newsreader](src/fonts/Newsreader-OFL.txt) and [Instrument Sans](src/fonts/InstrumentSans-OFL.txt) are under the SIL Open Font License. The files keep their own terms.
+[GPL-3.0-or-later](LICENSE) for the code. [Archivo](src/fonts/Archivo-OFL.txt) is under the SIL Open Font License. The app has a smaller version of it. The files keep their own terms.
