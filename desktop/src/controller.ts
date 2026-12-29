@@ -18,6 +18,7 @@ import type { Report } from './library.ts';
 import type { People } from './people.ts';
 import type { Shelf } from './shelf.ts';
 import type { Trial } from './trial.ts';
+import type { openMe } from '../../talk/me.ts';
 
 // Books from the built-in catalogue are named after their archive.org item.
 const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format', 'size', 'disk'];
@@ -52,6 +53,7 @@ export class Controller {
   shelf?: Shelf;
   fileLists?: FileLists;
   people?: People;
+  me?: ReturnType<typeof openMe>;
   limited = false;
   rejected = 0;
   closing = false;
@@ -94,7 +96,7 @@ export class Controller {
       rows: editions(this.indexes),
       ...lists,
       talk: [...this.talk, ...lists.talk],
-      me: this.people?.me ?? null,
+      ...(this.me?.view() ?? { me: null, earlier: [], service: '' }),
       saved: [
         ...this.library.rows().map((row) => ({ ...row, canSeed: !!this.activeSwarm(row.id) })),
         ...this.items.rows().map(({ book, files, lists }) => ({ ...toPublicBook(book), lists, files, canSeed: !isDirectBook(book) })),
@@ -105,6 +107,10 @@ export class Controller {
       people: this.people?.view() ?? null,
       directories: this.shelf?.directories.view() ?? emptyDirectories,
     };
+  }
+  // The interface may load the pictures of profiles that it shows, and no others.
+  isPicture(url: string): boolean {
+    return !!url && (this.me?.view().me?.profile?.page.picture === url || !!this.people?.hasPicture(url));
   }
   update(): void {
     if (!this.closing) this.notify(this.view());

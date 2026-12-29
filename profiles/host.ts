@@ -9,9 +9,8 @@
 // sleep, even with copies around. This signs the same version again for a year.
 import PKC, { createAnchorIpnsRecord } from '@pkcprotocol/pkc-js';
 import { isKey, isName, keyOf, within } from '../indexers/network.ts';
-import type { About } from '../src/bridge.ts';
-import { isProfile, KIND, toProfile } from './profile.ts';
-import type { Community, Profile } from './profile.ts';
+import { isProfile, rules, said, toProfile } from './profile.ts';
+import type { About, Community, Profile } from './profile.ts';
 
 // What it takes to pass on somebody else's profile: the signed records, by name, and the files they lead to.
 export type Kept = { records: Record<string, string>; files: string[] };
@@ -55,17 +54,6 @@ type Sent = {
 } & Listener;
 const quiet = () => {};
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const settings = (key: string) => ({
-  roles: { [key]: { role: 'owner' as const } },
-  suggested: { uiType: KIND },
-  settings: {
-    // Nobody but the owner can publish here, so the node listens to nobody.
-    disablePubsubChallengeExchange: true,
-    challenges: [{ name: 'fail', options: { error: 'Only the owner can post to this profile.' }, publicOptions: ['error'], exclude: [{ roles: ['owner'] }] }],
-    pages: { posts: [{ name: 'new', preloaded: true }], replies: [] },
-  },
-});
 
 export class Host {
   private readonly setup: Setup;
@@ -114,11 +102,11 @@ export class Host {
   }
 
   // The reader's own profile.
-  async create({ name, about }: About, privateKey: string): Promise<Profile> {
+  async create(about: About, privateKey: string): Promise<Profile> {
     const client = await this.node();
     const signer = await client.createSigner({ type: 'ed25519', privateKey });
     const key = signer.address;
-    const community = (await client.createCommunity({ anchor: { publicKey: key }, title: name, description: about, ...settings(key) })) as unknown as Own;
+    const community = (await client.createCommunity({ anchor: { publicKey: key }, ...said(about), ...rules(key, false) })) as unknown as Own;
     // The highest number counts. With the time as the number, the newest node wins, also when a saved key is used on another Mac.
     const sequence = Math.floor(Date.now() / 1000);
     await community.publishAnchorRecord(await createAnchorIpnsRecord({ anchorSigner: signer, minterIpnsName: community.signer.address, sequence }));
@@ -185,9 +173,9 @@ export class Host {
     }
     throw Error('timeout');
   }
-  async edit({ name, about }: About): Promise<Profile> {
-    await this.mine().community.edit({ title: name, description: about });
-    return this.settled((p) => p.name === name && p.about === about);
+  async edit(about: About): Promise<Profile> {
+    await this.mine().community.edit(said(about));
+    return this.settled((p) => p.name === about.name && p.about === about.about && p.picture === about.picture);
   }
   async post(content: string): Promise<Profile> {
     const { signer } = this.mine();
@@ -205,7 +193,7 @@ export class Host {
   async remove(): Promise<void> {
     const { community, longer } = this.mine();
     for (const { cid } of toProfile(community).notes) await this.erase(cid);
-    await this.edit({ name: 'Deleted profile', about: '' });
+    await this.edit({ name: 'Deleted profile', about: '', picture: '' });
     clearTimeout(longer);
     if (!this.setup.server) await this.lengthen();
     // Time to pass it on to whoever is listening.

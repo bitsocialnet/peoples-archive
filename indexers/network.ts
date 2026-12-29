@@ -10,6 +10,7 @@ import type { HeliaInstance } from '@bitsocial/pubsub-voting';
 import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
 import { ethereum } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
+import { askAway } from '../profiles/away.ts';
 import { isProfile, toProfile } from '../profiles/profile.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Asked, Message } from '../src/bridge.ts';
@@ -174,6 +175,8 @@ export class Network {
       stop(community);
     }
   }
+  // The reader's own, on a node that keeps it for them. That takes a connection of its own.
+  away = askAway;
   // Every post here that announces a list or is about a book. Newest first when the community keeps that order.
   async community(address: string): Promise<Community> {
     const { key, community } = await this.load(address);
@@ -386,6 +389,7 @@ export class Network {
 export const asking = [
   'community',
   'profile',
+  'away',
   'standing',
   'text',
   'say',

@@ -8,13 +8,18 @@ export type Profile = {
   name: string;
   about: string;
   notes: Note[];
-  // When its owner's node last signed it, in seconds. A node that is on does so every few minutes.
+  // Where its owner keeps a picture of themselves, if they named a place.
+  picture: string;
+  // When it was made, and when its owner's node last signed it, in seconds. A node that is on does so every few minutes.
+  since: number;
   seen: number;
 };
+// What its owner says about themselves.
+export type About = Pick<Profile, 'name' | 'about' | 'picture'>;
 export const MAX_NAME = 60;
 export const MAX_ABOUT = 500;
 export const MAX_NOTE = 4000;
-export const KIND = 'author';
+const KIND = 'author';
 
 type Entry = {
   cid: string;
@@ -30,11 +35,36 @@ export type Community = {
   publicKey?: string;
   title?: string;
   description?: string;
+  createdAt?: number;
   updatedAt?: number;
-  suggested?: { uiType?: string };
+  suggested?: { uiType?: string; avatarUrl?: string };
   posts: { pages: Record<string, { comments: Entry[] } | undefined> };
 };
 const text = (v: unknown, most: number) => (typeof v === 'string' ? v.trim().slice(0, most) : '');
+// Whoever has the picture sees who looks at it, so at least nobody else on the way does.
+function pictureIn(v: unknown): string {
+  const typed = text(v, 501);
+  const url = typed.length <= 500 && URL.canParse(typed) ? new URL(typed) : undefined;
+  return url?.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+}
+export const readAbout = (v: unknown): About => {
+  const { name, about, picture } = (v ?? {}) as Record<string, unknown>;
+  return { name: text(typeof name === 'string' ? name.replace(/\s+/g, ' ') : '', MAX_NAME), about: text(about, MAX_ABOUT), picture: pictureIn(picture) };
+};
+// How a node keeps one. Without `open`, it listens to nobody: then its owner can only post through that node itself.
+export const said = ({ name, about, picture }: About) => ({
+  title: name,
+  description: about,
+  suggested: { uiType: KIND, ...(picture && { avatarUrl: picture }) },
+});
+export const rules = (key: string, open: boolean) => ({
+  roles: { [key]: { role: 'owner' as const } },
+  settings: {
+    ...(!open && { disablePubsubChallengeExchange: true }),
+    challenges: [{ name: 'fail', options: { error: 'Only the owner can post to this profile.' }, publicOptions: ['error'], exclude: [{ roles: ['owner'] }] }],
+    pages: { posts: [{ name: 'new', preloaded: true }], replies: [] },
+  },
+});
 
 export const isProfile = (community: Community): boolean => community.suggested?.uiType === KIND;
 export function toProfile(community: Community): Profile {
@@ -49,5 +79,11 @@ export function toProfile(community: Community): Profile {
   }
   // The first page is often in another order.
   notes.sort((a, b) => b.at - a.at);
-  return { key, name: text(community.title, MAX_NAME), about: text(community.description, MAX_ABOUT), notes, seen: community.updatedAt ?? 0 };
+  return {
+    key,
+    ...readAbout({ name: community.title, about: community.description, picture: community.suggested?.avatarUrl }),
+    notes,
+    since: community.createdAt ?? 0,
+    seen: community.updatedAt ?? 0,
+  };
 }

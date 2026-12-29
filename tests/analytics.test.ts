@@ -59,7 +59,8 @@ test('route sanitizer strips community keys, CIDs, profile addresses, and unknow
     path: '/forum/thread',
     route: 'forum_thread',
   });
-  assert.deepEqual(getAnalyticsPage('forum', '', { tab: 'profile', person: 'alice.bso' }), { path: '/forum/profile', route: 'forum_profile' });
+  assert.deepEqual(getAnalyticsPage('profile', ''), { path: '/profile', route: 'profile' });
+  assert.deepEqual(getAnalyticsPage('forum', '', { tab: 'pass' }), { path: '/forum/pass', route: 'forum_pass' });
 });
 
 test('beforeSend blocks automated browsers and strips query/hash secrets from URLs', () => {

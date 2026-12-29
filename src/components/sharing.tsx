@@ -29,11 +29,11 @@ const explain = (reason: string) => failures[reason] ?? 'It wasn’t sent. Check
 const refusal = (said: string) => `The community didn’t take it${said ? `: “${said}”` : '.'}`;
 
 // Whatever others can see is signed with the reader's own key.
-const NeedName = ({ mac }: { mac: boolean }) => (
+const NeedName = () => (
   <>
-    <p>Others see who shared it, so you need a name first. It takes a minute, with no email and no account.</p>
-    <Act className='primary' on={mac ? 'community' : 'make-name'}>
-      {mac ? 'Make a profile' : 'Make a name'}
+    <p>Others see who shared it, so you need a name first.</p>
+    <Act className='primary' on='account'>
+      Sign up or log in
     </Act>
   </>
 );
@@ -56,7 +56,7 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
   const [done, setDone] = useState<{ cid: string; waiting: boolean }>();
   const back = isAway(list);
 
-  if (!me?.kept) return <NeedName mac={mac} />;
+  if (!me?.kept) return <NeedName />;
   if (done)
     return (
       <>
@@ -170,7 +170,6 @@ async function saveCopy({ key }: List, form: HTMLFormElement | null): Promise<vo
 const REASONS = ['The title, author or year is wrong', 'The file is broken or unreadable', 'It may still be in copyright', 'It’s a duplicate or spam', 'Something else'];
 
 export function ReportBook({ book, library }: { book: PublicRow; library: Library }) {
-  const mac = useApp((s) => s.mac);
   const lists = library.lists.filter((l) => (book.lists ?? [book.list ?? BUILT_IN]).includes(l.key));
   const communityLists = lists.filter((l) => l.from);
   const [listKey, setListKey] = useState(communityLists[0]?.key ?? '');
@@ -240,7 +239,7 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
         This goes to whoever shared <b>{book.title}</b> and to the moderators of their community. It’s public.
       </p>
       {!hasKey ? (
-        <NeedName mac={mac} />
+        <NeedName />
       ) : (
         <form className='connections' onSubmit={(e) => void submit(e)}>
           {communityLists.length > 1 && (

@@ -1,19 +1,20 @@
-// The reader's own profile, and other people's. Only the Mac app can host one or
-// keep copies. The web app can look at any.
+// The reader's profile, with their account and their key, and other people's profiles.
 import { useEffect, useState } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { MAX_ABOUT, MAX_NAME, MAX_NOTE } from '../../profiles/profile.ts';
 import type { Note, Profile } from '../../profiles/profile.ts';
-import type { About, Option, People as Asking, PeopleInfo, Seen, Usage } from '../bridge.ts';
-import { linkToPerson, personAt } from '../lib/address.ts';
-import { bytes, day, lastSeen, plural } from '../lib/format.ts';
+import type { Me, Message, Option, People as Asking, PeopleInfo, Seen, Usage, Where } from '../bridge.ts';
+import { go } from '../actions.ts';
+import { linkToPerson } from '../lib/address.ts';
+import { bytes, day, lastSeen, plural, short } from '../lib/format.ts';
 import type { Library } from '../lib/library.ts';
-import type { Connections } from '../lib/network.ts';
-import { app, bridge, commit, useApp } from '../store.ts';
-import { Act } from './act.tsx';
-import { Badge } from './graphics.tsx';
+import { bridge, commit, useApp } from '../store.ts';
+import { Act, Outside } from './act.tsx';
+import { Icon, Portrait } from './graphics.tsx';
+import { PassCard } from './pass.tsx';
+import { summary, writer } from './results.tsx';
 import { Fact } from './sources.tsx';
-import { MyName } from './talk.tsx';
+import { roomName } from './talk.tsx';
 
 const SHOWN = 3;
 const asking = (): Asking => {
@@ -21,7 +22,7 @@ const asking = (): Asking => {
   return bridge.desktop.people;
 };
 // One thing at a time, and a word when it didn’t work.
-function useWork(): { busy: boolean; failed: boolean; run: (work: () => Promise<boolean>) => Promise<boolean> } {
+export function useWork(): { busy: boolean; failed: boolean; run: (work: () => Promise<boolean>) => Promise<boolean> } {
   const [state, setState] = useState<'' | 'busy' | 'failed'>('');
   return {
     busy: state === 'busy',
@@ -34,7 +35,7 @@ function useWork(): { busy: boolean; failed: boolean; run: (work: () => Promise<
     },
   };
 }
-const Failure = ({ children }: { children: ReactNode }) => (
+export const Failure = ({ children }: { children: ReactNode }): ReactNode => (
   <p className='error' role='alert'>
     {children}
   </p>
@@ -68,184 +69,396 @@ function Notes({ notes, onErase }: { notes: Note[]; onErase?: (cid: string) => v
     </>
   );
 }
-function Card({ profile, children, notes }: { profile: Profile; children?: ReactNode; notes?: ReactNode }) {
+// Copies what leads others to a profile. The Mac app has no address of its own to link to.
+function CopyLink({ address }: { address: string }) {
   const mac = useApp((s) => s.mac);
-  const { key, name, about, seen } = profile;
+  const [copied, setCopied] = useState(false);
+  const copy = () => void navigator.clipboard.writeText(mac ? address : linkToPerson(address)).then(() => setCopied(true));
   return (
-    <article className='way person-card'>
-      <Badge name={name} id={key} round />
-      <div>
-        <h2>{name || 'No name'}</h2>
-        {about && <p className='about'>{about}</p>}
-        <p className='state'>
-          <span>{lastSeen(seen)}</span>
-          {!mac && (
-            <a className='link' href={linkToPerson(key)}>
-              Link to this profile
-            </a>
-          )}
-        </p>
-        {notes ?? <Notes notes={profile.notes} />}
-      </div>
-      <div className='buttons'>{children}</div>
-    </article>
+    <button type='button' className='quiet' onClick={copy}>
+      <Icon name='copy' />
+      {copied ? 'Copied' : mac ? 'Copy address' : 'Copy link'}
+    </button>
   );
 }
-
-// What other people learn, before anything is made.
-const Before = () => (
-  <dl className='before'>
-    <Fact label='Your words stay public'>
-      Your name, your notes and when you wrote them. Other people keep copies, so deleting something doesn’t take it back from everyone.
-    </Fact>
-    <Fact label='Your internet address'>
-      Whoever loads your profile, and the servers that help them find it, see your IP address. It shows roughly where you are, and links your profile to anything else you
-      share from here, such as a book.
-    </Fact>
-    <Fact label='When your Mac is on'>It signs a new version every few minutes, so anyone can see when you were last online.</Fact>
-    <Fact label='How to show less'>
-      Pick a name you don’t use elsewhere. Turn on a VPN for the whole Mac first, so people see its address instead of yours. Or run your profile on a server, with your
-      own Bitsocial node.
-    </Fact>
-  </dl>
-);
-const valueOf = (form: HTMLFormElement): About => {
-  const fields = new FormData(form);
-  return { name: String(fields.get('name') ?? '').trim(), about: String(fields.get('about') ?? '').trim() };
-};
-const Fields = ({ name = '', about = '' }: Partial<About>) => (
-  <>
-    <label className='field'>
-      Name
-      <input name='name' required maxLength={MAX_NAME} defaultValue={name} autoComplete='off' spellCheck={false} />
-    </label>
-    <label className='field'>
-      About you, if you like
-      <textarea name='about' rows={2} maxLength={MAX_ABOUT} defaultValue={about} />
-    </label>
-  </>
-);
-function Create() {
-  const { busy, failed, run } = useWork();
-  const [connections, setConnections] = useState<Connections>();
-  useEffect(() => {
-    void bridge.connections().then(setConnections);
-  }, []);
-  const submit = (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
-    event.preventDefault();
-    const saved = event.nativeEvent.submitter?.dataset.saved === 'true';
-    const server = new FormData(event.currentTarget).get('where') === 'server';
-    const about = valueOf(event.currentTarget);
-    void run(() => asking().create(about, { server, saved }));
-  };
+// Who it is. Without a profile there is only a name.
+function Head({ profile, name, address, children }: { profile?: Profile; name: string; address: string; children?: ReactNode }) {
+  const { about = '', picture = '', since = 0, seen = 0 } = profile ?? {};
   return (
-    <section className='lately' id='create'>
-      <h2>Your profile</h2>
-      <p>
-        A profile is a page of your own, with a name and short notes. It lives on this Mac, not with a company. It needs no email, and you never need one to search,
-        download or read.
-      </p>
-      <h3>What others will see</h3>
-      <Before />
-      <form className='profile-form' onSubmit={submit}>
-        <Fields />
-        {connections?.node && (
-          <fieldset>
-            <legend>Where it runs</legend>
-            <label>
-              <input type='radio' name='where' value='mac' defaultChecked /> This Mac
-            </label>
-            <label>
-              <input type='radio' name='where' value='server' /> Your own Bitsocial node, from Connections
-            </label>
-          </fieldset>
+    <header className='profile-head'>
+      <Portrait profile={{ key: address, name, picture }} />
+      <div>
+        <h1 title={'Key: ' + address}>{name}</h1>
+        {about && <p className='about'>{about}</p>}
+        {(since > 0 || seen > 0) && (
+          <p className='facts'>
+            {since > 0 && <span>Joined {day(since)}</span>}
+            {seen > 0 && <span>{lastSeen(seen)}</span>}
+          </p>
         )}
-        <div className='tools'>
-          <button className='primary' disabled={busy}>
-            {busy ? 'Making your profile…' : 'Make a public profile'}
-          </button>
-          <button className='quiet' data-saved='true' formNoValidate disabled={busy}>
-            Use a key you saved
-          </button>
-        </div>
-        {failed && <Failure>No profile was made. Check your connection, or the file with your key, and try again.</Failure>}
-      </form>
+        <div className='tools'>{children}</div>
+      </div>
+    </header>
+  );
+}
+// What somebody wrote in the communities that the reader follows. Nobody keeps a list of everything.
+function Posts({ address, library, isOwn = false }: { address: string; library: Library; isOwn?: boolean }) {
+  const [all, setAll] = useState(false);
+  const posts = library.topics.filter((m) => m.author === address).toSorted((a, b) => b.timestamp - a.timestamp);
+  const titleOf = (m: Message) => m.title || library.topics.find((x) => x.cid === m.thread)?.title || 'A discussion';
+  const nameOf = (key: string) => {
+    const room = library.rooms.find((r) => r.key === key);
+    return room ? roomName(room) : short(key);
+  };
+  if (!posts.length && !isOwn) return null;
+  return (
+    <section className='lately' id='posts'>
+      <h2>In the Forum</h2>
+      {posts.length ? (
+        <ul className='profile-posts'>
+          {(all ? posts : posts.slice(0, 5)).map((m) => (
+            <li key={m.cid}>
+              <Act className='link' on='forum-thread' value={`${m.community}/${m.thread}`}>
+                {titleOf(m)}
+              </Act>
+              {m.text && <p>{summary({ ...m, title: '' })}</p>}
+              <p className='hint'>
+                {nameOf(m.community)} · <time>{day(m.timestamp)}</time>
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className='hint'>What you write in communities shows up here.</p>
+      )}
+      {posts.length > 5 && (
+        <button type='button' className='link' onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show all ${posts.length}`}
+        </button>
+      )}
     </section>
   );
 }
 
-function Own({ own }: { own: NonNullable<PeopleInfo['own']> }) {
+// Before there is a name: what a profile is, and who has it.
+function Join({ library: { me, service } }: { library: Library }) {
+  return (
+    <>
+      <header>
+        <h1>Your profile</h1>
+        <p>Your name, a picture, a few words about you, and what you write. You need one to write here, never to search, read or download.</p>
+        <div className='tools'>
+          <Act className='primary' on='account'>
+            {me?.step === 'code' ? 'Type the code we emailed you' : me?.step === 'file' ? 'Finish saving your key' : 'Sign up'}
+          </Act>
+          {!me?.step && (
+            <Act className='secondary' on='account' value='login'>
+              Log in
+            </Act>
+          )}
+          {!me?.step && (
+            <Act className='link' on='account' value='key'>
+              Continue without email
+            </Act>
+          )}
+        </div>
+      </header>
+      <dl className='before'>
+        <Fact label='One account'>It works in every Bitsocial app, on all your devices.</Fact>
+        <Fact label='Your key'>
+          Your name belongs to a key that is made on this device. The account keeps it locked with your password, so nobody else can write as you.
+        </Fact>
+        <Fact label='Who runs it'>
+          {service} keeps your profile online. It can’t change what you wrote, but it could turn somebody away. With a copy of your key you can move your profile to a
+          computer of your own whenever you like.
+        </Fact>
+      </dl>
+    </>
+  );
+}
+
+function Edit({ me, onDone }: { me: Me; onDone: () => void }) {
   const { busy, failed, run } = useWork();
-  const [editing, setEditing] = useState(false);
+  const page = me.profile?.page;
+  const save = (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const value = (name: string) => String(fields.get(name) ?? '').trim();
+    void run(() => bridge.me.edit({ name: value('name'), about: value('about'), picture: value('picture') })).then((done) => done && onDone());
+  };
+  return (
+    <form className='profile-form' onSubmit={save}>
+      <label className='field'>
+        Name
+        <input name='name' required pattern='.*\S.*' maxLength={MAX_NAME} defaultValue={me.unnamed ? '' : me.name} autoComplete='off' spellCheck={false} />
+      </label>
+      {page && (
+        <>
+          <label className='field'>
+            About you
+            <textarea name='about' rows={3} maxLength={MAX_ABOUT} defaultValue={page.about} />
+          </label>
+          <label className='field'>
+            Address of a picture
+            <input
+              name='picture'
+              type='url'
+              pattern='https://.*'
+              maxLength={500}
+              defaultValue={page.picture}
+              placeholder='https://'
+              autoComplete='off'
+              spellCheck={false}
+            />
+            <small>The site that has the picture sees the IP address of everyone who opens your profile.</small>
+          </label>
+        </>
+      )}
+      <div className='tools'>
+        <button className='primary' disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button type='button' className='quiet' onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+      {failed && <Failure>That wasn’t saved. Try again in a moment.</Failure>}
+    </form>
+  );
+}
+function Write({ me }: { me: Me }) {
+  const { busy, failed, run } = useWork();
   const [note, setNote] = useState('');
   const post = async (event: SyntheticEvent) => {
     event.preventDefault();
     // The next note may be started before this one is out.
-    if (await run(() => asking().post(note))) setNote((now) => (now === note ? '' : now));
+    if (await run(() => bridge.me.post(note))) setNote((now) => (now === note ? '' : now));
   };
-  const change = (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const about = valueOf(event.currentTarget);
-    void run(() => asking().edit(about)).then((done) => {
-      if (done) setEditing(false);
-    });
-  };
+  const notes = me.profile?.page.notes ?? [];
   return (
-    <section id='own'>
-      <Card
-        profile={own}
-        notes={
-          <>
-            {editing ? (
-              <form className='profile-form' onSubmit={change}>
-                <Fields {...own} />
-                <div className='tools'>
-                  <button className='primary' disabled={busy}>
-                    Save
-                  </button>
-                  <button type='button' className='quiet' onClick={() => setEditing(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form className='profile-form' onSubmit={(event) => void post(event)}>
-                <label className='field'>
-                  Write a note
-                  <textarea name='note' rows={3} maxLength={MAX_NOTE} value={note} onChange={({ target }) => setNote(target.value)} />
-                </label>
-                <div className='tools'>
-                  <button className='primary' disabled={busy || !note.trim()}>
-                    {busy ? 'Working…' : 'Post publicly'}
-                  </button>
-                </div>
-              </form>
-            )}
-            {failed && <Failure>That didn’t work. Try again in a moment.</Failure>}
-            <Notes notes={own.notes} onErase={(cid) => void run(() => asking().erase(cid))} />
-          </>
-        }
-      >
-        <button type='button' className='secondary' onClick={() => void navigator.clipboard.writeText(own.key)}>
-          Copy address
-        </button>
-        <button type='button' className='secondary' onClick={() => void asking().saveKey()}>
-          Save your key
-        </button>
-        {!editing && (
-          <button type='button' className='link' onClick={() => setEditing(true)}>
-            Edit
+    <section className='lately' id='notes'>
+      <h2>Notes</h2>
+      <form className='profile-form' onSubmit={(event) => void post(event)}>
+        <label className='field'>
+          Write a note on your profile
+          <textarea name='note' rows={3} maxLength={MAX_NOTE} value={note} onChange={({ target }) => setNote(target.value)} />
+        </label>
+        <div className='tools'>
+          <button className='primary' disabled={busy || !note.trim()}>
+            {busy ? 'Working…' : 'Post publicly'}
+          </button>
+        </div>
+      </form>
+      {failed && <Failure>That didn’t work. Try again in a moment.</Failure>}
+      <Notes notes={notes} onErase={(cid) => void run(() => bridge.me.erase(cid))} />
+    </section>
+  );
+}
+
+// One thing that the reader can see to, with what to do about it on the right.
+const Row = ({ title, children, tools }: { title: string; children: ReactNode; tools?: ReactNode }) => (
+  <li>
+    <div>
+      <h3>{title}</h3>
+      {children}
+    </div>
+    {tools && <div className='inline-tools'>{tools}</div>}
+  </li>
+);
+const places: Record<Where, string> = { account: 'With your account', node: 'On your own Bitsocial node', mac: 'On this Mac' };
+function Place({ me }: { me: Me }) {
+  const mac = useApp((s) => s.mac);
+  const [open, setOpen] = useState(false);
+  const [node, setNode] = useState('');
+  const { busy, failed, run } = useWork();
+  const { profile, account, hosting } = me;
+  useEffect(() => {
+    void bridge.connections().then((connections) => setNode(connections.node));
+  }, []);
+  const where = profile?.where;
+  const offered = (['account', 'node', ...(mac ? ['mac' as const] : [])] as const).filter((place) => place !== where);
+  const about: Record<Where, string> = {
+    account: account ? `${account.host} keeps it online day and night.` : 'Sign up first. Your account keeps it online day and night.',
+    node: node || where === 'node' ? 'Your own Bitsocial node keeps it online.' : 'Add the address of your node under Connections first.',
+    mac: 'It runs on this Mac, and is online while the Mac is. People who load it see your IP address.',
+  };
+  const state =
+    hosting === 'busy'
+      ? 'Loading it…'
+      : hosting === 'elsewhere'
+        ? 'Another computer has your profile, and only one can. Choose where it should be.'
+        : hosting === 'failed'
+          ? `${where === 'node' ? 'Your node' : (account?.host ?? 'The service')} didn’t answer, so this may not be the newest version.`
+          : hosting === 'refused'
+            ? where === 'node' || !account
+              ? 'Your node doesn’t take the key in its address anymore. Check it under Connections.'
+              : `${account.host} ended your session here. Log in again to change your profile.`
+            : where
+              ? about[where]
+              : 'You have no public profile yet. People see your name next to what you write.';
+  return (
+    <Row
+      title={where || hosting ? 'Your public profile' : 'No public profile'}
+      tools={
+        <>
+          {hosting === 'refused' && account && where !== 'node' && (
+            <Act className='link' on='account' value='login'>
+              Log in again
+            </Act>
+          )}
+          {hosting === 'failed' && (
+            <button type='button' className='link' onClick={() => void bridge.me.refresh()}>
+              Try again
+            </button>
+          )}
+          {hosting !== 'busy' && (where || hosting !== 'refused') && (
+            <button type='button' className='link' aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? 'Close' : where || hosting === 'elsewhere' ? 'Move it' : 'Make one'}
+            </button>
+          )}
+          {where && (
+            <Act className='link' on='ask-delete-profile'>
+              Delete it
+            </Act>
+          )}
+        </>
+      }
+    >
+      <p role='status'>{state}</p>
+      {open && (
+        <ul className='profile-places'>
+          {offered.map((place) => (
+            <li key={place}>
+              <button
+                type='button'
+                className='secondary'
+                disabled={busy || hosting === 'busy' || (place === 'account' && !account) || (place === 'node' && !node)}
+                onClick={() => void run(() => bridge.me.move(place)).then((done) => done && setOpen(false))}
+              >
+                {places[place]}
+              </button>
+              <p className='hint'>{about[place]}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && where && <p className='hint'>Your name, picture and words move along. Your notes stay behind.</p>}
+      {failed && <Failure>That didn’t work, so nothing has moved. Try again later.</Failure>}
+    </Row>
+  );
+}
+function Mine({ me, library: { earlier } }: { me: Me; library: Library }) {
+  const mac = useApp((s) => s.mac);
+  const { account, backedUp, name, key } = me;
+  const here = mac ? 'on this Mac' : 'in this browser';
+  return (
+    <section className='lately' id='account'>
+      <h2>Account and key</h2>
+      <ul className='profile-rows'>
+        {account ? (
+          <Row
+            title='Bitsocial account'
+            tools={
+              <>
+                {account.settings && (
+                  <Outside className='link' to={account.settings}>
+                    Account settings
+                  </Outside>
+                )}
+                <Act className='link' on='ask-log-out'>
+                  Log out
+                </Act>
+              </>
+            }
+          >
+            <p>
+              {account.email}, with {account.host}. Use it in every Bitsocial app.
+            </p>
+          </Row>
+        ) : (
+          <Row
+            title='No account'
+            tools={
+              <>
+                <Act className='link' on='account' value='join'>
+                  Sign up with email
+                </Act>
+                <Act className='link' on='ask-forget'>
+                  Remove my key
+                </Act>
+              </>
+            }
+          >
+            <p>Your key is only {here} and in the file you saved. An account brings it to your other devices and apps, and gives you a public profile.</p>
+          </Row>
+        )}
+        <Row
+          title='Your key'
+          tools={
+            <button type='button' className={backedUp ? 'link' : 'secondary'} onClick={() => void bridge.me.save()}>
+              Save your key
+            </button>
+          }
+        >
+          <p>
+            {backedUp
+              ? 'You saved a copy. Keep it where you keep your passwords.'
+              : 'You haven’t saved a copy yet. Nobody can reset a forgotten password, and with the file you can always go on under this name.'}
+          </p>
+          <details>
+            <summary>Address</summary>
+            <code>{key}</code>
+          </details>
+        </Row>
+        <Place me={me} />
+        {earlier.map((e) => (
+          <Row
+            key={e.key}
+            title={`${e.name}, a key you used before`}
+            tools={
+              <>
+                <button type='button' className='link' onClick={() => void bridge.me.saveEarlier(e.key)}>
+                  Save it
+                </button>
+                <button type='button' className='link' onClick={() => commit({ dialog: { kind: 'drop-earlier', earlier: e } })}>
+                  Delete it
+                </button>
+              </>
+            }
+          >
+            <p>
+              It was {here} before you logged in as {name}.
+            </p>
+          </Row>
+        ))}
+      </ul>
+    </section>
+  );
+}
+function Own({ me, library }: { me: Me; library: Library }) {
+  const [editing, setEditing] = useState(false);
+  const { key, name, unnamed, profile } = me;
+  // It may have changed on another device.
+  useEffect(() => {
+    void bridge.me.refresh();
+  }, [key]);
+  const isEditing = editing || !!unnamed;
+  return (
+    <>
+      <Head profile={profile?.page} name={name} address={key}>
+        {!isEditing && (
+          <button type='button' className='secondary' onClick={() => setEditing(true)}>
+            {profile ? 'Edit profile' : 'Change name'}
           </button>
         )}
-        <Act className='link' on='ask-delete-profile'>
-          Delete profile
-        </Act>
-      </Card>
-      <p className='hint aside'>
-        {own.server ? 'It runs on your own Bitsocial node. ' : 'It runs on this Mac. While this Mac is off, people can still load it from anyone who follows you. '}
-        Save your key now. Nobody can give you a new one, and without it you can’t move your profile to another Mac. A new Mac starts without your old notes.
-      </p>
-    </section>
+        <CopyLink address={key} />
+      </Head>
+      {unnamed && <p>You’re logged in. Choose the name that others see here.</p>}
+      {isEditing && <Edit key={profile ? 'page' : 'name'} me={me} onDone={() => setEditing(false)} />}
+      {profile && <Write me={me} />}
+      <Posts address={key} library={library} isOwn />
+      <Mine me={me} library={library} />
+    </>
   );
 }
 
@@ -253,60 +466,127 @@ const problems: Record<Extract<Seen, { reason: string }>['reason'], string> = {
   address: 'That isn’t an address. It starts with 12D3KooW, or ends in .bso.',
   name: 'The servers that look up .bso names didn’t agree. Try again, or use the address that starts with 12D3KooW.',
   unknown: 'Nobody has that name.',
-  timeout: 'Nobody answered. The owner and everyone who keeps a copy may be offline, so try again later.',
+  timeout: 'No profile was found. This person may not have one, or everyone who has it is offline.',
   other: 'That is the address of a community, not of a person.',
   worker: 'The app couldn’t connect to Bitsocial. Check your internet connection and try again.',
 };
-function Look({ people, initialAddress = '' }: { people: PeopleInfo | null; initialAddress?: string }) {
-  const [found, setFound] = useState<Seen | 'looking'>();
-  const look = async (event: SyntheticEvent<HTMLFormElement>) => {
+const isAddress = (typed: string) => /^[A-Za-z0-9.-]{1,120}$/.test(typed);
+function Find() {
+  const [failed, setFailed] = useState(false);
+  const open = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const typed = String(new FormData(event.currentTarget).get('address') ?? '').trim();
-    setFound('looking');
-    setFound(await bridge.person(typed).catch((): Seen => ({ reason: 'worker' })));
+    setFailed(!isAddress(typed));
+    if (isAddress(typed)) go('profile', { person: typed });
   };
-  const profile = typeof found === 'object' && !('reason' in found) ? found : undefined;
-  const known = profile && (people?.own?.key === profile.key || people?.following.some((p) => p.key === profile.key));
   return (
-    <section className='lately' id='look'>
+    <section className='lately' id='find-person'>
       <h2>Find somebody</h2>
-      <form className='look' onSubmit={(event) => void look(event)}>
+      <form className='look' onSubmit={open}>
         <label>
           The address of their profile
-          <input
-            name='address'
-            required
-            spellCheck={false}
-            autoCapitalize='none'
-            autoComplete='off'
-            maxLength={120}
-            placeholder='name.bso'
-            defaultValue={initialAddress || (app().mac ? '' : personAt(location.hash))}
-          />
+          <input name='address' required spellCheck={false} autoCapitalize='none' autoComplete='off' maxLength={120} placeholder='name.bso' />
         </label>
-        <button className='secondary' disabled={found === 'looking'}>
-          {found === 'looking' ? 'Looking…' : 'Open'}
-        </button>
+        <button className='secondary'>Open</button>
       </form>
-      <p className='hint'>The servers and computers that answer see your IP address and whose profile you asked for.</p>
-      {typeof found === 'object' && 'reason' in found && <Failure>{problems[found.reason]}</Failure>}
-      {profile && (
-        <Card profile={profile}>
-          {people && !known && (
-            <button type='button' className='primary' onClick={() => void asking().follow(profile.key)}>
-              Follow
-            </button>
-          )}
-          {known && <span className='added'>{people?.own?.key === profile.key ? 'This is you' : 'Following'}</span>}
-        </Card>
+      {failed && <Failure>{problems.address}</Failure>}
+    </section>
+  );
+}
+function Following({ people }: { people: PeopleInfo }) {
+  if (!people.following.length) return null;
+  return (
+    <section className='lately' id='following'>
+      <h2>Following</h2>
+      <ul className='profile-rows'>
+        {people.following.map(({ key, name, about }) => (
+          <Row
+            key={key}
+            title={name || short(key)}
+            tools={
+              <>
+                <Act className='link' on='person' value={key}>
+                  Open
+                </Act>
+                <button type='button' className='link' onClick={() => void asking().unfollow(key)}>
+                  Unfollow
+                </button>
+              </>
+            }
+          >
+            {about && <p>{about}</p>}
+          </Row>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Somebody else. Looking them up shows the reader's IP address to others, so somebody who
+// reads no community yet, and so has contacted nobody, says so first.
+function Person({ address, library }: { address: string; library: Library }) {
+  const { people, rooms, topics } = library;
+  const isKnown = rooms.length > 0 || people?.node === 'on';
+  const [found, setFound] = useState<Seen | 'looking' | undefined>(isKnown ? 'looking' : undefined);
+  const kept = people?.following.find((p) => p.key === address);
+  const look = async () => {
+    setFound('looking');
+    setFound(await bridge.person(address).catch((): Seen => ({ reason: 'worker' })));
+  };
+  useEffect(() => {
+    if (isKnown) void bridge.person(address).then(setFound, () => setFound({ reason: 'worker' }));
+  }, [address, isKnown]);
+  const profile = typeof found === 'object' && !('reason' in found) ? found : kept;
+  const key = profile?.key ?? address;
+  const wrote = topics.find((m) => m.author === key);
+  const name = profile?.name || (wrote && writer(wrote)) || short(address);
+  const isFollowed = people?.following.some((p) => p.key === key);
+  return (
+    <div id='person'>
+      <button type='button' className='link back' onClick={() => go('profile')}>
+        <Icon name='back' />
+        Your profile
+      </button>
+      <Head profile={profile} name={name} address={key}>
+        {people && profile && (
+          <button type='button' className='secondary' onClick={() => void (isFollowed ? asking().unfollow(key) : asking().follow(key))}>
+            {isFollowed ? 'Unfollow' : 'Follow'}
+          </button>
+        )}
+        <CopyLink address={address} />
+      </Head>
+      {!found && !profile && (
+        <div className='forum-note'>
+          <p>The servers and computers that answer see your IP address and whose profile you asked for.</p>
+          <button type='button' className='secondary' onClick={() => void look()}>
+            Open this profile
+          </button>
+        </div>
       )}
-      {profile && people && !known && (
-        <p className='hint aside'>
-          If you follow {profile.name || 'them'}, this Mac keeps a copy and passes it on while they are away. People who get it from you see your IP address, and that you
-          follow this profile.
+      {found === 'looking' && !profile && (
+        <p className='hint' role='status'>
+          Looking for this profile…
         </p>
       )}
-    </section>
+      {typeof found === 'object' && 'reason' in found && (
+        <div className='tools'>
+          <Failure>{problems[found.reason]}</Failure>
+          <button type='button' className='link' onClick={() => void look()}>
+            Try again
+          </button>
+        </div>
+      )}
+      {profile && people && !isFollowed && (
+        <p className='hint'>If you follow {name}, this Mac keeps a copy and passes it on while they are away. People who get it from you see your IP address.</p>
+      )}
+      {profile && profile.notes.length > 0 && (
+        <section className='lately'>
+          <h2>Notes</h2>
+          <Notes notes={profile.notes} />
+        </section>
+      )}
+      <Posts address={key} library={library} />
+    </div>
   );
 }
 
@@ -342,7 +622,7 @@ export function Background({ people: { options } }: { people: PeopleInfo }) {
   );
 }
 const states: Record<PeopleInfo['node'], string> = {
-  off: 'Off. It starts when you make a profile, follow somebody or open a profile.',
+  off: 'Off. It starts when this Mac has your profile, or when you follow somebody.',
   starting: 'Starting…',
   on: 'Running.',
   failed: 'It stopped. The app tries again within a minute.',
@@ -380,25 +660,20 @@ function Node({ people }: { people: PeopleInfo }) {
   );
 }
 
-export function IdentityPanel({ library, initialPerson }: { library: Library; initialPerson?: string }) {
-  const { people, me } = library;
+export function ProfilePage({ library, person }: { library: Library; person: string }) {
+  const { me, people } = library;
+  if (person && person !== me?.key)
+    return (
+      <div className='page profile-page'>
+        <Person key={person} address={person} library={library} />
+      </div>
+    );
   return (
-    <div className='forum-identity'>
-      {!people && <MyName me={me} />}
-      {people?.own && <Own own={people.own} />}
-      {people && people.following.length > 0 && (
-        <section id='following'>
-          {people.following.map((profile) => (
-            <Card key={profile.key} profile={profile}>
-              <button type='button' className='secondary' onClick={() => void asking().unfollow(profile.key)}>
-                Unfollow
-              </button>
-            </Card>
-          ))}
-        </section>
-      )}
-      {people && !people.own && <Create />}
-      <Look people={people} initialAddress={initialPerson} />
+    <div className='page profile-page'>
+      {me?.kept ? <Own key={me.key} me={me} library={library} /> : <Join library={library} />}
+      <PassCard library={library} />
+      {people && <Following people={people} />}
+      <Find />
       {people && <Node people={people} />}
     </div>
   );
@@ -408,17 +683,8 @@ export function DeleteProfile() {
   const { busy, failed, run } = useWork();
   return (
     <>
-      <p>This empties your profile, deletes your key from this Mac and stops hosting it. People who kept a copy may still have the old one. You can’t undo this.</p>
-      <button
-        type='button'
-        className='primary'
-        disabled={busy}
-        onClick={() =>
-          void run(() => asking().remove()).then((done) => {
-            if (done) commit({ dialog: null });
-          })
-        }
-      >
+      <p>This empties your profile and takes it down. People who kept a copy may still have the old one. You keep your name, your key and your account.</p>
+      <button type='button' className='primary' disabled={busy} onClick={() => void run(bridge.me.unpublish).then((done) => done && commit({ dialog: null }))}>
         {busy ? 'Deleting…' : 'Delete profile'}
       </button>
       {failed && <Failure>It wasn’t deleted. Try again in a moment.</Failure>}

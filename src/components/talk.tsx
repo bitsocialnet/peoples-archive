@@ -1,20 +1,18 @@
 // What readers say about a book, and writing about it.
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { MAX_NAME } from '../../profiles/profile.ts';
 import { bookAt } from '../../talk/about.ts';
 import { MAX_TEXT } from '../../talk/messages.ts';
-import type { Asked, Browser, Draft, Me, Message, RoomInfo } from '../bridge.ts';
+import type { Asked, Draft, Message, RoomInfo } from '../bridge.ts';
 import { day, plural, short } from '../lib/format.ts';
 import { nounOf } from '../lib/kinds.ts';
 import { byline, isPublic, kindAs, messagesOn, subjectId } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
-import { bridge, commit, useApp } from '../store.ts';
+import { bridge } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { draftKey, reply, send, takeBack, useWriting, write } from '../writing.ts';
 import { Act } from './act.tsx';
-import { Badge, Icon } from './graphics.tsx';
-import { Fact } from './sources.tsx';
+import { Badge } from './graphics.tsx';
 import { writer } from './results.tsx';
 
 export const roomName = ({ title, key }: Pick<RoomInfo, 'title' | 'key'>): string => title || short(key);
@@ -36,21 +34,25 @@ function Said({ text, book, library }: { text: string; book: Book; library: Libr
   });
 }
 
+// Their name leads to their profile.
+export const Author = ({ message: m }: { message: Message }) => (
+  <Act className='link name' on='person' value={m.author} title={'Key: ' + m.author}>
+    {writer(m)}
+  </Act>
+);
 // `isTwin` is whether somebody else here writes under the same name.
 type PostProps = { message: Message; under: boolean; isTwin: boolean; book: Book; library: Library };
 function Post({ message: m, under, isTwin, book, library }: PostProps) {
   const [replying, setReplying] = useState(false);
-  const mac = useApp((s) => s.mac);
   const { rooms, me } = library;
-  // The web app asks for a name when somebody posts. The Mac app needs a profile first.
-  const canWrite = isPublic(book) && !m.waiting && (!mac || !!me) && rooms.some((room) => room.key === m.community);
+  const canWrite = isPublic(book) && !m.waiting && rooms.some((room) => room.key === m.community);
   const problem = useWriting((s) => (s.problem?.key === m.cid && !replying ? s.problem.text : ''));
   return (
     <li className={under ? 'reply' : undefined}>
       <Badge name={writer(m)} id={m.author} round />
       <div>
         <p className='by'>
-          <b title={'Key: ' + m.author}>{writer(m)}</b>
+          <Author message={m} />
           {m.mine ? <span className='you'>You</span> : isTwin && <code title={'Key: ' + m.author}>{'…' + m.author.slice(-6)}</code>}
           <time>{day(m.timestamp)}</time>
         </p>
@@ -180,9 +182,8 @@ function Compose({ book, library: { rooms, me }, to, onSent }: ComposeProps) {
 }
 
 export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
-  const mac = useApp((s) => s.mac);
   const { library, messages } = shown;
-  const { connected, title, rooms, me } = library;
+  const { connected, title, rooms } = library;
   const list = messagesOn(messages, book);
   const nothing = !isPublic(book)
     ? connected
@@ -218,218 +219,12 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
           <Act className='secondary' on='add-community'>
             Add a community
           </Act>
-        ) : mac && !me ? (
-          <p className='hint'>
-            To write here,{' '}
-            <Act className='link' on='community'>
-              make a profile first
-            </Act>
-            .
-          </p>
         ) : (
           <Compose key={book.id} book={book} library={library} />
         ))}
     </section>
   );
 }
-
-// The browser keeps the reader's signing key locally.
-
-const browser = (): Browser => {
-  if (!bridge.browser) throw Error('Only the web app can do this');
-  return bridge.browser;
-};
-function UseSavedKey({ onDone }: { onDone: () => void }) {
-  const field = useRef<HTMLInputElement>(null);
-  const [failed, setFailed] = useState(false);
-  const open = async (file?: File) => {
-    if (!file) return;
-    const text = await file.slice(0, 10_000).text();
-    const done = await browser()
-      .me.restore(text)
-      .catch(() => false);
-    setFailed(!done);
-    if (done) onDone();
-  };
-  return (
-    <>
-      <button type='button' className='quiet' onClick={() => field.current?.click()}>
-        Use a key you saved
-      </button>
-      <input
-        ref={field}
-        type='file'
-        accept='.txt,text/plain'
-        hidden
-        aria-label='The file with your key'
-        onChange={({ target }) => {
-          void open(target.files?.[0]);
-          target.value = '';
-        }}
-      />
-      {failed && (
-        <p className='error' role='alert'>
-          That file has no key in it. It is called something like “Your name key.txt”.
-        </p>
-      )}
-    </>
-  );
-}
-
-// Before the first message: what others will see, a name, and the file with the key.
-export function MakeName({ me, draft }: { me: Me | null; draft?: Draft }) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const finish = () => {
-    commit({ dialog: null });
-    if (draft) void send(draft);
-  };
-  const run = async (work: () => Promise<boolean>) => {
-    setBusy(true);
-    const done = await work().catch(() => false);
-    setBusy(false);
-    setFailed(!done);
-    return done;
-  };
-  const trouble = failed && (
-    <p className='error' role='alert'>
-      The browser didn’t keep your key. It may be out of space, or this may be a private window.
-    </p>
-  );
-  if (me && !me.kept)
-    return (
-      <>
-        <p>
-          Your browser just saved a file with the key to <b>{me.name}</b>. If you clear this browser’s data without that file, the name is gone for good. Nobody can give
-          you a new key.
-        </p>
-        <p>Anyone who has the file can write as you, so keep it where you keep your passwords.</p>
-        <button type='button' className='primary' disabled={busy} onClick={() => void run(browser().me.confirm).then((done) => done && finish())}>
-          {draft ? 'I’ve saved it, post my message' : 'I’ve saved it'}
-        </button>
-        <div className='tools'>
-          <button type='button' className='quiet' onClick={() => void browser().me.save()}>
-            <Icon name='download' />
-            Save it again
-          </button>
-          <button type='button' className='quiet' disabled={busy} onClick={() => void run(browser().me.remove)}>
-            Start over
-          </button>
-        </div>
-        {trouble}
-      </>
-    );
-  return (
-    <>
-      <p>
-        You make a name here once, with no email and no account. It comes with a key: a small file that proves the name is yours. You don’t need one to search or read.
-      </p>
-      <dl className='before'>
-        <Fact label='Your words stay public'>
-          Your name, what you write and when. Other people keep copies, so deleting something doesn’t take it back from everyone. Anyone can see which messages are by the
-          same key.
-        </Fact>
-        <Fact label='Your internet address'>The servers and computers that carry your message see your IP address, which shows roughly where you are.</Fact>
-        <Fact label='How to show less'>Pick a name you don’t use elsewhere, and turn on a VPN before you post.</Fact>
-      </dl>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const name = String(new FormData(event.currentTarget).get('name') ?? '');
-          void run(() => browser().me.create(name));
-        }}
-      >
-        <label className='field'>
-          Name
-          <input name='name' required pattern='.*\S.*' maxLength={MAX_NAME} autoComplete='off' spellCheck={false} />
-        </label>
-        <button className='primary' disabled={busy}>
-          Make my name and save the key
-        </button>
-        <div className='tools'>
-          <UseSavedKey onDone={finish} />
-        </div>
-        {trouble}
-      </form>
-    </>
-  );
-}
-
-// The reader's name in the web app. The Mac app has a profile instead.
-export function MyName({ me }: { me: Me | null }) {
-  const [renaming, setRenaming] = useState(false);
-  if (!me?.kept)
-    return (
-      <section className='lately' id='name'>
-        <h2>Write under a name</h2>
-        <p>To write here you need a name, which you make here in a minute. There is no email and no account.</p>
-        <div className='tools'>
-          <Act className='secondary' on='make-name'>
-            {me ? 'Finish saving your key' : 'Make a name'}
-          </Act>
-        </div>
-      </section>
-    );
-  const rename = async (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (await browser().me.rename(String(new FormData(event.currentTarget).get('name') ?? ''))) setRenaming(false);
-  };
-  return (
-    <section id='name'>
-      <article className='way person-card'>
-        <Badge name={me.name} id={me.key} round />
-        <div>
-          <h2 title={'Key: ' + me.key}>{me.name}</h2>
-          <p className='state'>
-            <span>You write under this name</span>
-          </p>
-          {renaming && (
-            <form className='profile-form' onSubmit={(event) => void rename(event)}>
-              <label className='field'>
-                New name, for what you write from now on
-                <input name='name' required pattern='.*\S.*' maxLength={MAX_NAME} defaultValue={me.name} autoComplete='off' spellCheck={false} />
-              </label>
-              <div className='tools'>
-                <button className='primary'>Save</button>
-                <button type='button' className='quiet' onClick={() => setRenaming(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-        <div className='buttons'>
-          <button type='button' className='secondary' onClick={() => void browser().me.save()}>
-            Save your key
-          </button>
-          {!renaming && (
-            <button type='button' className='link' onClick={() => setRenaming(true)}>
-              Rename
-            </button>
-          )}
-          <Act className='link' on='ask-forget'>
-            Remove from this browser
-          </Act>
-        </div>
-      </article>
-      <p className='hint aside'>
-        The key to this name is only in this browser and in the file you saved. With that file you can use the name on another device, and in the Mac app, where it can
-        also have a page of its own.
-      </p>
-    </section>
-  );
-}
-export const Forget = ({ me }: { me: Me }) => (
-  <>
-    <p>
-      This deletes the key to <b>{me.name}</b> from this browser. With the file you saved, you can use it again here or in the Mac app. Without that file, nobody can
-      bring it back. What you wrote stays up.
-    </p>
-    <Act className='primary' on='forget'>
-      Remove my key
-    </Act>
-  </>
-);
 
 export function TakeBack({ cid }: { cid: string }) {
   const busy = useWriting((s) => s.sending === cid);

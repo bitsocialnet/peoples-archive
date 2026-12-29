@@ -1,17 +1,15 @@
-// The reader's own profile, and the profiles they follow: what is kept about
-// them on this Mac, and the node that runs while there is any.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+// The profiles on this Mac: the reader's own, if it runs here or on their node, and the ones
+// they follow. This keeps them, and the node that runs while there are any.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { Questions } from '../../catalogue/thread.ts';
 import type { Answer } from '../../catalogue/thread.ts';
 import type { Hosting, Kept, Setup, Told } from '../../profiles/host.ts';
-import { MAX_ABOUT, MAX_NAME, MAX_NOTE } from '../../profiles/profile.ts';
-import type { Profile } from '../../profiles/profile.ts';
-import type { About, Me, Option, PeopleInfo, Seen, Usage } from '../../src/bridge.ts';
+import { MAX_NOTE } from '../../profiles/profile.ts';
+import type { About, Profile } from '../../profiles/profile.ts';
+import type { Option, PeopleInfo, Seen, Usage } from '../../src/bridge.ts';
 import type { Connections } from '../../src/lib/network.ts';
-import { keyFile, newPrivateKey } from '../../talk/key.ts';
-import type { Writer } from '../../talk/key.ts';
 import { Kubo } from './kubo.ts';
 import type { Private } from './kubo.ts';
 
@@ -21,6 +19,8 @@ type Env = {
   thread: string;
   home: string;
   connections: () => Connections;
+  // The key that the reader writes with, which is also the address of their profile.
+  key: () => string | undefined;
   changed: () => void;
   only?: Private;
 };
@@ -32,11 +32,6 @@ const AGAIN = 60_000;
 const IDLE = 5 * 60_000;
 const reasons = ['address', 'name', 'unknown', 'timeout', 'other'] as const;
 const unwell = (error: unknown) => reasons.find((r) => error instanceof Error && r === error.message) ?? 'worker';
-const text = (v: unknown, most: number) => (typeof v === 'string' ? v.trim().slice(0, most) : '');
-export const readAbout = (v: unknown): About => {
-  const { name, about } = (v ?? {}) as Record<string, unknown>;
-  return { name: text(name, MAX_NAME), about: text(about, MAX_ABOUT) };
-};
 const nothing = (): Saved => ({ own: null, following: [], options: { background: false, login: false, port: false } });
 
 export class People {
@@ -55,10 +50,6 @@ export class People {
   }
   private get list(): string {
     return join(this.env.home, 'people.json');
-  }
-  // Whoever has this can write as the reader. Only their own account on this Mac may read it.
-  private get secret(): string {
-    return join(this.env.home, 'profile.key');
   }
   private write(file: string, contents: string): void {
     mkdirSync(this.env.home, { recursive: true, mode: 0o700 });
@@ -85,14 +76,10 @@ export class People {
     const { own, following, options } = this.saved;
     return { node: this.state, own, following: following.map(({ profile }) => profile), options };
   }
-  // In this app, people write as their profile.
-  get me(): Me | null {
-    const { own } = this.saved;
-    return own && { key: own.key, name: own.name, kept: true };
-  }
-  writer(): Writer | undefined {
-    const { own } = this.saved;
-    return own && existsSync(this.secret) ? { name: own.name, key: own.key, privateKey: readFileSync(this.secret, 'utf8') } : undefined;
+  // Whether a profile that is on the screen names this picture.
+  hasPicture(url: string): boolean {
+    const { own, following } = this.saved;
+    return [own, ...following.map(({ profile }) => profile), ...this.seen.values()].some((p) => p?.picture === url);
   }
   get options(): PeopleInfo['options'] {
     return this.saved.options;
@@ -132,7 +119,8 @@ export class People {
     worker.on('error', stopped);
     worker.on('exit', stopped);
     for (const { profile, kept } of this.saved.following) await questions.ask('follow', profile.key, kept);
-    if (this.saved.own && existsSync(this.secret)) await questions.ask('resume', readFileSync(this.secret, 'utf8'));
+    const key = this.env.key();
+    if (this.saved.own && key) await questions.ask('resume', key);
     this.show('on');
     return questions;
   }
@@ -175,19 +163,15 @@ export class People {
     else this.env.changed();
   }
 
-  // The key is written down before anything else, so that no profile can exist without it.
-  async create(about: About, server: boolean, savedKey?: string): Promise<boolean> {
-    const { own } = this.saved;
-    if (own || !about.name || (server && !this.env.connections().node)) return false;
-    const key = savedKey ?? newPrivateKey();
-    this.write(this.secret, key);
+  async create(about: About, server: boolean): Promise<boolean> {
+    const key = this.env.key();
+    if (this.saved.own || !key || !about.name || (server && !this.env.connections().node)) return false;
     try {
       if (server && this.node) await this.shut();
       const profile = await (await this.open(server)).ask('create', about, key);
       this.commit({ own: { ...profile, server } });
       return true;
     } catch {
-      rmSync(this.secret, { force: true });
       return false;
     }
   }
@@ -198,15 +182,14 @@ export class People {
     return true;
   }
   edit = (about: About): Promise<boolean> => (about.name ? this.change((host) => host.ask('edit', about)) : Promise.resolve(false));
-  post(note: unknown): Promise<boolean> {
-    const content = text(note, MAX_NOTE);
+  post(note: string): Promise<boolean> {
+    const content = note.trim().slice(0, MAX_NOTE);
     return content ? this.change((host) => host.ask('post', content)) : Promise.resolve(false);
   }
   erase = (cid: string): Promise<boolean> => this.change((host) => host.ask('erase', cid));
   async remove(): Promise<boolean> {
     if (!this.saved.own) return false;
     await (await this.open()).ask('remove');
-    rmSync(this.secret, { force: true });
     this.commit({ own: null });
     if (!this.isNeeded) await this.restart();
     return true;
@@ -255,11 +238,6 @@ export class People {
     await this.open();
     if (!this.node) throw Error('ipfs');
     return this.node.kubo.addText(text);
-  }
-
-  keyFile(): { name: string; text: string } | undefined {
-    const writer = this.writer();
-    return writer && keyFile(writer);
   }
 
   async close(): Promise<void> {

@@ -11,10 +11,11 @@ import { Modal } from './components/dialogs.tsx';
 import { Facets } from './components/facets.tsx';
 import { FaqPage } from './components/faq.tsx';
 import { ForumPage } from './components/forum.tsx';
-import { Dot, Icon, Wordmark } from './components/graphics.tsx';
+import { Badge, Dot, Icon, Wordmark } from './components/graphics.tsx';
 import type { IconName } from './components/graphics.tsx';
 import { Home } from './components/home.tsx';
 import { Keep } from './components/keep.tsx';
+import { ProfilePage } from './components/people.tsx';
 import { Reader } from './components/reader.tsx';
 import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
@@ -66,6 +67,18 @@ function Navigation({ library }: { library: Library }) {
       </Act>
     );
   });
+}
+// The way to the reader's profile, or to an account. Its ID can't be the address of the page, or the browser would move the focus here.
+function Me({ library, id }: { library: Library | null; id: string }) {
+  const isHere = useApp((s) => s.route === 'profile' && !s.person);
+  const me = library?.me?.kept ? library.me : undefined;
+  return (
+    <Act id={id} on='person' value='' aria-current={isHere ? 'page' : 'false'} aria-label={me ? `Your profile, ${me.name}` : 'Your profile'} title='Your profile'>
+      {me ? <Badge name={me.name} id={me.key} round /> : <Icon name='person' />}
+      <span>{me?.name ?? 'Profile'}</span>
+      {!me && library && <small>Sign up</small>}
+    </Act>
+  );
 }
 function Publishers({ library }: { library: Library }) {
   const filter = useApp((s) => s.filter);
@@ -414,16 +427,18 @@ function useMoreRows() {
 function viewOf({ library, route, book, opened, layout }: Shown) {
   if (steps[library.trial]) return 'blank';
   if (route === 'home') return 'home';
-  if (route === 'sources' || route === 'forum' || route === 'about' || route === 'faq' || route === 'keep') return route;
+  if (route === 'sources' || route === 'forum' || route === 'profile' || route === 'about' || route === 'faq' || route === 'keep') return route;
   return book ? (opened ? 'record' : layout) : 'blank';
 }
 
 // These fill the whole view. The others show books.
-const pages = new Set(['home', 'sources', 'forum', 'about', 'faq', 'keep']);
+const pages = new Set(['home', 'sources', 'forum', 'profile', 'about', 'faq', 'keep']);
 function Page({ view, shown }: { view: string; shown: Shown }) {
   const forum = useApp((s) => s.forum);
+  const person = useApp((s) => s.person);
   if (view === 'sources') return <Sources shown={shown} />;
   if (view === 'forum') return <ForumPage library={shown.library} view={forum} />;
+  if (view === 'profile') return <ProfilePage library={shown.library} person={person} />;
   if (view === 'about') return <AboutPage />;
   if (view === 'faq') return <FaqPage />;
   return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
@@ -511,6 +526,7 @@ export function App() {
           <div id='activity' aria-live='polite'>
             {library && <Activity library={library} />}
           </div>
+          <Me id='me' library={library} />
           <Act id='settings' on='settings' title={mac ? 'Settings  ⌘,' : undefined}>
             <span data-icon='tune'>
               <Icon name='tune' />
@@ -523,7 +539,8 @@ export function App() {
           <header id='toolbar'>
             {!top && brand}
             {!top && tools}
-            {/* A phone has no room for this among the pages at the bottom. */}
+            {/* A phone has no room for these among the pages at the bottom. */}
+            <Me id='me-top' library={library} />
             <Act className='icon' id='settings-top' on='settings' aria-label='Settings'>
               <Icon name='tune' />
             </Act>

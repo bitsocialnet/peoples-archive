@@ -17,6 +17,7 @@ import type { Step } from '../indexers/network.ts';
 import type { Message } from '../src/bridge.ts';
 import { linkOf } from '../talk/about.ts';
 import { newPrivateKey } from '../talk/key.ts';
+import { AccountService } from './accounts.ts';
 import { allOff, Computer, communityOn, open, serverOn, step, temp } from './computer.ts';
 import { catalogueOf, item } from './fixture.ts';
 import { serve } from './site.ts';
@@ -48,10 +49,10 @@ async function visitor(context: BrowserContext, address: string): Promise<Page> 
   page.setDefaultTimeout(30_000);
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('request', (request) => {
-    if (!/^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost):|^https:\/\/(?:router\.test|archive\.org\/cors)\/|^(?:blob|data):/.test(request.url()))
+    if (!/^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost):|^https:\/\/(?:router\.test|pictures\.test|archive\.org\/cors)\/|^(?:blob|data):/.test(request.url()))
       problems.push('Asked ' + request.url());
   });
-  await page.goto(address + '#forum/profile');
+  await page.goto(address + '#profile');
   // A phone has it at the top.
   await page.locator('#settings, #settings-top').filter({ visible: true }).click();
   await press(page, 'Change connections');
@@ -127,8 +128,12 @@ try {
     await box.fill('It does.\nI checked the plates too.');
     await shot('compose');
     await press(page, 'Post publicly');
-    await page.locator('#modal', { hasText: 'IP address' }).waitFor();
-    assert.match(await page.locator('#modal').innerText(), /no email[\s\S]*VPN/);
+    await page.locator('#modal h2', { hasText: 'Sign up' }).waitFor();
+    await page.getByText('What you wrote stays as it is, and is posted when you finish.').waitFor();
+    await shot('sign-up');
+    await press(page, 'Continue without email');
+    await page.getByText('What others can see').click();
+    assert.match(await page.locator('#modal').innerText(), /IP address[\s\S]*VPN/);
     await page.locator('#modal input[name=name]').fill('Ada');
     await shot('name');
     const [download] = await Promise.all([page.waitForEvent('download'), press(page, 'Make my name and save the key')]);
@@ -231,12 +236,12 @@ try {
       serviceWorkers: 'block',
     });
     const small = await visitor(phone, address);
-    await press(small, 'Make a name');
+    await press(small, 'Continue without email');
     await shot('phone-name', small);
     await small.locator('#modal input[type=file]').setInputFiles({ name: 'other.txt', mimeType: 'text/plain', buffer: Buffer.from('Key: none') });
     await small.getByText('That file has no key in it.').waitFor();
     await small.locator('#modal input[type=file]').setInputFiles(file);
-    await small.locator('#name h2', { hasText: 'Ada' }).waitFor();
+    await small.locator('.profile-head h1', { hasText: 'Ada' }).waitFor();
     await small.evaluate(() => (location.hash = '#forum/communities'));
     await join_(small, community, /messages? about files/);
     await shot('phone-people', small);
@@ -258,8 +263,75 @@ try {
   });
 
   if (engine === 'chrome') {
-    // The Mac app takes the key as its profile, and writes under the same name.
+    // An account service that lives where the app does, with a real node for the profiles.
     const { rpc, off } = await serverOn(host);
+    const { origin, host: serviceHost } = new URL(address);
+    const service = new AccountService({ origin, node: new URL(rpc).origin, token: rpc.split('/').at(-1) });
+    const PICTURE = 'https://pictures.test/rosa.png';
+    const member = async () => {
+      const own = await program.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
+      await own.route(/\/(?:account\/\w+|\.well-known\/bitsocial-account)$/, async (route) => {
+        const request = route.request();
+        const { status, body } = service.answer(
+          request.method(),
+          new URL(request.url()).pathname,
+          request.postData() ?? '',
+          (await request.headerValue('authorization')) ?? '',
+        );
+        await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      });
+      await own.route(PICTURE, (route) => route.fulfill({ contentType: 'image/png', path: join(home, 'public/icon-192.png') }));
+      return visitor(own, address);
+    };
+    const sign = async (tab: Page, button: string, fields: Record<string, string>) => {
+      await press(tab, button);
+      await tab.locator('#modal summary', { hasText: 'Account service: rpc.bitsocialforge.com' }).click();
+      await tab.locator('#modal').getByLabel('Address').fill(serviceHost);
+      for (const [name, value] of Object.entries(fields)) await tab.locator(`#modal input[name=${name}]`).fill(value);
+      await tab.locator('#modal').getByRole('button', { name: button, exact: true }).click();
+    };
+    const login = { email: 'rosa@example.com', password: 'correct horse battery' };
+    const rosa = await member();
+    const signs = async () => {
+      await sign(rosa, 'Sign up', { name: 'Rosa', ...login });
+      await rosa.locator('#modal h2', { hasText: 'Save your key' }).waitFor();
+      await shot('signed-up', rosa);
+      const [kept] = await Promise.all([rosa.waitForEvent('download'), press(rosa, 'Save my key')]);
+      assert.equal(kept.suggestedFilename(), 'Rosa key.txt');
+      await rosa.locator('#modal').waitFor({ state: 'hidden' });
+      await rosa.getByText(`${serviceHost} keeps it online day and night.`).waitFor({ timeout: 60_000 });
+      await rosa.locator('#me', { hasText: 'Rosa' }).waitFor();
+      await press(rosa, 'Edit profile');
+      await rosa.locator('.profile-form textarea[name=about]').fill('Letters and pamphlets.');
+      await rosa.locator('.profile-form input[name=picture]').fill(PICTURE);
+      await press(rosa, 'Save');
+      await rosa.locator('.profile-head .about', { hasText: 'Letters and pamphlets.' }).waitFor();
+      await rosa.locator('.profile-head img.badge').waitFor();
+      await rosa.locator('#notes textarea').fill('I have the 1918 pamphlets.');
+      await press(rosa, 'Post publicly');
+      await rosa.locator('#notes .notes', { hasText: '1918 pamphlets' }).waitFor({ timeout: 60_000 });
+      await rosa.getByText(/^Joined /).waitFor();
+      await shot('profile', rosa);
+      step('Signed up with an email, and has a profile with a picture and a note');
+
+      const elsewhere = await member();
+      await sign(elsewhere, 'Log in', login);
+      await elsewhere.locator('.profile-head h1', { hasText: 'Rosa' }).waitFor({ timeout: 60_000 });
+      await elsewhere.locator('.profile-head .about', { hasText: 'Letters and pamphlets.' }).waitFor();
+      await elsewhere.locator('#notes .notes', { hasText: '1918 pamphlets' }).waitFor({ timeout: 60_000 });
+      await press(elsewhere, 'Log out');
+      await elsewhere.locator('#modal').getByRole('button', { name: 'Log out', exact: true }).click();
+      await elsewhere.getByRole('heading', { name: 'Your profile', level: 1 }).waitFor();
+      assert.ok(!(await elsewhere.evaluate(() => JSON.stringify({ ...localStorage }))).includes('privateKey'), 'the key left with the account');
+      assert.ok(!service.heard.join('\n').includes(login.password), 'the service got the password');
+      step('Logged in somewhere else, found the same profile, and logged out');
+    };
+    await signs().catch(async (error: unknown) => {
+      await shot('failed-account', rosa);
+      throw error;
+    });
+
+    // The Mac app takes the key as its profile, and writes under the same name.
     const profile = join(temp, 'mac');
     const folder = join(temp, 'catalogue');
     for (const path of [profile, folder]) mkdirSync(path);
@@ -267,23 +339,22 @@ try {
     await desktop(
       profile,
       null,
-      async ({ page: mac, client, capture }) => {
-        await mac.locator('#nav [data-value=forum]').click();
-        await mac.getByRole('button', { name: 'Your identity' }).click();
+      async ({ page: mac, capture }) => {
         await mac.evaluate(() => document.querySelector<HTMLElement>('#settings')?.click());
         await press(mac, 'Change connections');
         await mac.locator('#modal input[name=node]').fill(rpc);
         await press(mac, 'Save');
         await mac.locator('#modal').waitFor({ state: 'hidden' });
-        const tab = (name: string) => mac.locator('.forum-tabs button', { hasText: name }).click();
-        await tab('Communities');
+        await mac.locator('#nav [data-value=forum]').click();
+        await mac.locator('.forum-tabs button', { hasText: 'Communities' }).click();
         await join_(mac, community, /messages? about files/);
-        await tab('Your identity');
-        await client.evaluate(({ dialog }, path) => {
-          dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
-        }, file);
-        await press(mac, 'Use a key you saved');
-        await mac.locator('#own h2', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
+        await mac.locator('#me').click();
+        await press(mac, 'Continue without email');
+        await mac.locator('#modal input[type=file]').setInputFiles(file);
+        await mac.locator('.profile-head h1', { hasText: 'Ada' }).waitFor();
+        await press(mac, 'Make one');
+        await press(mac, 'On your own Bitsocial node');
+        await mac.getByText('Your own Bitsocial node keeps it online.').waitFor({ timeout: 60_000 });
         await capture('talk-people');
         await openBook(mac, 'A built-in book');
         await posts(mac).filter({ hasText: 'Does the scan have every page?' }).waitFor();

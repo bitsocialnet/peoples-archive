@@ -39,6 +39,7 @@ export function getAnalyticsPage(route: Route, kind: Kind | '' = '', forum?: For
   }
   if (route === 'saved') return { path: '/saved', route: 'saved' };
   if (route === 'sources') return { path: '/sources', route: 'sources' };
+  if (route === 'profile') return { path: '/profile', route: 'profile' };
   if (route === 'about') return { path: '/about', route: 'about' };
   if (route === 'faq') return { path: '/faq', route: 'faq' };
   if (route === 'keep') return { path: '/keep', route: 'keep' };
@@ -51,7 +52,7 @@ export function getAnalyticsPage(route: Route, kind: Kind | '' = '', forum?: For
       return { path: '/forum', route: 'forum_sections' };
     }
     if (forum.tab === 'latest') return { path: '/forum/latest', route: 'forum_latest' };
-    if (forum.tab === 'profile') return { path: '/forum/profile', route: 'forum_profile' };
+    if (forum.tab === 'pass') return { path: '/forum/pass', route: 'forum_pass' };
     if (forum.community && forum.thread) return { path: '/forum/thread', route: 'forum_thread' };
     if (forum.community) return { path: '/forum/community', route: 'forum_community' };
     return { path: '/forum/communities', route: 'forum_communities' };

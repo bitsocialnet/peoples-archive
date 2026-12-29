@@ -308,6 +308,23 @@ export class Talk {
       (step) => onDone?.(step),
     );
   }
+  // The reader's own profile takes notes like a community does, but never asks its owner anything.
+  private async toOwn(step: Promise<Said>): Promise<string | undefined> {
+    const said = await step;
+    if ('asked' in said) this.giveUp();
+    return 'cid' in said ? said.cid : undefined;
+  }
+  note = (key: string, text: string): Promise<string | undefined> => this.toOwn(this.publishRaw(key, { title: '', text }));
+  async eraseNote(key: string, cid: string): Promise<boolean> {
+    const by = this.env.me();
+    if (!by) return false;
+    const taken = this.send(
+      by,
+      (network) => network.takeBack(key, cid, by),
+      () => {},
+    );
+    return !!(await this.toOwn(taken));
+  }
   answer(answers: string[]): Promise<Said> {
     const { sending } = this;
     if (!sending?.answered) return Promise.resolve({ reason: 'stopped' });

@@ -1,38 +1,79 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { openMe } from '../src/web/me.ts';
+import { after, before, test } from 'node:test';
+import type { Answered, Errand } from '../profiles/away.ts';
+import type { About, Profile } from '../profiles/profile.ts';
+import { openMe } from '../talk/me.ts';
+import type { Env, Home } from '../talk/me.ts';
+import { accountServer, CODE } from './accounts.ts';
 
-// Tabs that share what is saved, but don't hear from each other.
-function browser() {
+type Asked = { address: string; errand: Errand; about: About };
+// One browser. Its tabs share what is saved, but don't hear from each other. `nodes` has the profiles that
+// nodes elsewhere keep, by the address of the node.
+function browser(nodes = new Map<string, Profile>(), more: Partial<Env> = {}) {
   let disk: string | undefined;
   const files: string[] = [];
+  const asked: Asked[] = [];
+  const away = (address: string, _: string, errand: Errand, about: About): Promise<Answered> => {
+    asked.push({ address, errand, about });
+    const node = new URL(address).origin;
+    const kept = nodes.get(node);
+    if (errand === 'delete') nodes.delete(node);
+    if (errand === 'delete' || (errand === 'read' && !kept)) return Promise.resolve('none');
+    const page = kept && errand !== 'edit' ? kept : { key: '', notes: [], since: 5, seen: 6, ...kept, ...about };
+    nodes.set(node, page);
+    return Promise.resolve(page);
+  };
+  const env = (): Env => ({
+    saved: disk,
+    change: (next) => Promise.resolve((disk = next(disk))),
+    changed: () => {},
+    saveAs: (text) => files.push(text) > 0,
+    node: () => '',
+    away,
+    say: () => Promise.resolve('note-1'),
+    takeBack: () => Promise.resolve(true),
+    ...more,
+  });
   return {
-    saved: () => (disk ? (JSON.parse(disk) as { name: string; key: string; kept: boolean }) : null),
+    saved: () => (disk ? (JSON.parse(disk) as { name: string; key: string; kept: boolean; privateKey: string }) : null),
+    put: (text: string) => void (disk = text),
     files,
-    tab: () =>
-      openMe({
-        saved: disk,
-        change: (next) => Promise.resolve((disk = next(disk))),
-        changed: () => {},
-        saveAs: (data) => void data.text().then((text) => files.push(text)),
-      }),
+    asked,
+    tab: () => openMe(env()),
   };
 }
+const until = async (isTrue: () => boolean) => {
+  for (let i = 0; i < 200 && !isTrue(); i++) await new Promise((resolve) => void setTimeout(resolve, 5));
+  assert.ok(isTrue());
+};
+
+const node = 'ws://127.0.0.1:9';
+let plain: Awaited<ReturnType<typeof accountServer>>;
+let strict: Awaited<ReturnType<typeof accountServer>>;
+before(async () => {
+  plain = await accountServer({ node });
+  strict = await accountServer({ byEmail: true });
+});
+after(() => {
+  plain.off();
+  strict.off();
+});
+const password = 'correct horse battery';
 
 test('a name that two tabs change stays with its own key', async () => {
   const { tab, saved } = browser();
   const [first, second] = [tab(), tab()];
   assert.ok(await first.actions.create('Ada'));
-  const { key } = first.view()!;
+  const { key } = first.view().me!;
   // The second one doesn't know about that key, and still doesn't replace it.
   assert.ok(await second.actions.create('Grace'));
   assert.deepEqual(saved()?.key, key);
-  assert.deepEqual(second.view(), { key, name: 'Grace', kept: false });
+  assert.deepEqual(second.view().me, { key, name: 'Grace', kept: false, backedUp: false, step: 'file' });
   assert.ok(await first.actions.confirm());
-  assert.deepEqual(first.view(), { key, name: 'Grace', kept: true });
+  assert.deepEqual(first.view().me, { key, name: 'Grace', kept: true, backedUp: true });
   assert.equal(await second.actions.create('Emmy'), false);
-  assert.ok(await second.actions.rename('Emmy'));
-  assert.deepEqual(second.view(), { key, name: 'Emmy', kept: true });
+  assert.ok(await second.actions.edit({ name: 'Emmy', about: '', picture: '' }));
+  assert.deepEqual(second.view().me, { key, name: 'Emmy', kept: true, backedUp: true });
 });
 test('only the key that was saved as a file counts as saved', async () => {
   const { tab, saved } = browser();
@@ -41,11 +82,12 @@ test('only the key that was saved as a file counts as saved', async () => {
   const second = tab();
   assert.ok(await second.actions.remove());
   await second.actions.create('Grace');
-  const { key } = second.view()!;
-  assert.notEqual(first.view()!.key, key);
+  const { key } = second.view().me!;
+  assert.notEqual(first.view().me!.key, key);
   // The first one still shows the old key, so what its reader saved is not this one.
   assert.equal(await first.actions.confirm(), false);
-  assert.deepEqual(first.view(), { key, name: 'Grace', kept: false });
+  assert.equal(first.view().me!.key, key);
+  assert.equal(first.writer(), undefined);
   assert.equal(saved()?.kept, false);
 });
 test('a name that was removed in one tab doesn’t come back from another', async () => {
@@ -55,8 +97,229 @@ test('a name that was removed in one tab doesn’t come back from another', asyn
   await first.actions.confirm();
   const [second, third] = [tab(), tab()];
   assert.ok(await first.actions.remove());
-  assert.equal(await second.actions.rename('Ada L.'), false);
-  assert.equal(second.view(), null);
+  assert.equal(await second.actions.edit({ name: 'Ada L.', about: '', picture: '' }), false);
+  assert.equal(second.view().me, null);
   assert.equal(saved(), null);
   assert.ok(await third.actions.remove());
+});
+test('a name from before there were accounts still works', async () => {
+  const { tab, saved, put } = browser();
+  await tab().actions.create('Ada');
+  const { name, key, privateKey } = saved()!;
+  put(JSON.stringify({ name, key, privateKey, kept: true }));
+  const now = tab();
+  assert.deepEqual(now.view(), { me: { key, name, kept: true, backedUp: true }, earlier: [], service: 'rpc.bitsocialforge.com' });
+  assert.equal(now.writer()?.privateKey, privateKey);
+});
+
+test('signing up makes an account and a profile, and neither the service nor the screen gets a secret', async () => {
+  const nodes = new Map<string, Profile>();
+  const { tab, saved, asked } = browser(nodes);
+  const ada = tab();
+  assert.deepEqual(await ada.actions.signUp({ name: 'Ada', email: ' Ada@Example.com ', password: 'short', host: plain.host }), { problem: 'invalid_password' });
+  assert.equal(ada.view().me, null, 'a refused form leaves nothing behind');
+  assert.deepEqual(await ada.actions.signUp({ name: 'Ada', email: ' Ada@Example.com ', password, host: plain.host }), { ok: true });
+  await until(() => !!ada.view().me?.profile);
+  const { me, service } = ada.view();
+  assert.deepEqual({ name: me?.name, kept: me?.kept, backedUp: me?.backedUp }, { name: 'Ada', kept: true, backedUp: false });
+  assert.deepEqual(me?.account, { email: 'ada@example.com', host: plain.host, settings: `http://${plain.host}/settings` });
+  assert.equal(service, plain.host, 'the next log-in starts with the same service');
+  const [token] = plain.service.accounts.get('ada@example.com')!.tokens;
+  assert.deepEqual([asked[0].address, asked[0].errand, asked[0].about.name], [`${node}/${token}`, 'new', 'Ada']);
+  const { privateKey } = saved()!;
+  for (const secret of [password, privateKey]) assert.ok(!plain.service.heard.join('\n').includes(secret));
+  for (const secret of [password, privateKey, token]) assert.ok(!JSON.stringify(ada.view()).includes(secret));
+
+  // Another device: the same key, with the name from the profile.
+  const other = browser(nodes);
+  const phone = other.tab();
+  assert.deepEqual(await phone.actions.logIn({ email: 'ada@example.com', password: password + '!', host: plain.host }), { problem: 'invalid_login' });
+  assert.deepEqual(await phone.actions.logIn({ email: 'ada@example.com', password, host: plain.host }), { ok: true });
+  assert.deepEqual([phone.view().me?.key, phone.view().me?.name, phone.view().me?.unnamed], [me?.key, 'Ada', undefined]);
+  assert.equal(phone.writer()?.privateKey, privateKey);
+
+  // What changes on one shows on the other once it looks.
+  assert.ok(await phone.actions.edit({ name: 'Ada L.', about: 'Old novels', picture: 'https://example.com/ada.png' }));
+  assert.ok(await ada.actions.refresh());
+  assert.deepEqual([ada.view().me?.name, ada.view().me?.profile?.page.about], ['Ada L.', 'Old novels']);
+
+  // Logging out takes the key along and ends the session there.
+  const tokens = plain.service.accounts.get('ada@example.com')!.tokens.size;
+  assert.ok(await phone.actions.logOut(false));
+  assert.equal(other.saved()?.key, undefined);
+  assert.equal(phone.view().me, null);
+  assert.equal(plain.service.accounts.get('ada@example.com')!.tokens.size, tokens - 1);
+  // Or it stays, without the account.
+  assert.ok(await ada.actions.logOut(true));
+  assert.deepEqual([ada.view().me?.account, ada.view().me?.profile, ada.writer()?.privateKey], [undefined, undefined, privateKey]);
+});
+test('a key that is in use only makes way when its owner says so', async () => {
+  const nodes = new Map<string, Profile>();
+  const first = browser(nodes).tab();
+  await first.actions.signUp({ name: 'Grace', email: 'grace@example.com', password, host: plain.host });
+  await until(() => !!first.view().me?.profile);
+  const { tab, files } = browser(nodes);
+  const now = tab();
+  await now.actions.create('Emmy');
+  await now.actions.confirm();
+  const { key } = now.view().me!;
+  const login = { email: 'grace@example.com', password, host: plain.host };
+  assert.deepEqual(await now.actions.logIn(login), { replaces: true });
+  assert.equal(now.view().me?.key, key);
+  await now.actions.cancel();
+  assert.deepEqual(await now.actions.accept(), { problem: 'key_changed' });
+  assert.deepEqual(await now.actions.logIn(login), { replaces: true });
+  assert.deepEqual(await now.actions.accept(), { ok: true });
+  assert.equal(now.view().me?.name, 'Grace');
+  assert.deepEqual(now.view().earlier, [{ key, name: 'Emmy' }]);
+  // The earlier key can still be saved, and only then is it worth deleting.
+  assert.ok(await now.actions.saveEarlier(key));
+  assert.match(files.at(-1)!, new RegExp(`Address: ${key}`));
+  assert.ok(await now.actions.dropEarlier(key));
+  assert.deepEqual(now.view().earlier, []);
+});
+test('an account for a key that is there already keeps the key', async () => {
+  const { tab } = browser();
+  const now = tab();
+  await now.actions.create('Mary');
+  await now.actions.confirm();
+  const { key } = now.view().me!;
+  assert.deepEqual(await now.actions.signUp({ name: 'Mary', email: 'mary@example.com', password, host: plain.host }), { ok: true });
+  assert.deepEqual([now.view().me?.key, now.view().me?.backedUp], [key, true]);
+  // Refused, the key and its name are still there.
+  const { tab: another } = browser();
+  const second = another();
+  await second.actions.create('Jane');
+  await second.actions.confirm();
+  assert.deepEqual(await second.actions.signUp({ name: 'Jane', email: 'mary@example.com', password, host: plain.host }), { problem: 'email_taken' });
+  assert.deepEqual([second.view().me?.name, second.view().me?.kept, second.view().me?.account], ['Jane', true, undefined]);
+});
+test('a code from the email finishes a sign-up, also after a reload', async () => {
+  const { tab } = browser();
+  assert.deepEqual(await tab().actions.signUp({ name: 'Ada', email: 'ada@example.com', password, host: strict.host }), { problem: 'email_unverified' });
+  const again = tab();
+  assert.deepEqual([again.view().me?.step, again.view().me?.account?.email, again.writer()], ['code', 'ada@example.com', undefined]);
+  assert.deepEqual(await again.actions.verify({ password, code: '000000' }), { problem: 'invalid_code' });
+  assert.deepEqual(await again.actions.verify({ password, code: ` ${CODE} ` }), { ok: true });
+  assert.deepEqual([again.view().me?.kept, again.view().me?.step], [true, undefined]);
+  // This service runs no profiles, which the reader is told, and can still write.
+  await until(() => again.view().me?.hosting === 'failed');
+  assert.equal(again.writer()?.name, 'Ada');
+});
+test('an answer that never arrives doesn’t lose the key', async () => {
+  const { tab, saved } = browser();
+  const now = tab();
+  plain.service.isLosing = true;
+  assert.deepEqual(await now.actions.signUp({ name: 'Rosa', email: 'rosa@example.com', password, host: plain.host }), { problem: 'request_failed' });
+  plain.service.isLosing = false;
+  const { privateKey } = saved()!;
+  assert.deepEqual(await now.actions.logIn({ email: 'rosa@example.com', password, host: plain.host }), { ok: true });
+  assert.equal(saved()?.privateKey, privateKey);
+});
+test('a second step, and a service that isn’t there', async () => {
+  const { tab } = browser();
+  const now = tab();
+  await now.actions.signUp({ name: 'Lise', email: 'lise@example.com', password, host: plain.host });
+  plain.service.accounts.get('lise@example.com')!.mfa = '123456';
+  const phone = browser().tab();
+  const login = { email: 'lise@example.com', password, host: plain.host };
+  assert.deepEqual(await phone.actions.logIn(login), { problem: 'mfa_required' });
+  assert.deepEqual(await phone.actions.logIn({ ...login, code: '1' }), { problem: 'invalid_mfa' });
+  assert.deepEqual(await phone.actions.logIn({ ...login, code: '123456' }), { ok: true });
+  // Its profile couldn't be read, so it has no name yet.
+  assert.equal(phone.view().me?.unnamed, true);
+  assert.ok(await phone.actions.edit({ name: 'Lise', about: '', picture: '' }));
+  assert.equal(phone.view().me?.unnamed, undefined);
+  assert.deepEqual(await browser().tab().actions.service('127.0.0.1:9'), { problem: 'request_failed' });
+  assert.deepEqual(await browser().tab().actions.service('not a host'), { problem: 'invalid_service' });
+});
+
+test('a profile moves to the reader’s own node and back', async () => {
+  const nodes = new Map<string, Profile>();
+  const own = 'ws://127.0.0.1:10';
+  const { tab, asked } = browser(nodes, { node: () => own + '/key' });
+  const now = tab();
+  await now.actions.signUp({ name: 'Ada', email: 'moving@example.com', password, host: plain.host });
+  await until(() => !!now.view().me?.profile);
+  assert.ok(await now.actions.move('node'));
+  assert.equal(now.view().me?.profile?.where, 'node');
+  assert.deepEqual([...nodes.keys()], [own], 'the old one is gone');
+  assert.deepEqual(
+    asked.slice(-2).map(({ errand }) => errand),
+    ['move', 'delete'],
+  );
+  // It stays on that node when the account goes.
+  assert.ok(await now.actions.logOut(true));
+  assert.equal(now.view().me?.profile?.where, 'node');
+  assert.ok(await now.actions.unpublish());
+  assert.equal(now.view().me?.profile, undefined);
+  assert.equal(await now.actions.refresh(), false, 'nothing makes a new one until its owner asks');
+});
+test('a session that ended elsewhere asks for another log-in, and loses nothing', async () => {
+  const nodes = new Map<string, Profile>();
+  let isEnded = false;
+  const kept = browser(nodes).tab;
+  const first = kept();
+  const login = { email: 'ended@example.com', password, host: plain.host };
+  await first.actions.signUp({ name: 'Ada', ...login });
+  await until(() => !!first.view().me?.profile);
+  const phone = browser(nodes, {
+    away: () => (isEnded ? Promise.reject(Error('refused')) : Promise.resolve(nodes.get(node)!)),
+  }).tab();
+  await phone.actions.logIn(login);
+  isEnded = true;
+  assert.equal(await phone.actions.refresh(), false);
+  assert.deepEqual([phone.view().me?.hosting, phone.view().me?.profile?.page.name], ['refused', 'Ada']);
+  isEnded = false;
+  assert.deepEqual(await phone.actions.logIn(login), { ok: true });
+  assert.deepEqual([phone.view().me?.hosting, phone.view().earlier], [undefined, []]);
+});
+test('notes show up at once, and can be taken back', async () => {
+  const { tab } = browser();
+  const now = tab();
+  await now.actions.signUp({ name: 'Ada', email: 'notes@example.com', password, host: plain.host });
+  await until(() => !!now.view().me?.profile);
+  assert.ok(await now.actions.post(' Hello '));
+  assert.deepEqual(
+    now.view().me?.profile?.page.notes.map(({ cid, text }) => [cid, text]),
+    [['note-1', 'Hello']],
+  );
+  assert.ok(await now.actions.erase('note-1'));
+  assert.deepEqual(now.view().me?.profile?.page.notes, []);
+});
+test('a Mac that has the profile keeps the key to it', async () => {
+  let page: Profile | null = null;
+  const home: Home = {
+    own: () => page && { where: 'mac', page },
+    create: (about) => {
+      page = { key: 'k', notes: [], since: 1, seen: 2, ...about };
+      return Promise.resolve(true);
+    },
+    edit: (about) => {
+      if (page) page = { ...page, ...about };
+      return Promise.resolve(true);
+    },
+    post: () => Promise.resolve(true),
+    erase: () => Promise.resolve(true),
+    remove: () => {
+      page = null;
+      return Promise.resolve(true);
+    },
+  };
+  const nodes = new Map<string, Profile>();
+  const { tab } = browser(nodes, { home });
+  const now = tab();
+  await now.actions.create('Ada');
+  await now.actions.confirm();
+  assert.ok(await now.actions.move('mac'));
+  assert.equal(now.view().me?.profile?.where, 'mac');
+  assert.equal(await now.actions.remove(), false);
+  assert.deepEqual(await now.actions.logIn({ email: 'grace@example.com', password, host: plain.host }), { problem: 'hosted_here' });
+  assert.ok(now.writer());
+  assert.ok(await now.actions.edit({ name: 'Ada L.', about: 'Here', picture: '' }));
+  // With an account, it can go there.
+  await now.actions.signUp({ name: 'Ada L.', email: 'mac@example.com', password, host: plain.host });
+  assert.ok(await now.actions.move('account'));
+  assert.equal(page, null);
+  assert.deepEqual([now.view().me?.profile?.where, now.view().me?.profile?.page.about], ['account', 'Here']);
 });

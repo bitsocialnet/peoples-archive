@@ -8,14 +8,15 @@ import type { Book, Library } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
 import { giveUp } from '../writing.ts';
+import { Account, DropEarlier, Forget, LogOut, accountTitle } from './account.tsx';
 import { Act } from './act.tsx';
-import { AddDirectorySourceDialog, CuratorPassDialog, ImportSnapshotDialog, VoteSlotDialog } from './directories.tsx';
+import { AddDirectorySourceDialog, ImportSnapshotDialog, VoteSlotDialog } from './directories.tsx';
 import { AddCollection, AddCommunity, ConnectionSettings, DropList } from './adding.tsx';
 import { Fact } from './sources.tsx';
 import { Icon } from './graphics.tsx';
 import { DeleteProfile } from './people.tsx';
 import { ReportBook, ShareCollection, isAway } from './sharing.tsx';
-import { Forget, MakeName, Questions, TakeBack } from './talk.tsx';
+import { Questions, TakeBack } from './talk.tsx';
 
 // `page` tells one content from the next, which starts at the top.
 export function Dialog({ open, page, children, ...props }: { open: boolean; page?: string; children: ReactNode } & ComponentProps<'dialog'>) {
@@ -214,10 +215,10 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'share') return { title: 'Share this file?', body: <Share {...content} /> };
   if (content.kind === 'add-collection') return { title: 'Add a source', body: <AddCollection key={content.address} address={content.address} library={library} /> };
   if (content.kind === 'add-community') return { title: 'Add a community', body: <AddCommunity library={library} /> };
-  if (content.kind === 'me') {
-    const { me } = library;
-    return { title: me && !me.kept ? 'Keep your key safe' : 'Write under a name', body: <MakeName me={me} draft={content.draft} /> };
-  }
+  if (content.kind === 'me')
+    return { title: accountTitle(content.step, library.me), body: <Account key='account' library={library} draft={content.draft} step={content.step} /> };
+  if (content.kind === 'log-out') return { title: 'Log out?', body: library.me && <LogOut me={library.me} /> };
+  if (content.kind === 'drop-earlier') return { title: 'Delete this key?', body: <DropEarlier earlier={content.earlier} /> };
   if (content.kind === 'forget') return { title: 'Remove your key?', body: library.me && <Forget me={library.me} /> };
   if (content.kind === 'asked') return { title: 'One more step', body: <Questions key={JSON.stringify(content.asked)} asked={content.asked} /> };
   if (content.kind === 'take-back') return { title: 'Delete your message?', body: <TakeBack cid={content.cid} /> };
@@ -227,7 +228,6 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'report-listing') return { title: 'Report a problem', body: <ReportBook book={content.book} library={library} /> };
   if (content.kind === 'directory-source') return { title: 'Add a section list', body: <AddDirectorySourceDialog /> };
   if (content.kind === 'import-snapshot') return { title: 'Import a snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };
-  if (content.kind === 'curator-pass') return { title: 'Curator Pass', body: <CuratorPassDialog library={library} /> };
   if (content.kind === 'vote-slot') return { title: 'Vote', body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
   if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };

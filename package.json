@@ -34,6 +34,7 @@
     "deps:check-pinned": "node scripts/check-pinned-versions.ts"
   },
   "dependencies": {
+    "@bitsocial/account-client": "0.1.0",
     "@bitsocial/bso-resolver": "0.3.2",
     "@bitsocial/pubsub-voting": "0.8.3",
     "@libp2p/crypto": "5.2.0",

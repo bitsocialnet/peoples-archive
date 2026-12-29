@@ -16,8 +16,9 @@ const policy = (desktop: boolean) =>
     "script-src 'self'" + (desktop ? '' : " 'wasm-unsafe-eval' https://challenges.cloudflare.com"),
     // React sets a few sizes and the theme's colours through the DOM, which this allows.
     "style-src 'self'",
-    // Covers of the books that the Internet Archive scanned.
-    "img-src 'self' data: blob: https://archive.org",
+    // Covers of the books that the Internet Archive scanned, and the pictures that people name in their
+    // profiles, which can be on any site. The Mac app lets only those through, in desktop/src/main.ts.
+    "img-src 'self' data: blob: https:",
     // What a reader saved, played on its page.
     desktop ? "media-src 'none'" : 'media-src blob:',
     "font-src 'self'",

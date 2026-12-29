@@ -75,6 +75,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@bitsocial/account-client@npm:0.1.0":
+  version: 0.1.0
+  resolution: "@bitsocial/account-client@npm:0.1.0"
+  dependencies:
+    hash-wasm: "npm:4.13.0"
+  checksum: 10c0/482013df4239af18e8ee0890d390cb5d7dbee85f4b1d9e702e9c36ebf7b68cff6a0a9e58dc18f23dd44deb094344e643f181ffdddfd3b372b83a05235b406b30
+  languageName: node
+  linkType: hard
+
 "@bitsocial/bso-resolver@npm:0.3.2":
   version: 0.3.2
   resolution: "@bitsocial/bso-resolver@npm:0.3.2"
@@ -5362,6 +5371,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"hash-wasm@npm:4.13.0":
+  version: 4.13.0
+  resolution: "hash-wasm@npm:4.13.0"
+  checksum: 10c0/9dd3e8a360b4c333b5d59bf54d592c496a79b6d7ce25092d5509917e739dd1391fe3a92a22834828c69e87e5e97b4b7dad84e81378a80e92d1ae438d620ad305
+  languageName: node
+  linkType: hard
+
 "hashlru@npm:^2.3.0":
   version: 2.3.0
   resolution: "hashlru@npm:2.3.0"
@@ -7996,6 +8012,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "peoples-archive@workspace:."
   dependencies:
+    "@bitsocial/account-client": "npm:0.1.0"
     "@bitsocial/bso-resolver": "npm:0.3.2"
     "@bitsocial/pubsub-voting": "npm:0.8.3"
     "@electron/packager": "npm:20.3.0"

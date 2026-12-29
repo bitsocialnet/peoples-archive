@@ -15,10 +15,10 @@ import { mediaTypes, FileLists, WEB_LIMIT, sizesIn, textOf } from '../lib/format
 import { defaults } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
 import { PUBLIC, toPublicBook } from '../lib/public-book.ts';
+import { openMe } from '../../talk/me.ts';
 import { readTorrent } from '../lib/torrent.ts';
 import { zip } from '../lib/zip.ts';
 import { cached } from './cached.ts';
-import { openMe } from './me.ts';
 import { contents, entries, forget, keep, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { extras, included, isKept, keepApp, packSite, remember } from './site.ts';
@@ -52,7 +52,7 @@ function openNetwork(settings: Connections): NetworkThread {
   };
 }
 export async function openLibrary(): Promise<Bridge> {
-  const { VITE_TRACKERS: named } = import.meta.env;
+  const { VITE_TRACKERS: named, VITE_ACCOUNT_SERVICE: standard } = import.meta.env;
   const names = ['lists', 'connections', 'talk', 'me', 'directories'] as const;
   const [builtIn, others, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([included(), extras(), entries(), Promise.all(names.map(setting))]);
   const saved = new Map<string, Entry>();
@@ -66,7 +66,20 @@ export async function openLibrary(): Promise<Bridge> {
   let listener: (view: View) => void = () => {};
   const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
   const update = () => listener(view());
-  const me = openMe({ saved: saidMe, change: changeMe, changed: () => update(), saveAs });
+  const me = openMe({
+    saved: saidMe,
+    change: changeMe,
+    changed: () => update(),
+    saveAs: (text, name) => {
+      saveAs(new Blob([text], { type: 'text/plain' }), name);
+      return true;
+    },
+    standard,
+    node: () => lists.connected.node,
+    away: (...errand) => lists.away(...errand),
+    say: (key, text) => lists.talk.note(key, text),
+    takeBack: (key, cid) => lists.talk.eraseNote(key, cid),
+  });
   const lists = new Lists({
     builtIn,
     extras: others,
@@ -101,7 +114,7 @@ export async function openLibrary(): Promise<Bridge> {
     indexes: [],
     rows: [],
     ...lists.view(),
-    me: me.view(),
+    ...me.view(),
     saved: [...saved.values()].map(({ book, files, lists: listedIn }) => ({ ...toPublicBook(book), lists: listedIn, files, canSeed: !isDirectBook(book) })),
     damaged: 0,
     job: job && { ...job },
@@ -422,6 +435,7 @@ export async function openLibrary(): Promise<Bridge> {
       });
     },
     stop: () => Promise.resolve(stop()),
+    me: me.actions,
     browser: {
       // Browsers show PDFs themselves, in a window of their own.
       openItem: async (item) => {
@@ -460,7 +474,6 @@ export async function openLibrary(): Promise<Bridge> {
         update();
         return removed;
       },
-      me: me.actions,
       loadRest: () => worker.postMessage({ again: 'rest' }),
       isKept,
       saveSite: async (report) => {

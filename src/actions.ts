@@ -9,7 +9,7 @@ import { pickFormat } from './lib/formats.ts';
 import { indexerFor, isBusy, isList, isPublic, kindAs, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
 import { app, bridge, commit, useApp, withoutCounts } from './store.ts';
-import type { App } from './store.ts';
+import type { AccountStep, App } from './store.ts';
 
 const $ = (id: string) => document.getElementById(id);
 // For steps that then move the focus or scroll in the changed page.
@@ -30,14 +30,15 @@ export function toTop(): void {
   for (const id of ['results', 'detail', 'view']) $(id)?.scrollTo(0, 0);
 }
 export function go(route: Route, change: Partial<App> = {}): void {
-  const { kind = '', forum = route === 'forum' ? defaultForum : app().forum } = change;
-  const place = addressOf({ route, kind, ...(route === 'forum' && { forum }) });
+  const { kind = '', person = '', forum = route === 'forum' ? defaultForum : app().forum } = change;
+  const place = addressOf({ route, kind, person, ...(route === 'forum' && { forum }) });
   if (!app().mac && addressOf(placeAt(location.hash)) !== place) history.pushState(null, '', place);
   toTop();
   commitNow({
     route,
     kind: '',
     ...(route === 'forum' && { forum }),
+    person: '',
     filter: '',
     selection: '',
     source: '',
@@ -328,15 +329,17 @@ const actions = {
   guide: async () => {
     if (!(await mac().openGuide())) failure();
   },
-  community: () => {
-    commit({ dialog: null });
-    go('forum', { forum: { tab: 'profile' } });
+  // Somebody's profile, or the reader's own.
+  person: (person) => {
+    commit({ settings: false, dialog: null });
+    go('profile', { person: person === app().library?.me?.key ? '' : person });
   },
   topics: () => {
     commit({ settings: false, dialog: null });
     go('forum', { forum: { tab: 'sections' } });
   },
   'forum-section': (code) => openForum(code ? { tab: 'sections', section: code } : { tab: 'sections' }),
+  pass: () => openForum({ tab: 'pass' }),
   'forum-community': (address) => openForum(address ? { tab: 'communities', community: address } : { tab: 'communities' }),
   'forum-thread': (target) => {
     const sep = target.indexOf('/');
@@ -352,11 +355,12 @@ const actions = {
     await bridge.leave(key);
   },
   'ask-take-back': (cid) => commit({ dialog: { kind: 'take-back', cid } }),
-  'make-name': () => commit({ dialog: { kind: 'me' } }),
+  account: (step) => commit({ dialog: { kind: 'me', ...(step && { step: step as AccountStep }) } }),
+  'ask-log-out': () => commit({ dialog: { kind: 'log-out' } }),
   'ask-forget': () => commit({ dialog: { kind: 'forget' } }),
   forget: async () => {
     commit({ dialog: null });
-    if (!(await browser().me.remove())) failure();
+    if (!(await bridge.me.remove())) failure();
   },
   'ask-delete-profile': () => commit({ dialog: { kind: 'delete-profile' } }),
   close: () => commit({ dialog: null }),
@@ -429,8 +433,8 @@ export function listen(): void {
   document.addEventListener('keydown', onKey);
   if (!app().mac) {
     window.addEventListener('popstate', () => {
-      const { route, kind, forum } = placeAt(location.hash);
-      go(route, { kind, ...(forum && { forum }) });
+      const { route, kind, forum, person } = placeAt(location.hash);
+      go(route, { kind, person, ...(forum && { forum }) });
     });
     // A link to a source opens the dialog. Nobody is contacted before the reader agrees.
     const address = communityAt(location.hash);

@@ -20,6 +20,8 @@ declare global {
     // Other trackers, separated by spaces, or none at all. See src/lib/network.ts.
     readonly VITE_TRACKERS?: string;
     readonly VITE_STUN?: string;
+    // Another account service to offer first, by its host name. See talk/me.ts.
+    readonly VITE_ACCOUNT_SERVICE?: string;
   }
   interface Window {
     // Only inside the Mac app, from desktop/src/preload.ts.

@@ -22,6 +22,7 @@ mkdirSync(profile);
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const mac = (run: (session: Session) => Promise<void>) => desktop(profile, null, run, { only: network });
 const saved = () => JSON.parse(readFileSync(join(profile, 'people/people.json'), 'utf8')) as PeopleInfo;
+const me = () => JSON.parse(readFileSync(join(profile, 'library/me.json'), 'utf8')) as { key: string };
 // Opening at login is a setting of the whole Mac, so the test only watches what the app asks for.
 const watchLogin = ({ client }: Session) =>
   client.evaluate(({ app }) => {
@@ -34,7 +35,7 @@ const askedLogin = ({ client }: Session) => client.evaluate(() => (globalThis as
 try {
   const { privateKey, author: friend } = await newKey();
   const other = await new Computer('friend').on();
-  await other.host.create({ name: 'Grace', about: 'Reads on trains' }, privateKey);
+  await other.host.create({ name: 'Grace', about: 'Reads on trains', picture: '' }, privateKey);
   await other.host.post('Little Nemo is complete now.');
   let mine = '';
   const file = join(profile, 'my key.txt');
@@ -43,41 +44,49 @@ try {
     const { page, client, capture } = session;
     await watchLogin(session);
     assert.ok(!existsSync(join(profile, 'people')), 'nothing starts by itself');
-    await page.locator('#nav [data-value=forum]').click();
-    await page.getByRole('button', { name: 'Your identity' }).click();
-    await page.getByText('What others will see').waitFor();
-    assert.match(await page.locator('#create').innerText(), /IP address[\s\S]*VPN/);
+    await page.locator('#me').click();
+    await page.getByRole('heading', { name: 'Your profile', level: 1 }).waitFor();
     await capture('people-before');
-    await page.locator('#create input[name=name]').fill('Ada');
-    await page.locator('#create textarea').fill('Keeps old novels.\nMostly the 1830s.');
-    await press(page, 'Make a public profile');
-    await page.locator('#own h2', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
-    step('Made a profile in the Mac app');
-    await page.locator('#own textarea').fill('I keep the 1831 Frankenstein.');
-    await press(page, 'Post publicly');
-    await page.locator('#own textarea').fill('Looking for the 1818 printing with the original preface.');
-    await page.locator('#own .notes', { hasText: '1831 Frankenstein' }).waitFor();
-    await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#own form button')?.disabled);
-    assert.equal(await page.locator('#own textarea').inputValue(), 'Looking for the 1818 printing with the original preface.');
-    mine = saved().own?.key ?? '';
-
     await client.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
     }, file);
-    await press(page, 'Save your key');
-    for (let i = 0; i < 50 && !(existsSync(file) && readFileSync(file).length); i++) await pause(100);
+    await press(page, 'Continue without email');
+    await page.locator('#modal input[name=name]').fill('Ada');
+    await press(page, 'Make my name and save the key');
+    await press(page, 'I’ve saved it');
+    await page.locator('.profile-head h1', { hasText: 'Ada' }).waitFor();
+    mine = me().key;
     assert.match(readFileSync(file, 'utf8'), new RegExp(`Address: ${mine}\nKey: [A-Za-z0-9+/]{43}=`));
+    assert.ok(!existsSync(join(profile, 'people')), 'a name alone starts nothing');
+    await press(page, 'Make one');
+    assert.match(await page.locator('.profile-places').innerText(), /Sign up first[\s\S]*IP address/);
+    await page.locator('.profile-places').getByRole('button', { name: 'On this Mac' }).click();
+    await page.getByText('It runs on this Mac').waitFor({ timeout: 60_000 });
+    await press(page, 'Edit profile');
+    await page.locator('.profile-form textarea[name=about]').fill('Keeps old novels.\nMostly the 1830s.');
+    await press(page, 'Save');
+    await page.locator('.profile-head .about', { hasText: 'Mostly the 1830s.' }).waitFor();
+    step('Made a profile in the Mac app');
+    await page.locator('#notes textarea').fill('I keep the 1831 Frankenstein.');
+    await press(page, 'Post publicly');
+    await page.locator('#notes textarea').fill('Looking for the 1818 printing with the original preface.');
+    await page.locator('#notes .notes', { hasText: '1831 Frankenstein' }).waitFor();
+    await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#notes form button')?.disabled);
+    assert.equal(await page.locator('#notes textarea').inputValue(), 'Looking for the 1818 printing with the original preface.');
+    assert.equal(saved().own?.key, mine);
 
-    const address = page.locator('#look input');
+    const address = page.locator('#find-person input');
     await address.fill('hello');
-    await press(page, 'Open');
+    await page.locator('#find-person button').click();
     await page.getByText('That isn’t an address.').waitFor();
+    await press(page, 'Your profile');
     await address.fill(friend);
-    await press(page, 'Open');
-    await page.locator('#look h2', { hasText: 'Grace' }).waitFor({ timeout: 60_000 });
+    await page.locator('#find-person button').click();
+    await page.locator('#person h1', { hasText: 'Grace' }).waitFor({ timeout: 60_000 });
     await press(page, 'Follow');
-    await page.locator('#following h2', { hasText: 'Grace' }).waitFor();
-    await page.locator('#look .added', { hasText: 'Following' }).waitFor();
+    await page.getByRole('button', { name: 'Unfollow' }).waitFor();
+    await press(page, 'Your profile');
+    await page.locator('#following h3', { hasText: 'Grace' }).waitFor();
     for (let i = 0; i < 300 && !Object.keys((saved().following as unknown as { kept: { records: object } }[])[0].kept.records).length; i++) await pause(100);
     step('Posted, saved the key, looked somebody up and followed them');
 
@@ -89,7 +98,6 @@ try {
     await login.click();
     await page.waitForFunction(() => document.querySelectorAll('#node [role=switch]:checked').length === 2);
     assert.deepEqual(await askedLogin(session), [false, true]);
-    await page.locator('#own').scrollIntoViewIfNeeded();
     await page.locator('#results').evaluate((node) => node.scrollTo(0, 0));
     await capture('people');
     await resize(session, 970, 650);
@@ -103,9 +111,8 @@ try {
     assert.deepEqual(texts(await reader.host.look(mine)), ['I keep the 1831 Frankenstein.']);
     await reader.off();
     const [again] = await Promise.all([client.waitForEvent('window'), client.evaluate(({ app }) => void app.emit('activate'))]);
-    await again.locator('#nav [data-value=forum]').click();
-    await again.getByRole('button', { name: 'Your identity' }).click();
-    await again.locator('#own h2', { hasText: 'Ada' }).waitFor();
+    await again.locator('#me', { hasText: 'Ada' }).click();
+    await again.locator('.profile-head h1', { hasText: 'Ada' }).waitFor();
     step('Closed the window: the profile still answered, and the app opened again');
     await again.locator('#node').getByRole('switch', { name: 'Keep running when the window is closed' }).click();
     await again.waitForFunction(() => document.querySelectorAll('#node [role=switch]:checked').length === 0);
@@ -116,9 +123,8 @@ try {
   // The friend is away. This Mac has their profile, and passes it on.
   await other.off();
   await mac(async ({ page }) => {
-    await page.locator('#nav [data-value=forum]').click();
-    await page.getByRole('button', { name: 'Your identity' }).click();
-    await page.locator('#following h2', { hasText: 'Grace' }).waitFor();
+    await page.locator('#me', { hasText: 'Ada' }).click();
+    await page.locator('#following h3', { hasText: 'Grace' }).waitFor();
     await page.locator('#node', { hasText: 'Running.' }).waitFor({ timeout: 60_000 });
     await pause(3000);
     const stranger = await new Computer('stranger').on();
@@ -137,17 +143,16 @@ try {
       const tab = await context.newPage();
       const asked: string[] = [];
       tab.on('request', (request) => asked.push(request.url()));
+      // A link from before there was a page for profiles.
       await tab.goto(`${address}#people/${mine}`);
-      await tab.locator('#look input').waitFor();
-      assert.equal(await tab.locator('#look input').inputValue(), mine);
-      assert.equal(await tab.locator('#create').count(), 0);
+      await tab.getByText('see your IP address and whose profile you asked for').waitFor();
       await tab.evaluate(() => document.querySelector<HTMLElement>('#settings')?.click());
       await press(tab, 'Change connections');
       await tab.locator('#modal input[name=node]').fill(rpc);
       await press(tab, 'Save');
-      await press(tab, 'Open');
-      await tab.locator('#look h2', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
-      assert.match(await tab.locator('#look .person-card').innerText(), /Mostly the 1830s\.[\s\S]*Online within the last hour[\s\S]*1831 Frankenstein/);
+      await press(tab, 'Open this profile');
+      await tab.locator('#person h1', { hasText: 'Ada' }).waitFor({ timeout: 60_000 });
+      assert.match(await tab.locator('#person').innerText(), /Mostly the 1830s\.[\s\S]*Online within the last hour[\s\S]*1831 Frankenstein/);
       const screens = join(output, 'screens');
       await tab.screenshot({ path: join(screens, 'people-web.png') });
       await tab.setViewportSize({ width: 390, height: 844 });
@@ -167,12 +172,12 @@ try {
 
     await press(page, 'Unfollow');
     await page.locator('#following').waitFor({ state: 'detached' });
-    await page.locator('#own').getByRole('button', { name: 'Delete', exact: true }).click();
-    await page.locator('#own .notes').waitFor({ state: 'detached' });
-    await press(page, 'Delete profile');
+    await page.locator('#notes').getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.locator('#notes .notes').waitFor({ state: 'detached' });
+    await press(page, 'Delete it');
     await page.locator('#modal').getByRole('button', { name: 'Delete profile' }).click();
-    await page.locator('#create').waitFor({ timeout: 60_000 });
-    assert.ok(!existsSync(join(profile, 'people/profile.key')));
+    await page.getByText('You have no public profile yet.').waitFor({ timeout: 60_000 });
+    assert.equal(me().key, mine, 'the name and its key stay');
     await page.locator('#node', { hasText: 'Off.' }).waitFor();
     step('Deleted, and the node is off');
     await stranger.off();

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Books, Bridge, DirectoriesBridge, Indexing, Library, People, Talking, View } from '../../src/bridge.ts';
+import type { Books, Bridge, DirectoriesBridge, Identity, Indexing, Library, People, Talking, View } from '../../src/bridge.ts';
 
 const call = (...args: unknown[]) => ipcRenderer.invoke('archive:action', ...args);
 const library: Library = {
@@ -60,22 +60,39 @@ const talking: Talking = {
   giveUp: () => call('give-up'),
 };
 const people: People = {
-  create: (about, where) => call('people', 'create', [about, where]),
-  edit: (about) => call('people', 'edit', [about]),
-  post: (text) => call('people', 'post', [text]),
-  erase: (cid) => call('people', 'erase', [cid]),
-  remove: () => call('people', 'remove', []),
-  saveKey: () => call('people', 'save-key', []),
   follow: (key) => call('people', 'follow', [key]),
   unfollow: (key) => call('people', 'unfollow', [key]),
   option: (name, on) => call('people', 'option', [name, on]),
   usage: () => call('people', 'usage', []),
+};
+const me: Identity = {
+  create: (name) => call('me', 'create', name),
+  save: () => call('me', 'save'),
+  confirm: () => call('me', 'confirm'),
+  restore: (file) => call('me', 'restore', file),
+  remove: () => call('me', 'remove'),
+  service: (host) => call('me', 'service', host),
+  signUp: (request) => call('me', 'signUp', request),
+  verify: (request) => call('me', 'verify', request),
+  logIn: (request) => call('me', 'logIn', request),
+  accept: () => call('me', 'accept'),
+  cancel: () => call('me', 'cancel'),
+  logOut: (keep) => call('me', 'logOut', keep),
+  refresh: () => call('me', 'refresh'),
+  edit: (about) => call('me', 'edit', about),
+  post: (text) => call('me', 'post', text),
+  erase: (cid) => call('me', 'erase', cid),
+  move: (to) => call('me', 'move', to),
+  unpublish: () => call('me', 'unpublish'),
+  saveEarlier: (key) => call('me', 'saveEarlier', key),
+  dropEarlier: (key) => call('me', 'dropEarlier', key),
 };
 const bridge: Bridge = {
   ...library,
   ...books,
   ...indexing,
   ...talking,
+  me,
   directories,
   desktop: {
     trial: () => call('trial'),

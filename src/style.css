@@ -311,11 +311,13 @@ code {
   white-space: nowrap;
 }
 #nav button,
+#me,
 #settings,
 #activity button {
   position: relative;
 }
 #bar :is(#nav, #activity) button:hover,
+#me:hover,
 #settings:hover,
 #resize:hover,
 .publisher:hover {
@@ -369,9 +371,9 @@ code {
   margin-bottom: 6px;
 }
 [data-nav='rail'] :is(#nav, #activity) button,
-[data-nav='rail'] #settings {
+[data-nav='rail'] :is(#me, #settings) {
   width: 100%;
-  /* Ten pages and the settings have to fit in a small window. */
+  /* Ten pages, the profile and the settings have to fit in a small window. */
   height: clamp(46px, 6.4vh, 60px);
   flex-shrink: 0;
   flex-direction: column;
@@ -408,7 +410,7 @@ code {
   gap: 2px;
 }
 [data-nav='sidebar'] :is(#nav, #activity) button,
-[data-nav='sidebar'] #settings,
+[data-nav='sidebar'] :is(#me, #settings),
 .publisher {
   width: 100%;
   height: 38px;
@@ -487,7 +489,7 @@ code {
 [data-nav='top'] #activity {
   order: 3;
 }
-[data-nav='top'] #settings {
+[data-nav='top'] :is(#me, #settings) {
   order: 4;
 }
 [data-nav='top'] #nav button {
@@ -514,11 +516,11 @@ code {
   border: 0;
   border-left: 1px solid color-mix(in srgb, var(--on-band) 24%, transparent);
 }
-[data-nav='top'] :is(#settings, #activity button) {
+[data-nav='top'] :is(#me, #settings, #activity button) {
   width: 34px;
   height: 34px;
 }
-[data-nav='top'] :is(#settings > span:last-child, #activity button span, #network span:last-child) {
+[data-nav='top'] :is(#me > span:not(.badge), #settings > span:last-child, #activity button span, #network span:last-child) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -718,8 +720,33 @@ kbd {
   margin-left: auto;
 }
 #results > .credits,
+#me-top,
 #settings-top {
   display: none;
+}
+
+/* The way to the reader's profile: a small badge as soon as they have a name */
+:is(#me, #me-top) {
+  .badge {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+  > span:not(.badge) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+:is([data-nav='rail'], [data-nav='top']) #me small,
+#me-top :is(small, span:not(.badge)) {
+  display: none;
+}
+[data-nav='rail'] #me > span:not(.badge) {
+  max-width: 100%;
+}
+[data-nav='sidebar'] #me small {
+  margin-left: auto;
 }
 
 /* A collection's binding, or a person's round one */
@@ -2194,10 +2221,10 @@ td:nth-child(n + 3) {
 }
 
 /* The first page and standalone editorial/community pages fill the whole view */
-:is([data-view='home'], [data-view='sources'], [data-view='forum'], [data-view='about'], [data-view='faq'], [data-view='keep']) {
+:is([data-view='home'], [data-view='sources'], [data-view='forum'], [data-view='profile'], [data-view='about'], [data-view='faq'], [data-view='keep']) {
   grid-template-columns: minmax(0, 1fr) !important;
 }
-:is([data-view='home'], [data-view='sources'], [data-view='forum'], [data-view='about'], [data-view='faq'], [data-view='keep']) #detail {
+:is([data-view='home'], [data-view='sources'], [data-view='forum'], [data-view='profile'], [data-view='about'], [data-view='faq'], [data-view='keep']) #detail {
   display: none;
 }
 [data-view='home'] #results {
@@ -2430,6 +2457,7 @@ button.share:hover span {
 }
 .collections-page,
 .forum-page,
+.profile-page,
 .editorial-page,
 .keep {
   max-width: 1012px;
@@ -2696,24 +2724,250 @@ button.share:hover span {
 }
 
 /* Profiles */
-.person-card {
-  > .badge {
-    width: 58px;
-    height: 58px;
-    font-size: 27px;
+.profile-page > header:not(.profile-head) {
+  max-width: 660px;
+}
+.profile-page > header .primary + .secondary {
+  margin-left: -4px;
+}
+.profile-head {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  .page > &,
+  .page #person > & {
+    max-width: 760px;
+    margin-bottom: 24px;
   }
-  .about,
-  .notes p {
+  .badge {
+    width: 72px;
+    height: 72px;
+    font-size: 33px;
+    object-fit: cover;
+  }
+  h1 {
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+  }
+  .about {
+    max-width: 62ch;
     user-select: text;
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
-  .state {
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+    margin-top: 4px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 14px;
+  }
+}
+#person > .back {
+  margin-bottom: 18px;
+}
+#person > .tools {
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.profile-page {
+  > .profile-form {
+    margin: 0 0 28px;
+  }
+  > .before {
+    max-width: 760px;
+    margin-bottom: 32px;
+  }
+  .lately .profile-form {
+    margin-top: 0;
+  }
+  .look {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+    max-width: 560px;
+    margin-top: 0;
+    label {
+      flex: 1;
+    }
+  }
+  .error {
+    margin-top: 10px;
+  }
+}
+/* What somebody can see to, with the controls for it at the right */
+.lately ul:is(.profile-rows, .profile-posts) {
+  display: block;
+  max-width: none;
+}
+.profile-rows {
+  > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px 28px;
+    padding: 16px 0;
+    border-top: 1px solid var(--rule);
+    &:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+    &:last-child {
+      padding-bottom: 0;
+    }
+    > div:first-child {
+      flex: 1 1 320px;
+      min-width: 0;
+      max-width: 62ch;
+    }
+  }
+  .page & h3 {
+    margin: 0 0 2px;
+    font: 600 16px/1.35 var(--sans);
+  }
+  p {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .error {
+    color: var(--error);
+  }
+  .inline-tools {
+    align-items: baseline;
+    gap: 4px 18px;
+  }
+  .inline-tools .secondary {
+    margin-block: -5px;
+  }
+  summary {
+    width: fit-content;
+    min-height: 26px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+}
+.profile-places {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0 12px;
+  .hint {
+    margin-top: 4px;
+  }
+}
+.profile-posts {
+  margin-bottom: 8px;
+  li {
+    display: block;
+    padding: 12px 0;
+    border-top: 1px solid var(--rule);
+    &:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+  }
+  .link {
+    font-weight: 600;
+    text-align: left;
+  }
+  p {
+    max-width: 76ch;
+    overflow-wrap: anywhere;
+  }
+}
+/* The name of whoever wrote something, which leads to their profile */
+.link.name {
+  min-height: 0;
+  font-weight: 600;
+  color: inherit;
+  text-decoration-color: var(--line);
+}
+
+/* The Curator Pass */
+.pass-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  max-width: 1012px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  > .glyph {
+    width: 24px;
+    height: 24px;
+    color: var(--accent);
+  }
+  .page & h2 {
+    margin: 0 0 2px;
+    font-size: 17px;
+  }
+  .profile-page & {
+    margin: 4px 0 28px;
+  }
+}
+/* Ten sections, with one line about each */
+.pass-page .profile-rows > li {
+  flex-wrap: nowrap;
+  padding-block: 8px;
+  > div:first-child {
+    flex-basis: 0;
+  }
+}
+.pass-page {
+  > .before {
+    max-width: 760px;
+    margin: 24px 0 28px;
+  }
+  .look {
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  > .technical {
+    margin-top: 8px;
+    padding-top: 18px;
+    border-top: 1px solid var(--rule);
+    .connections {
+      max-width: 660px;
+      display: grid;
+      gap: 14px;
+    }
+  }
+}
+.pass-head {
+  max-width: 660px;
+  h2 {
+    margin-bottom: 8px;
+    font-size: 21px;
+  }
+  .pass-price {
+    display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-  }
-  .buttons :is(.primary, .secondary) {
-    width: 100%;
+    gap: 2px 14px;
+    margin: 14px 0 6px;
+    b {
+      font-size: 18px;
+    }
+    span {
+      color: var(--muted);
+    }
   }
 }
 .notes {
@@ -2772,10 +3026,6 @@ button.share:hover span {
   }
 }
 .forum-page {
-  .aside {
-    max-width: 660px;
-    margin: 0 0 24px 84px;
-  }
   .look {
     display: flex;
     align-items: end;
@@ -2785,9 +3035,6 @@ button.share:hover span {
   }
   .look label {
     flex: 1;
-  }
-  .person-card {
-    margin-top: 18px;
   }
   .error {
     margin-top: 10px;
@@ -2886,7 +3133,7 @@ button.share:hover span {
     gap: 4px 16px;
   }
 }
-:is(#rooms, #name) > .tools {
+#rooms > .tools {
   display: flex;
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -3082,6 +3329,12 @@ dialog h2 {
 #modal .secondary {
   width: 100%;
   margin-top: 10px;
+}
+.field small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
 }
 .field input,
 .look input,
@@ -3761,14 +4014,24 @@ fieldset.three:not(:has(> div)) {
         height: 20px;
       }
     }
-    .person-card > .badge {
-      width: 40px;
-      height: 40px;
-      grid-column: 1;
-      font-size: 19px;
+    .profile-head {
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 16px;
+      .badge {
+        width: 56px;
+        height: 56px;
+        font-size: 26px;
+      }
     }
-    .forum-page .aside {
-      margin-left: 54px;
+    .pass-card {
+      grid-template-columns: 24px minmax(0, 1fr);
+      align-items: start;
+      padding: 14px;
+      > button {
+        grid-column: 2;
+        justify-self: start;
+        margin-top: 8px;
+      }
     }
     /* Phones zoom in on a field with smaller letters. */
     :is(.compose, .profile-form, .look, #modal) :is(input, textarea, select) {
@@ -3929,9 +4192,46 @@ fieldset.three:not(:has(> div)) {
       gap: 0;
       margin: 0;
     }
-    /* Five pages fit side by side. Settings are at the top. */
-    #settings {
+    /* Five pages fit side by side. The profile and the settings are at the top. */
+    :is(#me, #settings) {
       display: none;
+    }
+    #toolbar {
+      gap: 8px;
+    }
+    /* Next to the name there is little room for what somebody types, so then the name makes way. */
+    #toolbar:has(#query:is(:focus, :not(:placeholder-shown))) #brand {
+      display: none;
+    }
+    @media (max-width: 350px) {
+      /* Only the icon, until somebody taps it */
+      #toolbar .search:not(:focus-within):has(#query:placeholder-shown) {
+        justify-content: center;
+        gap: 0;
+        #query {
+          flex: 0 0 1px;
+          width: 1px;
+        }
+      }
+      .forum-tabs {
+        gap: 8px;
+      }
+      .forum-tab {
+        font-size: 13.5px;
+      }
+      .forum-tab small {
+        display: none;
+      }
+    }
+    #me-top {
+      display: inline-flex;
+      width: 36px;
+      height: 40px;
+      .badge {
+        width: 26px;
+        height: 26px;
+        font-size: 14px;
+      }
     }
     #settings-top {
       display: inline-flex;
@@ -4245,11 +4545,6 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-open-bar {
   padding-bottom: 28px;
-}
-/* The line under the tabs is there already. */
-.forum-identity > .lately:first-child {
-  padding-top: 0;
-  border-top: 0;
 }
 .forum-group-head {
   display: flex;
@@ -4986,7 +5281,7 @@ fieldset.three:not(:has(> div)) {
 }
 
 @media (max-width: 760px) {
-  /* The four pages of the Forum on one line */
+  /* The pages of the Forum on one line */
   .forum-tabs {
     flex-wrap: nowrap;
     gap: 14px;

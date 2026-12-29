@@ -1,5 +1,5 @@
 // People’s Archive Forum: competing community-run sections, live community browsing,
-// flat discussions linked two-way with Archive files, and portable user identities.
+// flat discussions linked two-way with Archive files, and the pass that votes on sections.
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, SyntheticEvent } from 'react';
 import type { DirectorySlotView } from '../../directories/registry.ts';
@@ -13,15 +13,15 @@ import type { ForumTab, ForumView } from '../lib/address.ts';
 import { day, plural, short } from '../lib/format.ts';
 import { byline, publicRow, subjectId, topicName } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
-import { bridge, useApp } from '../store.ts';
+import { bridge } from '../store.ts';
 import { draftKey, send, useWriting, write } from '../writing.ts';
 import { Act, Outside } from './act.tsx';
-import { SlotCard, TechnicalSectionSettings, WinnerNotices } from './directories.tsx';
+import { SlotCard, TechnicalSectionSettings, VoteButton, WinnerNotices } from './directories.tsx';
 import { Badge, Cover, Icon } from './graphics.tsx';
 import type { IconName } from './graphics.tsx';
-import { IdentityPanel } from './people.tsx';
+import { PassCard, PassPage } from './pass.tsx';
 import { summary, writer } from './results.tsx';
-import { roomName } from './talk.tsx';
+import { Author, roomName } from './talk.tsx';
 
 type ThreadSummary = {
   cid: string;
@@ -234,7 +234,6 @@ function AttachFilePicker({ library, selected, onSelect }: { library: Library; s
 
 // Composer for starting a new Forum discussion (general or file-linked).
 function NewTopicForm({ library, communityKey, onDone }: { library: Library; communityKey?: string; onDone: () => void }) {
-  const mac = useApp((s) => s.mac);
   const { rooms, me } = library;
   const [selectedRoom, setSelectedRoom] = useState(communityKey ?? rooms[0]?.key ?? '');
   const room = rooms.find((r) => r.key === (communityKey ?? selectedRoom)) ?? rooms[0];
@@ -258,20 +257,6 @@ function NewTopicForm({ library, communityKey, onDone }: { library: Library; com
       </div>
     );
   }
-  if (mac && !me) {
-    return (
-      <div className='forum-note'>
-        <p>
-          To start a discussion,{' '}
-          <button type='button' className='link' onClick={() => openForum({ tab: 'profile' })}>
-            make a profile first
-          </button>
-          .
-        </p>
-      </div>
-    );
-  }
-
   const allowedFlairs = room.flairs ?? [];
   const chosenFlair = allowedFlairs.includes(flair) ? flair : room.requireFlair ? (allowedFlairs[0] ?? '') : '';
 
@@ -541,7 +526,6 @@ function ThreadView({
   liveOffer?: Offer;
   onJoin: () => Promise<void>;
 }) {
-  const mac = useApp((s) => s.mac);
   const [copied, setCopied] = useState(false);
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
 
@@ -630,13 +614,13 @@ function ThreadView({
             {posts.map((m, idx) => {
               const parentPost = m.parent ? byCid.get(m.parent) : undefined;
               const isTwin = posts.some((x) => x.author !== m.author && writer(x) === writer(m));
-              const canWrite = joined && !m.waiting && (!mac || !!library.me);
+              const canWrite = joined && !m.waiting;
               return (
                 <li key={m.cid} className={idx === 0 ? 'forum-post opening' : 'forum-post'}>
                   <Badge name={writer(m)} id={m.author} round />
                   <div className='forum-post-body'>
                     <p className='by'>
-                      <b title={'Key: ' + m.author}>{writer(m)}</b>
+                      <Author message={m} />
                       {m.mine ? <span className='you'>You</span> : isTwin && <code title={'Key: ' + m.author}>{'…' + m.author.slice(-6)}</code>}
                       <time>{day(m.timestamp)}</time>
                     </p>
@@ -675,16 +659,6 @@ function ThreadView({
               <button type='button' className='primary' onClick={() => void onJoin()}>
                 Follow {communityTitle}
               </button>
-            </div>
-          ) : mac && !library.me ? (
-            <div className='forum-note'>
-              <p>
-                To reply,{' '}
-                <button type='button' className='link' onClick={() => openForum({ tab: 'profile' })}>
-                  make a profile first
-                </button>
-                .
-              </p>
             </div>
           ) : (
             <form className='compose forum-reply-form' onSubmit={(event) => void postReply(event)}>
@@ -1004,6 +978,7 @@ function SectionDetail({ code, library }: { code: string; library: Library }) {
             <button type='button' className='secondary' onClick={() => openForum({ tab: 'communities' })}>
               Open a community by address
             </button>
+            <VoteButton slot={slot} hasPass={!!pass.contract} />
             <Act className='link' on='route' value='about'>
               How competing sections work
             </Act>
@@ -1092,6 +1067,7 @@ function SectionsHome({ library }: { library: Library }) {
 
   return (
     <div className='forum-sections'>
+      <PassCard library={library} />
       {media.length > 0 && (
         <section className='forum-group'>
           <h2>By kind of file</h2>
@@ -1301,14 +1277,14 @@ export function ForumPage({ library, view }: { library: Library; view: ForumView
     { id: 'sections', label: 'Sections', count: slots.length },
     { id: 'latest', label: 'Latest', count: threadCount || undefined },
     { id: 'communities', label: 'Communities', count: library.rooms.length || undefined },
-    { id: 'profile', label: 'Your identity' },
+    { id: 'pass', label: 'Curator Pass' },
   ];
 
   const switchTab = (tab: ForumTab) => {
     if (tab === 'sections') openForum({ tab: 'sections' });
     else if (tab === 'latest') openForum({ tab: 'latest' });
     else if (tab === 'communities') openForum({ tab: 'communities' });
-    else openForum({ tab: 'profile' });
+    else openForum({ tab: 'pass' });
   };
 
   return (
@@ -1362,7 +1338,7 @@ export function ForumPage({ library, view }: { library: Library; view: ForumView
       {view.tab === 'latest' && <LatestTab library={library} />}
       {view.tab === 'communities' &&
         (view.community ? <CommunityView address={view.community} threadCid={view.thread} library={library} /> : <CommunitiesTab library={library} />)}
-      {view.tab === 'profile' && <IdentityPanel library={library} initialPerson={view.person} />}
+      {view.tab === 'pass' && <PassPage library={library} />}
     </div>
   );
 }

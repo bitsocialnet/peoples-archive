@@ -9,7 +9,7 @@ import type { LiveContestResult, LivePublishResult, PreparedBallot } from '../in
 import type { Offer } from '../indexers/following.ts';
 import type { AddBooksRequest, Added, ContinueRequest, ReportListingRequest } from '../indexers/lists.ts';
 import type { Found, Opened } from '../indexers/source.ts';
-import type { Profile } from '../profiles/profile.ts';
+import type { About, Profile } from '../profiles/profile.ts';
 import type { Sizes } from './lib/formats.ts';
 import type { Connections } from './lib/network.ts';
 
@@ -98,8 +98,28 @@ export type RoomInfo = {
   rules: string[];
   at: number;
 };
-// The name and key that the reader writes with. In a browser, `kept` is whether they have the file with their key.
-export type Me = { key: string; name: string; kept: boolean };
+// Where the reader's profile is: with their account, on their own Bitsocial node, or on this Mac.
+export type Where = 'account' | 'node' | 'mac';
+// The name and key that the reader writes with. Nobody writes with it before it is `kept`: until they have
+// an account, or the file with their key.
+export type Me = {
+  key: string;
+  name: string;
+  kept: boolean;
+  // What is left to do first: say that the file is saved, or type the code from the email.
+  step?: 'file' | 'code';
+  // Whether they saved the file. Nobody can replace a lost key.
+  backedUp: boolean;
+  // Logged in with a key whose name isn't known.
+  unnamed?: boolean;
+  account?: { email: string; host: string; settings?: string };
+  profile?: { where: Where; page: Profile };
+  // What is going on with that profile. `elsewhere` is when another node has it,
+  // and `refused` when the node no longer takes the reader's session or key.
+  hosting?: 'busy' | 'failed' | 'elsewhere' | 'refused';
+};
+// Keys that were used here before another one replaced them.
+export type Earlier = { key: string; name: string };
 // `about` is the optional ID of a cited file. With a `parent`, it is a reply to that message.
 export type Draft = { community: string; about?: string; title: string; text: string; flair?: string; link?: string; parent?: string };
 // Communities may ask something before they take a message: a question, a picture with letters, or a page to open.
@@ -176,6 +196,9 @@ export type View = {
   talked: PublicBook[];
   rooms: RoomInfo[];
   me: Me | null;
+  earlier: Earlier[];
+  // The account service that the reader uses, or would use.
+  service: string;
   saved: BookRow[];
   damaged: number;
   job: Job | null;
@@ -185,7 +208,6 @@ export type View = {
   // BSIP-19 directories, pluggable directory sources, and CPASS voting state.
   directories: DirectoriesView;
 };
-export type About = { name: string; about: string };
 // All off until the reader turns them on.
 export type Option = 'background' | 'login' | 'port';
 export const optionNames: readonly Option[] = ['background', 'login', 'port'];
@@ -219,19 +241,46 @@ export type Library = {
   person: (address: string) => Promise<Seen>;
 };
 export type Seen = Profile | { reason: 'address' | 'name' | 'unknown' | 'timeout' | 'other' | 'worker' };
-// The reader's own profile, and the ones they follow. Each one says whether it worked.
+// What this Mac does for profiles. Each one says whether it worked.
 export type People = {
-  // With `saved`, the reader picks a file with a key they saved before.
-  create: (about: About, where: { server: boolean; saved: boolean }) => Promise<boolean>;
-  edit: (about: About) => Promise<boolean>;
-  post: (text: string) => Promise<boolean>;
-  erase: (cid: string) => Promise<boolean>;
-  remove: () => Promise<boolean>;
-  saveKey: () => Promise<boolean>;
   follow: (key: string) => Promise<boolean>;
   unfollow: (key: string) => Promise<boolean>;
   option: (name: Option, on: boolean) => Promise<boolean>;
   usage: () => Promise<Usage | false>;
+};
+// What went wrong with an account, in one of the words of BSIP-26 or of talk/me.ts.
+export type Told = { ok: true } | { problem: string };
+type SignIn = { email: string; password: string; host: string };
+// The reader's name, key, account and profile.
+export type Identity = {
+  // Without an account. This makes a key and saves the file with it.
+  create: (name: string) => Promise<boolean>;
+  save: () => Promise<boolean>;
+  confirm: () => Promise<boolean>;
+  // The text of a file that was saved before.
+  restore: (file: string) => Promise<boolean>;
+  remove: () => Promise<boolean>;
+  // Some account services want to see that a person is asking. Then `sitekey` is for their question.
+  service: (host: string) => Promise<{ host: string; sitekey?: string } | { problem: string }>;
+  signUp: (request: SignIn & { name: string; check?: string }) => Promise<Told>;
+  // The code that the service sent by email.
+  verify: (request: { password: string; code: string }) => Promise<Told>;
+  // `replaces` is when another key is in use here. Nothing changes before `accept`.
+  logIn: (request: SignIn & { code?: string }) => Promise<Told | { replaces: true }>;
+  accept: () => Promise<Told>;
+  cancel: () => Promise<boolean>;
+  // Without `keep`, the key goes too, until the next log-in.
+  logOut: (keep: boolean) => Promise<boolean>;
+  // Loads the reader's profile again, and makes one for a new account.
+  refresh: () => Promise<boolean>;
+  edit: (about: About) => Promise<boolean>;
+  post: (text: string) => Promise<boolean>;
+  erase: (cid: string) => Promise<boolean>;
+  // Puts the profile somewhere else. Notes stay behind.
+  move: (to: Where) => Promise<boolean>;
+  unpublish: () => Promise<boolean>;
+  saveEarlier: (key: string) => Promise<boolean>;
+  dropEarlier: (key: string) => Promise<boolean>;
 };
 // Reading and writing about books. Only `say` and `takeBack` publish anything. When a community asks
 // something first, `answer` goes on from there.
@@ -305,16 +354,6 @@ export type Browser = {
   file: (item: string, format: Format) => Promise<Blob | false>;
   exportItem: (item: string, format: Format) => Promise<boolean>;
   removeItem: (item: string) => Promise<boolean>;
-  me: {
-    // Makes a key and saves the file with it. Until the reader says they have that file, nothing can be written.
-    create: (name: string) => Promise<boolean>;
-    save: () => Promise<boolean>;
-    confirm: () => Promise<boolean>;
-    // The text of a file that was saved before.
-    restore: (file: string) => Promise<boolean>;
-    rename: (name: string) => Promise<boolean>;
-    remove: () => Promise<boolean>;
-  };
   loadRest: () => void;
   // Whether the app would open without its website. This waits for the copy to finish.
   isKept: () => Promise<boolean>;
@@ -346,4 +385,4 @@ export type Desktop = {
   onSearch: (fn: () => void) => void;
   onSettings: (fn: () => void) => void;
 };
-export type Bridge = Library & Books & Indexing & Talking & { directories: DirectoriesBridge; desktop?: Desktop; browser?: Browser };
+export type Bridge = Library & Books & Indexing & Talking & { me: Identity; directories: DirectoriesBridge; desktop?: Desktop; browser?: Browser };

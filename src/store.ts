@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { Format, Kind } from '../catalogue/format.ts';
 import { isFormat, kinds } from '../catalogue/format.ts';
-import type { Asked, Bridge, Draft, PublicBook } from './bridge.ts';
+import type { Asked, Bridge, Draft, Earlier, PublicBook } from './bridge.ts';
 import {
   answer,
   byBook,
@@ -37,13 +37,14 @@ export type Dialog =
   | { kind: 'report-listing'; book: PublicRow }
   | { kind: 'directory-source' }
   | { kind: 'import-snapshot'; sourceId: string }
-  | { kind: 'curator-pass' }
   | { kind: 'vote-slot'; sourceId: string; code: string }
   | { kind: 'connections' }
   | { kind: 'delete-profile' }
-  // With a draft, the reader was about to send it.
-  | { kind: 'me'; draft?: Draft }
+  // Signing up or logging in. With a draft, the reader was about to send it.
+  | { kind: 'me'; draft?: Draft; step?: AccountStep }
+  | { kind: 'log-out' }
   | { kind: 'forget' }
+  | { kind: 'drop-earlier'; earlier: Earlier }
   | { kind: 'asked'; asked: Asked[] }
   | { kind: 'take-back'; cid: string }
   // Without a reason, a copy failed its check.
@@ -51,6 +52,8 @@ export type Dialog =
   | { kind: 'proof'; book: Book; source: string }
   | { kind: 'share'; book: Book }
   | { kind: 'remove'; book: Book };
+// What the account dialog asks for. Without one, it goes on where the reader stopped.
+export type AccountStep = 'join' | 'login' | 'second' | 'key' | 'other' | 'saved';
 export type Reading = { book: Book; text: string; digest: string };
 
 // What the results and details were last drawn from. While the catalogue looks
@@ -77,6 +80,8 @@ export type App = {
   route: Route;
   kind: Kind | '';
   forum: ForumView;
+  // Whose profile is open. Empty is the reader's own.
+  person: string;
   filter: string;
   choices: Choices;
   query: string;
@@ -112,6 +117,7 @@ export const useApp = create<App>(() => ({
   route: initialPlace?.route ?? 'browse',
   kind: initialPlace?.kind ?? '',
   forum: initialPlace?.forum ?? defaultForum,
+  person: initialPlace?.person ?? '',
   filter: '',
   choices: noChoices,
   query: '',
@@ -156,7 +162,7 @@ function show(state: App, scope: Scope): App {
   const { route, kind, library, messages, filter, choices, query } = scope;
   const { found, opened, look, visited } = state;
   const searched = wantsCatalogue(scope);
-  const matched = route === 'sources' || route === 'forum' || route === 'about' || route === 'faq' || route === 'keep' ? [] : matchedBooks(scope);
+  const matched = route === 'sources' || route === 'forum' || route === 'profile' || route === 'about' || route === 'faq' || route === 'keep' ? [] : matchedBooks(scope);
   const everything = !query.trim() && !choices.language && !choices.format && choices.period === '' && !choices.author;
   // While one list loads, its size is newer than the last answer. Several may share books, so only a search can tell.
   const only = library.lists.filter((l) => l.on && l.ready);

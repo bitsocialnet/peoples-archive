@@ -52,8 +52,7 @@ export function FaqPage() {
       a: (
         <p>
           The web app opens instantly in any modern browser, works offline once cached, and connects to WebTorrent peers and open-access hosts. The Mac desktop app stores
-          saved files as normal files in Finder, reaches the full BitTorrent network (not just browser peers), and can host your own Bitsocial profile directly from your
-          machine.
+          saved files as normal files in Finder, reaches the full BitTorrent network (not just browser peers), and can run your profile on your own computer.
         </p>
       ),
     },
@@ -141,9 +140,19 @@ export function FaqPage() {
       q: 'Do I need an account to read or post?',
       a: (
         <p>
-          You never need an account to search, read, download, or browse the Forum. To post or reply, the app generates a cryptographic key right on your device (with no
-          email or password). Save the small key file it gives you: that file is the only proof of your name, and lets you use the same identity in another browser or the
-          Mac app.
+          You never need one to search, read, download, or browse the Forum. To write, sign up with an email and a password. That Bitsocial account works in every
+          Bitsocial app and gives you a public profile. Or choose “Continue without email”, and the app only makes a key on your device and saves it in a small file.
+        </p>
+      ),
+    },
+    {
+      id: 'who-runs-accounts',
+      q: 'Who runs the accounts, and can they shut me out?',
+      a: (
+        <p>
+          Bitsocial Forge, a company, runs the account service that is set at first. It keeps your email, your profile, and your key locked with your password. It can’t
+          write as you or change what you wrote, but it could close your account. Save a copy of your key and that isn’t the end: with it you can write under the same
+          name, and move your profile to your own Mac or server. You can also pick another account service when you sign up.
         </p>
       ),
     },
@@ -153,7 +162,8 @@ export function FaqPage() {
       a: (
         <p>
           Each section can rank competing communities transparently via public peer-to-peer votes. When a section gains a new leading community, your subscriptions never
-          move behind your back: the app notifies you and lets you choose whether to switch, keep both, or keep your current community.
+          move behind your back: the app notifies you and lets you choose whether to switch, keep both, or keep your current community. Voting takes a Curator Pass, which
+          isn’t on sale yet. The Forum has a page about it.
         </p>
       ),
     },

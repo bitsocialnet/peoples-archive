@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import type { Profile } from '../../profiles/profile.ts';
 import { useCover } from '../lib/covers.ts';
 import { isPublic, kindAs } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
@@ -38,6 +40,9 @@ const paths = {
   talk: 'M4 5h16v11h-9l-5 4v-4H4z',
   signal: 'M5 15a8.500 8.500 0 1 1 14 0M8.500 13a4.500 4.500 0 1 1 7 0M12 11v10',
   plus: 'M12 5v14M5 12h14',
+  person: 'M12 11.500a4.250 4.250 0 1 0 0-8.500 4.250 4.250 0 0 0 0 8.500ZM4 21a8 8 0 0 1 16 0',
+  // A rosette, for the Curator Pass.
+  pass: 'M12 14.500a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM8.500 13.500 7 21.500l5-2.500 5 2.500-1.500-8',
   phone: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm4 15h2',
   globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3q8 9 0 18M12 3q-8 9 0 18',
   layers: 'm12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5',
@@ -88,6 +93,13 @@ export function Badge({ name, id, round }: { name: string; id: string; round?: b
       {/[\p{L}\p{N}]/u.exec(name)?.[0].toUpperCase() ?? '?'}
     </span>
   );
+}
+// The picture that somebody chose for their profile. It is on a site of theirs, which sees who looks at it,
+// so only the profile itself shows it, and everywhere else they have their badge.
+export function Portrait({ profile: { key, name, picture } }: { profile: Pick<Profile, 'key' | 'name' | 'picture'> }) {
+  const [failed, setFailed] = useState('');
+  if (!picture || failed === picture) return <Badge name={name} id={key} round />;
+  return <img className='badge round' src={picture} alt='' referrerPolicy='no-referrer' decoding='async' draggable={false} onError={() => setFailed(picture)} />;
 }
 export const Dot = ({ status }: { status: string }) => <span className={'dot ' + status} aria-hidden='true' />;
 

@@ -21,7 +21,7 @@ export type Library = Omit<View, 'indexes' | 'saved' | 'talked'> & { indexes: In
 // By what they are about.
 export type Messages = ReadonlyMap<string, Message[]>;
 
-export type Route = 'home' | 'browse' | 'saved' | 'sources' | 'forum' | 'about' | 'faq' | 'keep';
+export type Route = 'home' | 'browse' | 'saved' | 'sources' | 'forum' | 'profile' | 'about' | 'faq' | 'keep';
 export type Sort = 'grouped' | 'talk' | 'title' | 'author' | 'new' | 'old' | 'size';
 export type Choices = { author: string; local: boolean; talk: boolean; language: string; period: string; format: Format | '' };
 export const noChoices: Choices = { author: '', local: false, talk: false, language: '', period: '', format: '' };

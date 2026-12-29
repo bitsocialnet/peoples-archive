@@ -35,7 +35,7 @@ export const keyFile = ({ name, key, privateKey }: Writer): { name: string; text
     '',
     'Anyone who has this key can write as you, and nobody can give you a new one.',
     'Keep it where you keep your passwords. To use it in another browser or in the',
-    'Mac app, open People there and choose “Use a key you saved”.',
+    'Mac app, open Profile there, then “Log in”, then “Use a key you saved”.',
     '',
   ].join('\n'),
 });

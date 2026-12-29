@@ -100,7 +100,7 @@ const finds = async (typed: string, title: string) => {
   await page.locator('#results .book', { hasText: title }).first().waitFor();
 };
 // Words that a reader shouldn’t have to know. They may only show up after a click on the technical details.
-const jargon = /BSIP|ERC-?\d|soulbound|MintPass|CPASS|Curator|gossipsub|IPFS|SHA-?256|\bslots?\b|\bshards?\b|\bindexers?\b|\bdirector(?:y|ies)\b|\bmanifest\b|namespace/i;
+const jargon = /BSIP|ERC-?\d|soulbound|MintPass|CPASS|gossipsub|IPFS|SHA-?256|\bslots?\b|\bshards?\b|\bindexers?\b|\bdirector(?:y|ies)\b|\bmanifest\b|namespace/i;
 const plain = async (where: string) => assert.doesNotMatch(await page.locator('body').innerText(), jargon, where);
 
 // A list of books in three folders of one site, and a site with lists of its own.
@@ -220,25 +220,22 @@ try {
     }
     // A name that was confirmed and changed in one tab stays that way when the other confirms it too.
     if (!hears) {
-      const identity = async (tab: playwright.Page) => {
-        await tab.locator('#nav [data-value=forum]').click();
-        await tab.getByRole('button', { name: 'Your identity' }).click();
-      };
+      const identity = (tab: playwright.Page) => tab.locator('#me').click();
       const confirm = (tab: playwright.Page) => tab.getByRole('button', { name: 'I’ve saved it' }).click();
       await identity(first);
-      await first.getByRole('button', { name: 'Make a name' }).click();
-      await first.getByLabel('Name', { exact: true }).fill('Ada');
+      await first.getByRole('button', { name: 'Continue without email' }).click();
+      await first.locator('#modal input[name=name]').fill('Ada');
       await Promise.all([first.waitForEvent('download'), first.getByRole('button', { name: 'Make my name and save the key' }).click()]);
       await second.reload({ waitUntil: 'domcontentloaded' });
       await identity(second);
       await second.getByRole('button', { name: 'Finish saving your key' }).click();
       await confirm(first);
-      await first.getByRole('button', { name: 'Rename' }).click();
-      await first.getByLabel('New name').fill('Ada L.');
+      await first.getByRole('button', { name: 'Change name' }).click();
+      await first.locator('.profile-form input[name=name]').fill('Ada L.');
       await first.getByRole('button', { name: 'Save', exact: true }).click();
       await savedAs(first, 'me', 'Ada L.');
       await confirm(second);
-      await second.locator('#name h2', { hasText: 'Ada L.' }).waitFor();
+      await second.locator('.profile-head h1', { hasText: 'Ada L.' }).waitFor();
       await savedAs(second, 'me', 'Ada L.');
     }
     await both.close();
@@ -434,8 +431,11 @@ try {
   // Sharing is the first thing that needs a name.
   await row('My old books').getByRole('button', { name: 'More about My old books' }).click();
   await press('Share with others');
-  await press('Make a name');
-  await page.getByLabel('Name').fill('Test Reader');
+  await press('Sign up or log in');
+  await page.locator('#modal h2', { hasText: 'Sign up' }).waitFor();
+  await plain('sign up');
+  await press('Continue without email');
+  await page.locator('#modal input[name=name]').fill('Test Reader');
   const [keyDownload] = await Promise.all([page.waitForEvent('download'), press('Make my name and save the key')]);
   await keyDownload.path();
   await press('I’ve saved it');
@@ -489,11 +489,18 @@ try {
   await page.locator('#modal textarea').fill(snapshot);
   await page.locator('#modal button.primary').click();
   // Configure Curator Pass and verify custom section source add/remove.
-  await press('Curator Pass');
-  await page.locator('#modal input').first().fill('0x13d41d6B8EA5C86096bb7a94C3557FCF184491b9');
+  await page.locator('.pass-card', { hasText: 'It isn’t on sale yet.' }).getByRole('button', { name: 'See how it works' }).click();
+  await page.getByRole('heading', { name: /^People.s Archive Curator Pass$/ }).waitFor();
+  assert.equal(await page.locator('.pass-page .profile-rows > li').count(), 10);
+  await plain('pass');
+  await shot('forum-pass');
+  await page.getByText('Technical settings').click();
+  await page.getByLabel('Contract address (ERC-5192)').fill('0x13d41d6B8EA5C86096bb7a94C3557FCF184491b9');
   await press('Save pass settings');
   await page.getByText('Saved Curator Pass settings.').waitFor();
-  await close();
+  await page.locator('.pass-page').getByRole('button', { name: 'Vote', exact: true }).first().waitFor();
+  await page.locator('.forum-tabs button', { hasText: 'Sections' }).click();
+  await page.getByText('Technical settings').click();
   await press('Add a section list');
   await page.getByLabel('Source name').fill('Science Archive Coop');
   await page.getByLabel('Namespace').fill('sci-coop');

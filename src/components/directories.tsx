@@ -167,6 +167,20 @@ export function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
 
 const hasContent = (slot: DirectorySlotView) => slot.candidates.length + slot.nominations.length > 0;
 
+// Until there is a pass to vote with, this leads to what it will do.
+export const VoteButton = ({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean }) =>
+  hasPass ? (
+    <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'vote-slot', sourceId: slot.sourceId, code: slot.code } })}>
+      <Icon name='vote' />
+      Vote
+    </button>
+  ) : (
+    <Act className='secondary' on='pass'>
+      <Icon name='vote' />
+      Vote with a Curator Pass
+    </Act>
+  );
+
 export function SlotCard({
   slot,
   hasPass,
@@ -237,11 +251,7 @@ export function SlotCard({
               {busy ? 'Adding…' : followCount === 1 ? 'Add to Sources' : `Add top ${followCount} to Sources`}
             </button>
           )}
-          {hasPass && (
-            <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'vote-slot', sourceId: slot.sourceId, code: slot.code } })}>
-              Vote
-            </button>
-          )}
+          <VoteButton slot={slot} hasPass={hasPass} />
         </div>
       </div>
 
@@ -370,9 +380,6 @@ export function TechnicalSectionSettings({ library }: { library: Library }) {
         top three communities, while the leading community anchors Forum discussions.
       </p>
       <SourceBar sources={sources} onImport={(sourceId) => commit({ dialog: { kind: 'import-snapshot', sourceId } })} />
-      <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
-        Curator Pass
-      </button>
     </details>
   );
 }
@@ -477,76 +484,6 @@ export function ImportSnapshotDialog({ sourceId }: { sourceId: string }) {
   );
 }
 
-export function CuratorPassDialog({ library }: { library: Library }) {
-  const { pass } = library.directories;
-  const [contract, setContract] = useState(pass.contract);
-  const [chainId, setChainId] = useState(String(pass.chainId));
-  const [rpcUrl, setRpcUrl] = useState(pass.rpcUrl);
-  const [wallet, setWallet] = useState('');
-  const [checkResult, setCheckResult] = useState<string>('');
-  const [savedMsg, setSavedMsg] = useState('');
-
-  const saveConfig = async (event: FormEvent) => {
-    event.preventDefault();
-    setSavedMsg('');
-    const ok = await bridge.directories.setPassConfig({ contract: contract.trim(), chainId: Number(chainId) || 1, rpcUrl: rpcUrl.trim() });
-    setSavedMsg(ok ? 'Saved Curator Pass settings.' : 'Check the contract address, which starts with 0x, and the server address.');
-  };
-
-  const checkWallet = async () => {
-    setCheckResult('Checking…');
-    const res = await bridge.directories.checkPass(wallet.trim());
-    if (res.error) setCheckResult(res.error);
-    else if (!res.supportsErc5192) setCheckResult('This contract isn’t an ERC-5192 pass.');
-    else setCheckResult(res.eligible ? 'This wallet has a Curator Pass.' : 'This wallet has no Curator Pass.');
-  };
-
-  return (
-    <>
-      <p>
-        {`Holders vote for the best communities in each Forum section, and can skip captchas in communities that accept it. It costs $${pass.annualUsd} a year, or $${pass.threeYearUsd} for three.`}
-      </p>
-      <p className='hint'>It never changes searching, downloading or reading. Your votes are public and tied to a wallet address, so consider a separate wallet.</p>
-      <div className='fit' data-kind={pass.contract ? 'made' : 'unknown'}>
-        <p>
-          <strong>{pass.contract ? 'In use.' : 'Not available yet.'}</strong>{' '}
-          {pass.contract ? `The contract is ${short(pass.contract)} on ${pass.chainName}.` : 'Nobody can buy one yet. The settings below are for testing.'}
-        </p>
-      </div>
-      <form className='connections' onSubmit={(e) => void saveConfig(e)}>
-        <label>
-          Contract address (ERC-5192)
-          <input value={contract} onChange={({ target }) => setContract(target.value)} spellCheck={false} placeholder='0x…' />
-        </label>
-        <div className='row-fields'>
-          <label>
-            Chain ID
-            <input value={chainId} onChange={({ target }) => setChainId(target.value)} placeholder='1 (Ethereum) or 84532 (Base Sepolia)' />
-          </label>
-          <label>
-            Ethereum server (RPC)
-            <input value={rpcUrl} onChange={({ target }) => setRpcUrl(target.value)} spellCheck={false} />
-          </label>
-        </div>
-        <div className='tools'>
-          <button className='primary'>Save pass settings</button>
-          {savedMsg && <span className='hint'>{savedMsg}</span>}
-        </div>
-      </form>
-      <div className='subpanel'>
-        <label>
-          Does a wallet have the pass?
-          <input value={wallet} onChange={({ target }) => setWallet(target.value)} spellCheck={false} placeholder='0x wallet address' />
-        </label>
-        <button type='button' className='secondary' disabled={!wallet.trim()} onClick={() => void checkWallet()}>
-          Check
-        </button>
-        {checkResult && <p className='hint'>{checkResult}</p>}
-      </div>
-    </>
-  );
-}
-
 export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; code: string; library: Library }) {
   const slot = library.directories.slots.find((s) => s.sourceId === sourceId && s.code === code);
   const { pass } = library.directories;
@@ -611,9 +548,9 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
         <div className='fit' data-kind='unknown'>
           <p>
             <strong>The Curator Pass isn’t available yet.</strong>{' '}
-            <button type='button' className='link' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
-              Curator Pass settings
-            </button>
+            <Act className='link' on='pass'>
+              See what it does
+            </Act>
           </p>
         </div>
       )}

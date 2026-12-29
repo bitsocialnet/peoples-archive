@@ -13,14 +13,15 @@ import type { AddBooksRequest, ContinueRequest, ReportListingRequest } from '../
 import { booksInFile } from '../../indexers/source.ts';
 import type { Found } from '../../indexers/source.ts';
 import { optionNames } from '../../src/bridge.ts';
-import type { Draft, Said, View } from '../../src/bridge.ts';
+import type { Draft, Identity, Said, View } from '../../src/bridge.ts';
 import { FileLists, textOf } from '../../src/lib/formats.ts';
 import { readConnections, readerTrackers } from '../../src/lib/network.ts';
 import { MAX_TORRENT, openTorrent } from '../../src/lib/torrent.ts';
-import { readKeyFile } from '../../talk/key.ts';
+import { readAbout } from '../../profiles/profile.ts';
 import { Controller } from './controller.ts';
+import { openIdentity } from './identity.ts';
 import type { Private } from './kubo.ts';
-import { People, readAbout } from './people.ts';
+import { People } from './people.ts';
 import { Shelf } from './shelf.ts';
 import { saveSite } from './site.ts';
 import { Trial } from './trial.ts';
@@ -49,43 +50,14 @@ function send(channel: string, state?: View) {
   if (window && !window.isDestroyed()) window.webContents.send(channel, state);
 }
 
-// Everything the interface asks about profiles.
+// Everything the interface asks about other people's profiles, and about what runs on this Mac for them.
 async function askPeople(people: People, action: unknown, given: unknown): Promise<unknown> {
   const [first, second] = Array.isArray(given) ? (given as unknown[]) : [];
   switch (action) {
-    case 'create': {
-      const { server, saved } = (second ?? {}) as { server?: unknown; saved?: unknown };
-      if (saved !== true) return people.create(readAbout(first), server === true);
-      if (!window) return false;
-      const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-        message: 'Choose the file with your key.',
-        properties: ['openFile'],
-        filters: [{ name: 'Key', extensions: ['txt'] }],
-      });
-      const key = canceled ? undefined : readKeyFile((await readFile(filePaths[0], 'utf8')).slice(0, 10_000));
-      const about = readAbout(first);
-      return !!key && people.create({ ...about, name: about.name || key.name }, server === true, key.privateKey);
-    }
-    case 'edit':
-      return people.edit(readAbout(first));
-    case 'post':
-      return people.post(first);
-    case 'erase':
-      return people.erase(String(first));
-    case 'remove':
-      return people.remove();
     case 'follow':
       return people.follow(String(first));
     case 'unfollow':
       return people.unfollow(String(first));
-    case 'save-key': {
-      const file = people.keyFile();
-      if (!file || !window) return false;
-      const { canceled, filePath } = await dialog.showSaveDialog(window, { defaultPath: file.name, message: 'Keep this file where you keep your passwords.' });
-      if (canceled || !filePath) return false;
-      await writeFile(filePath, file.text, { mode: 0o600 });
-      return true;
-    }
     case 'option': {
       const name = optionNames.find((n) => n === first);
       if (!name || !(await people.option(name, second === true))) return false;
@@ -94,6 +66,44 @@ async function askPeople(people: People, action: unknown, given: unknown): Promi
     }
     case 'usage':
       return people.usage();
+    default:
+      return false;
+  }
+}
+// The same about the reader's own name, key, account and profile. The key never leaves this process.
+async function askMe(me: Identity, action: unknown, first: unknown): Promise<unknown> {
+  const given = (first ?? {}) as Record<string, unknown>;
+  const said = (name: string) => (typeof given[name] === 'string' ? given[name].slice(0, 1000) : '');
+  const login = { email: said('email'), password: said('password'), host: said('host') };
+  switch (action) {
+    case 'save':
+    case 'confirm':
+    case 'remove':
+    case 'accept':
+    case 'cancel':
+    case 'refresh':
+    case 'unpublish':
+      return me[action]();
+    case 'create':
+    case 'restore':
+    case 'service':
+    case 'post':
+    case 'erase':
+    case 'saveEarlier':
+    case 'dropEarlier':
+      return me[action](String(first));
+    case 'signUp':
+      return me.signUp({ ...login, name: said('name') });
+    case 'verify':
+      return me.verify({ password: login.password, code: said('code') });
+    case 'logIn':
+      return me.logIn({ ...login, code: said('code') });
+    case 'logOut':
+      return me.logOut(first === true);
+    case 'edit':
+      return me.edit(readAbout(first));
+    case 'move':
+      return (first === 'account' || first === 'node' || first === 'mac') && me.move(first);
     default:
       return false;
   }
@@ -241,7 +251,7 @@ async function start() {
       store: code('store.cjs'),
       network: code('network.mjs'),
     },
-    () => archive.people?.writer(),
+    () => archive.me?.writer(),
     () => archive.update(),
     {
       fetch: outsideFetch,
@@ -260,16 +270,42 @@ async function start() {
     thread: code('host.mjs'),
     home: join(profile, 'people'),
     connections: () => lists.connected,
+    key: () => archive.me?.writer()?.privateKey,
     changed: () => archive.update(),
     ...(only && { only: JSON.parse(only) as Private }),
+  }));
+  const me = (archive.me = openIdentity(join(profile, 'library'), join(profile, 'people'), {
+    changed: () => archive.update(),
+    saveAs: async (text, name) => {
+      if (!window) return false;
+      const { canceled, filePath } = await dialog.showSaveDialog(window, { defaultPath: name, message: 'Keep this file where you keep your passwords.' });
+      if (canceled || !filePath) return false;
+      await writeFile(filePath, text, { mode: 0o600 });
+      return true;
+    },
+    node: () => lists.connected.node,
+    away: (...errand) => lists.away(...errand),
+    say: (key, text) => lists.talk.note(key, text),
+    takeBack: (key, cid) => lists.talk.eraseNote(key, cid),
+    home: {
+      own: () => {
+        const { own } = people.view();
+        return own && { where: own.server ? 'node' : 'mac', page: own };
+      },
+      create: (about, server) => people.create(about, server),
+      edit: (about) => people.edit(about),
+      post: (text) => people.post(text),
+      erase: (cid) => people.erase(cid),
+      remove: () => people.remove(),
+    },
   }));
   await archive.load();
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on('will-download', (event) => event.preventDefault());
-  // The interface may not reach the network, except to show the archive's covers.
+  // The interface may not reach the network, except to show the archive's covers and people's pictures.
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, ({ url, resourceType }, callback) =>
-    callback({ cancel: resourceType !== 'image' || url !== pictureAt(url.split('/')[4] ?? '') }),
+    callback({ cancel: resourceType !== 'image' || (url !== pictureAt(url.split('/')[4] ?? '') && !archive.isPicture(url)) }),
   );
 
   ipcMain.handle('archive:action', async ({ sender, senderFrame }, action: unknown, arg: unknown, key: unknown) => {
@@ -538,6 +574,8 @@ async function start() {
         return people.look(String(arg));
       case 'people':
         return askPeople(people, arg, key).catch(() => false);
+      case 'me':
+        return askMe(me.actions, arg, key).catch(() => false);
       case 'read-item':
       case 'open-item':
       case 'reveal-item': {

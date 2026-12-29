@@ -13,6 +13,7 @@ import type { CatalogueInfo, Facets, Indexing, ListInfo, ListStatus, Looked, Mes
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
+import type { Answered } from '../profiles/away.ts';
 import type { Writer } from '../talk/key.ts';
 import { Talk } from '../talk/talk.ts';
 import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
@@ -163,6 +164,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
       return await work({
         community: (address) => thread.ask('community', address),
         profile: (address) => thread.ask('profile', address),
+        away: (...errand) => thread.ask('away', ...errand),
         standing: (cid) => thread.ask('standing', cid),
         text: (cid) => thread.ask('text', cid),
         say: (...post) => thread.ask('say', ...post),
@@ -369,6 +371,8 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
       return { reason: reason === 'other' ? reason : (reasons.find((r) => r === reason) ?? 'worker') };
     }
   }
+  // The reader's own profile, on the node at this address.
+  away = (...errand: Parameters<Asking['away']>): Promise<Answered> => this.use((network) => network.away(...errand));
   add = (key: string): Promise<boolean> => Promise.resolve(this.following.add(key));
   drop = (key: string): Promise<boolean> => Promise.resolve(this.following.drop(key));
   turn = (key: string, on: boolean): Promise<boolean> => Promise.resolve(typeof on === 'boolean' && this.following.turn(key, on));
