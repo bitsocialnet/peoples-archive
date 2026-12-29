@@ -45,9 +45,13 @@ export class Talk {
       if (saved) this.saved = { ...nothing(), ...(JSON.parse(saved) as Saved) };
     } catch {}
   }
+  // What is saved.
+  get text(): string {
+    return JSON.stringify(this.saved);
+  }
   private commit(change: Partial<Saved>): void {
     this.saved = { ...this.saved, ...change };
-    void Promise.resolve(this.env.save(JSON.stringify(this.saved))).catch(() => {});
+    void Promise.resolve(this.env.save(this.text)).catch(() => {});
     this.env.changed();
   }
   private get rooms(): (Room & { listed: boolean })[] {

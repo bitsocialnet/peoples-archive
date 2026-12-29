@@ -332,11 +332,13 @@ test('followCommunity rebinds cross-posted catalogues so switching communities p
   lists.start({});
   const first = await lists.followCommunity(communityA);
   assert.equal(first.added, 1);
+  assert.deepEqual(first.keys, [lists.view().lists[0].key]);
   assert.equal(first.followed, 1);
 
   // Switch to communityB which cross-posts the exact same catalogue (same author/name).
   const next = await lists.followCommunity(communityB);
   assert.equal(next.added, 0);
+  assert.deepEqual(next.keys, []);
   assert.equal(next.followed, 1);
 
   // Dropping communityA MUST NOT delete the shared catalogue now bound to communityB!

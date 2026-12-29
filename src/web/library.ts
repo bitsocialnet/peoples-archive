@@ -21,9 +21,10 @@ import { readTorrent } from '../lib/torrent.ts';
 import { zip } from '../lib/zip.ts';
 import { cached } from './cached.ts';
 import { openMe } from './me.ts';
-import { contents, entries, forget, keep, keepSetting, parts, setting } from './saved.ts';
+import { contents, entries, forget, keep, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { extras, included, isKept, keepApp, packSite, remember } from './site.ts';
+import { changeMe, openTabs, saveSetting } from './tabs.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
@@ -62,14 +63,14 @@ export async function openLibrary(): Promise<Bridge> {
   let listener: (view: View) => void = () => {};
   const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
   const update = () => listener(view());
-  const me = openMe({ saved: saidMe, changed: () => update(), saveAs });
+  const me = openMe({ saved: saidMe, change: changeMe, changed: () => update(), saveAs });
   const lists = new Lists({
     builtIn,
     extras: others,
     search: (message) => worker.postMessage(message),
     openNetwork,
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
-    save: keepSetting,
+    save: saveSetting,
     me: me.writer,
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
@@ -77,10 +78,11 @@ export async function openLibrary(): Promise<Bridge> {
     changed: update,
   });
   const directories = new DirectoryRegistry({
-    save: (text) => keepSetting('directories', text),
+    save: () => saveSetting('directories'),
     sync: {
       follow: (address) => lists.followCommunity(address),
       unfollow: (address) => lists.unfollowCommunity(address),
+      drop: (key) => lists.drop(key),
     },
     changed: update,
   });
@@ -115,6 +117,28 @@ export async function openLibrary(): Promise<Bridge> {
   });
   lists.start({ lists: saveds, connections, talk });
   directories.load(savedDirs);
+  const listState = (name: 'lists' | 'connections' | 'talk') => ({
+    text: () => lists.text(name),
+    load: (text: string) => {
+      lists.reload(name, text);
+      update();
+    },
+  });
+  openTabs(
+    {
+      lists: listState('lists'),
+      connections: listState('connections'),
+      talk: listState('talk'),
+      directories: {
+        text: () => directories.text,
+        load: (text) => {
+          directories.load(text);
+          update();
+        },
+      },
+    },
+    me.load,
+  );
   // The books come first.
   setTimeout(keepApp, 2000);
 

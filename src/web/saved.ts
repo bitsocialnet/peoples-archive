@@ -72,6 +72,20 @@ export async function setting(name: string): Promise<string | undefined> {
   }
 }
 export const keepSetting = (name: string, value: string): Promise<void> => change((store) => void store('settings').put(value, name));
+// Reads and writes in one step, so no other tab can save in between. Gives what is saved now.
+export async function changeSetting(name: string, next: (now: string | undefined) => string): Promise<string> {
+  let value = '';
+  await change((store) => {
+    const settings = store('settings');
+    const reading = settings.get(name) as IDBRequest<unknown>;
+    reading.addEventListener('success', () => {
+      const now = typeof reading.result === 'string' ? reading.result : undefined;
+      value = next(now);
+      if (value !== now) settings.put(value, name);
+    });
+  });
+  return value;
+}
 
 // Parts of lists from communities. They are named by their digest, so an old one is never wrong.
 const partName = (sha256: string) => new URL(`lists/${sha256}`, document.baseURI).href;
