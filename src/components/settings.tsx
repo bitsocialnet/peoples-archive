@@ -313,16 +313,16 @@ function Preferences() {
       </section>
       <section className='more'>
         <h3>Keep it alive</h3>
-        <p className='hint'>{mac ? 'Put up a copy of the website, or share a collection.' : 'Install the app, put up a copy, or share a collection.'}</p>
+        <p className='hint'>{mac ? 'Put up a copy of the website, or share a source.' : 'Install the app, put up a copy, or share a source.'}</p>
         <Act className='secondary' on='keep' value=''>
           See how
         </Act>
       </section>
       <section className='more'>
-        <h3>For experts</h3>
-        <p className='hint'>Where topics come from, and voting on them. Most people never need this.</p>
+        <h3>Forum sections and voting</h3>
+        <p className='hint'>Where Forum sections come from, and voting on them. Most people never need this.</p>
         <Act className='secondary' on='topics'>
-          Topics and voting
+          Open Forum sections
         </Act>
       </section>
     </>

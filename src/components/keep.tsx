@@ -2,6 +2,7 @@
 // version of it for the home page, and one line that can be closed for good.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { trackArchiveAction } from '../lib/analytics/index.ts';
 import { bytes, number } from '../lib/format.ts';
 import { howToInstall, install, useInstall } from '../lib/install.ts';
 import type { Library } from '../lib/library.ts';
@@ -11,12 +12,12 @@ import type { Shown } from '../store.ts';
 import { Act, Outside } from './act.tsx';
 import { Icon } from './graphics.tsx';
 import type { IconName } from './graphics.tsx';
-import { Fact } from './collections.tsx';
+import { Fact } from './sources.tsx';
 
 type Way = { id: string; icon: IconName; title: string; short: string };
 const web: Way = { id: 'install', icon: 'phone', title: 'Install the app', short: 'It opens even if this website is gone.' };
 const others: Way[] = [
-  { id: 'collection', icon: 'layers', title: 'Add a collection', short: 'More files, from anywhere.' },
+  { id: 'collection', icon: 'layers', title: 'Add a source', short: 'More files, from anywhere.' },
   { id: 'mirror', icon: 'globe', title: 'Put up a copy', short: 'This whole site, at your own address.' },
   { id: 'desktop', icon: 'mac', title: 'Use it on a Mac', short: 'No website needed, and more people in reach.' },
 ];
@@ -72,7 +73,15 @@ function Install({ library }: { library: Library }) {
       title={installed ? 'You have the app' : web.title}
       buttons={
         !installed && (
-          <button type='button' className='primary' onClick={() => (offer ? void install() : setAsked(true))}>
+          <button
+            type='button'
+            className='primary'
+            onClick={() => {
+              trackArchiveAction('keep_action', { action: 'install' });
+              if (offer) void install();
+              else setAsked(true);
+            }}
+          >
             {offer ? 'Install' : 'How to install'}
           </button>
         )
@@ -99,6 +108,7 @@ function Mirror() {
   const save = async () => {
     setPart(0);
     setState('busy');
+    trackArchiveAction('keep_action', { action: 'mirror_site' });
     const saved = await (bridge.desktop?.saveSite() ?? bridge.browser?.saveSite((done, total) => setPart(total ? done / total : 0)));
     // On the Mac, the reader may have closed the dialog.
     setState(saved ? 'done' : mac ? '' : 'failed');
@@ -183,7 +193,7 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
       {!mac && <Install library={library} />}
       {mac ? (
         <Entry way={others[2]} title='You have the Mac app'>
-          <p>It needs no website. The collections and everything you save are on this Mac.</p>
+          <p>It needs no website. The sources and everything you save are on this Mac.</p>
         </Entry>
       ) : (
         <Entry
@@ -204,11 +214,11 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
       <Mirror />
       <Entry
         way={others[0]}
-        title='Add a collection, and share it'
+        title='Add a source, and share it'
         buttons={
           <>
             <Act className='primary' on='add-collection'>
-              Add a collection
+              Add a source
             </Act>
             <Outside className='link' to={collectionGuide}>
               Make a large one
@@ -216,7 +226,7 @@ export function Keep({ shown: { library } }: { shown: Shown }) {
           </>
         }
       >
-        <p>The more collections there are, the less any one of them matters. Add files from anywhere, then share them from the Collections page.</p>
+        <p>The more sources there are, the less any one of them matters. Add files from anywhere, then share them from the Sources page.</p>
       </Entry>
       <Fragile />
     </div>

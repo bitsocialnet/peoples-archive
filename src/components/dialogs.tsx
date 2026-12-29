@@ -11,7 +11,7 @@ import { giveUp } from '../writing.ts';
 import { Act } from './act.tsx';
 import { AddDirectorySourceDialog, CuratorPassDialog, ImportSnapshotDialog, VoteSlotDialog } from './directories.tsx';
 import { AddCollection, AddCommunity, ConnectionSettings, DropList } from './adding.tsx';
-import { Fact } from './collections.tsx';
+import { Fact } from './sources.tsx';
 import { Icon } from './graphics.tsx';
 import { DeleteProfile } from './people.tsx';
 import { ReportBook, ShareCollection, isAway } from './sharing.tsx';
@@ -144,7 +144,7 @@ const Remove = ({ book }: { book: Book }) => (
 
 const TrialRunning = ({ library }: { library: Library }) => (
   <>
-    <p>Everything runs on this Mac. The first collection has gone offline, and the others still have its files.</p>
+    <p>Everything runs on this Mac. The first source has gone offline, and the others still have its files.</p>
     <p>Quit the app to end the trial. Files you downloaded stay on this Mac.</p>
     <details className='technical'>
       <summary>Technical details</summary>
@@ -170,7 +170,7 @@ function Connection({ library }: { library: Library }) {
     <>
       {!library.connected && library.trial === 'idle' && (
         <>
-          <p>Three collections start on this Mac, and the first one goes offline. Then you find a copy that survived and download it.</p>
+          <p>Three sources start on this Mac, and the first one goes offline. Then you find a copy that survived and download it.</p>
           <Act className='primary trial-button' on='trial'>
             Start private trial
           </Act>
@@ -212,7 +212,7 @@ function Connection({ library }: { library: Library }) {
 function describe(content: Content, library: Library): { title: string; body: ReactNode } {
   if (content.kind === 'proof') return { title: 'Technical details', body: <Proof {...content} library={library} /> };
   if (content.kind === 'share') return { title: 'Share this file?', body: <Share {...content} /> };
-  if (content.kind === 'add-collection') return { title: 'Add a collection', body: <AddCollection key={content.address} address={content.address} library={library} /> };
+  if (content.kind === 'add-collection') return { title: 'Add a source', body: <AddCollection key={content.address} address={content.address} library={library} /> };
   if (content.kind === 'add-community') return { title: 'Add a community', body: <AddCommunity library={library} /> };
   if (content.kind === 'me') {
     const { me } = library;
@@ -221,11 +221,11 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'forget') return { title: 'Remove your key?', body: library.me && <Forget me={library.me} /> };
   if (content.kind === 'asked') return { title: 'One more step', body: <Questions key={JSON.stringify(content.asked)} asked={content.asked} /> };
   if (content.kind === 'take-back') return { title: 'Delete your message?', body: <TakeBack cid={content.cid} /> };
-  if (content.kind === 'drop') return { title: 'Remove this collection?', body: <DropList list={content.list} /> };
+  if (content.kind === 'drop') return { title: 'Remove this source?', body: <DropList list={content.list} /> };
   if (content.kind === 'share-collection')
-    return { title: isAway(content.list) ? 'Bring this collection back' : 'Share this collection', body: <ShareCollection list={content.list} library={library} /> };
+    return { title: isAway(content.list) ? 'Bring this source back' : 'Share this source', body: <ShareCollection list={content.list} library={library} /> };
   if (content.kind === 'report-listing') return { title: 'Report a problem', body: <ReportBook book={content.book} library={library} /> };
-  if (content.kind === 'directory-source') return { title: 'Add a source of topics', body: <AddDirectorySourceDialog /> };
+  if (content.kind === 'directory-source') return { title: 'Add a section list', body: <AddDirectorySourceDialog /> };
   if (content.kind === 'import-snapshot') return { title: 'Import a snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };
   if (content.kind === 'curator-pass') return { title: 'Curator Pass', body: <CuratorPassDialog library={library} /> };
   if (content.kind === 'vote-slot') return { title: 'Vote', body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };

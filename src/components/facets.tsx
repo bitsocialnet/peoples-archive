@@ -66,7 +66,7 @@ export function Facets({ shown }: { shown: Shown }) {
     <>
       <Group label='Show' entries={show.filter(({ facet }) => (facet === 'local' ? route !== 'saved' : library.connected || library.talk.length > 0))} />
       <Group
-        label='Collection'
+        label='Source'
         entries={library.indexes.filter((i) => i.available).map(({ key, name }) => ({ facet: 'filter', value: key, label: name, count: listedBy(key) }))}
       />
       <Group

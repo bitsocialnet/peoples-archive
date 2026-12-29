@@ -2,7 +2,9 @@
 import { flushSync } from 'react-dom';
 import type { Format, Kind } from '../catalogue/format.ts';
 import type { Browser, Desktop } from './bridge.ts';
-import { addressOf, communityAt, placeAt } from './lib/address.ts';
+import { addressOf, communityAt, defaultForum, placeAt } from './lib/address.ts';
+import type { ForumView } from './lib/address.ts';
+import { trackArchiveAction } from './lib/analytics/index.ts';
 import { pickFormat } from './lib/formats.ts';
 import { indexerFor, isBusy, isList, isPublic, kindAs, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
@@ -28,13 +30,14 @@ export function toTop(): void {
   for (const id of ['results', 'detail', 'view']) $(id)?.scrollTo(0, 0);
 }
 export function go(route: Route, change: Partial<App> = {}): void {
-  const { kind = '' } = change;
-  const place = addressOf({ route, kind });
+  const { kind = '', forum = route === 'forum' ? defaultForum : app().forum } = change;
+  const place = addressOf({ route, kind, ...(route === 'forum' && { forum }) });
   if (!app().mac && addressOf(placeAt(location.hash)) !== place) history.pushState(null, '', place);
   toTop();
   commitNow({
     route,
     kind: '',
+    ...(route === 'forum' && { forum }),
     filter: '',
     selection: '',
     source: '',
@@ -44,6 +47,10 @@ export function go(route: Route, change: Partial<App> = {}): void {
     ...((route !== app().route || kind !== app().kind) && { found: withoutCounts() }),
     ...change,
   });
+}
+export function openForum(forum: ForumView): void {
+  commit({ settings: false, dialog: null });
+  go('forum', { forum });
 }
 export function search(): void {
   const { dialog, settings, reading, route } = app();
@@ -100,8 +107,10 @@ async function moveList(key: string, by: number) {
 }
 
 export const placeOf = ({ list, n }: { list?: string; n?: number }) => (list && n ? { list, n } : undefined);
-const fetchBook = (book: Book, format?: Format) =>
-  isPublic(book) ? bridge.fetch(book.id, placeOf(book), format ?? pickFormat(book.formats, app().format) ?? 'text') : mac().download(book.id, app().source);
+const fetchBook = (book: Book, format?: Format) => {
+  trackArchiveAction('file_action', { action: 'download', kind: kindAs(book) });
+  return isPublic(book) ? bridge.fetch(book.id, placeOf(book), format ?? pickFormat(book.formats, app().format) ?? 'text') : mac().download(book.id, app().source);
+};
 async function openFile(item: string, format: Format) {
   if (bridge.browser) {
     if (!(await browser().openItem(item))) commit({ dialog: { kind: 'failure', reason: 'window' } });
@@ -159,7 +168,7 @@ const actions = {
     const { library } = app();
     if (library && indexerFor(library, key)?.available) go('browse', { filter: key });
     else {
-      go('collections', { selection: key });
+      go('sources', { selection: key });
       $('results')?.querySelector('[data-selected]')?.scrollIntoView({ block: 'center' });
     }
   },
@@ -185,6 +194,7 @@ const actions = {
   },
   read: async (_, book) => {
     if (!book) return;
+    trackArchiveAction('file_action', { action: 'read', kind: kindAs(book) });
     if (!isPublic(book) || hasText(book.id)) return read(book);
     // The text is small, so it arrives in seconds and then opens by itself, if the reader is still here.
     showRecord(true);
@@ -207,6 +217,7 @@ const actions = {
   },
   // Only the web app: a copy as an ordinary file, and room for other books.
   export: async (format, book) => {
+    if (isPublic(book)) trackArchiveAction('file_action', { action: 'export', kind: kindAs(book) });
     if (isPublic(book) && !(await browser().exportItem(book.item, format as Format))) failure();
   },
   'ask-remove': (_, book) => {
@@ -221,6 +232,7 @@ const actions = {
   },
   share: async (id) => {
     commit({ dialog: null });
+    trackArchiveAction('file_action', { action: 'seed' });
     await bridge.seed(id);
   },
   stop: async () => {
@@ -283,7 +295,7 @@ const actions = {
     else window.open(url, '_blank', 'noopener,noreferrer');
   },
   'add-list': async (key) => {
-    await bridge.add(key);
+    if (await bridge.add(key)) trackArchiveAction('source_added', { origin: 'suggested' });
   },
   'ask-drop': (key) => {
     const { library } = app();
@@ -318,11 +330,18 @@ const actions = {
   },
   community: () => {
     commit({ dialog: null });
-    go('community');
+    go('forum', { forum: { tab: 'profile' } });
   },
   topics: () => {
     commit({ settings: false, dialog: null });
-    go('topics');
+    go('forum', { forum: { tab: 'sections' } });
+  },
+  'forum-section': (code) => openForum(code ? { tab: 'sections', section: code } : { tab: 'sections' }),
+  'forum-community': (address) => openForum(address ? { tab: 'communities', community: address } : { tab: 'communities' }),
+  'forum-thread': (target) => {
+    const sep = target.indexOf('/');
+    if (sep < 1) return;
+    openForum({ tab: 'communities', community: target.slice(0, sep), thread: target.slice(sep + 1) });
   },
   // Reading and writing about books.
   'add-community': () => commit({ dialog: { kind: 'add-community' } }),
@@ -343,7 +362,10 @@ const actions = {
   close: () => commit({ dialog: null }),
   settings: () => commit({ settings: true }),
   'close-settings': () => commit({ settings: false }),
-  'load-rest': () => browser().loadRest(),
+  'load-rest': () => {
+    trackArchiveAction('catalogue_load_rest');
+    browser().loadRest();
+  },
 } satisfies Record<string, (value: string, book: Book | undefined) => void | Promise<void>>;
 export type Action = keyof typeof actions;
 
@@ -407,10 +429,10 @@ export function listen(): void {
   document.addEventListener('keydown', onKey);
   if (!app().mac) {
     window.addEventListener('popstate', () => {
-      const { route, kind } = placeAt(location.hash);
-      go(route, { kind });
+      const { route, kind, forum } = placeAt(location.hash);
+      go(route, { kind, ...(forum && { forum }) });
     });
-    // A link to a collection opens the dialog. Nobody is contacted before the reader agrees.
+    // A link to a source opens the dialog. Nobody is contacted before the reader agrees.
     const address = communityAt(location.hash);
     if (address) commit({ dialog: { kind: 'add-collection', address } });
   }

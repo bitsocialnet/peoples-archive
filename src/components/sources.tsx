@@ -1,4 +1,4 @@
-// The collections that the reader searches: what each one is, and what can be done with it.
+// The sources that the reader searches: what each one is, and what can be done with it.
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { MirrorOutcome } from '../bridge.ts';
@@ -25,7 +25,7 @@ export const Fact = ({ label, children }: { label: string; children: ReactNode }
 type Trial = Exclude<Indexer, List>;
 const about: Record<Trial['status'], string> = {
   verified: 'Online, and it matches what its maker signed.',
-  unavailable: 'Its announcement is still up, but the collection itself can’t be fetched.',
+  unavailable: 'Its announcement is still up, but the source itself can’t be fetched.',
   cached: 'Whoever shared it may be offline. This Mac uses the copy it saved.',
   checking: 'Checking it.',
   invalid: 'It isn’t what its maker signed, so nothing in it was added.',
@@ -35,7 +35,7 @@ const about: Record<Trial['status'], string> = {
 const states: Partial<Record<List['status'], string>> = {
   network: 'Nobody who has it answered. The app tries again when you open it.',
   integrity: 'What arrived isn’t what was shared, so the app didn’t use it.',
-  format: 'The app can’t read this collection. A newer version of the app might.',
+  format: 'The app can’t read this source. A newer version of the app might.',
   gone: 'It was taken down, so its files no longer show up.',
   broken: 'It couldn’t be opened. Reopen the app to try again.',
 };
@@ -44,7 +44,7 @@ const stateOf = ({ status, local }: List) =>
 
 function ListFacts({ list: { key, created, rights, from, directUrl, local, mixed, kinds: held } }: { list: List }) {
   const mac = useApp((s) => s.mac);
-  // Only a collection with several kinds has anything to add to its number of files.
+  // Only a source with several kinds has anything to add to its number of files.
   const parts = mixed ? kinds.flatMap((kind, i) => (held[i] ? [countOf(held[i], kind)] : [])) : [];
   return (
     <dl>
@@ -82,7 +82,7 @@ const TrialFacts = ({ indexer: i }: { indexer: Trial }) => (
   </dl>
 );
 
-// What can be done with one collection, behind one button. It closes on a choice, on Escape and on a click elsewhere.
+// What can be done with one source, behind one button. It closes on a choice, on Escape and on a click elsewhere.
 function Menu({ label, children }: { label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -127,7 +127,7 @@ const Item = ({ icon, onClick, children }: { icon: IconName; onClick: () => void
   </button>
 );
 
-// The collection that comes with the app is no exception.
+// The source that comes with the app is no exception.
 function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of: number; onFacts: () => void; onSaid: (said: string) => void }) {
   const { key, name, on, from, local } = list;
   const save = async () => {
@@ -135,9 +135,9 @@ function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of:
     const saved = await bridge.mirrorList(key).catch((): MirrorOutcome => ({ ok: false, reason: 'worker' }));
     if (saved.ok)
       onSaid(
-        `Saved a copy with ${countOf(saved.count ?? list.count, holds(list))}.${saved.missingParts ? ' Some of the collection hadn’t loaded yet, so it isn’t complete.' : ''}`,
+        `Saved a copy with ${countOf(saved.count ?? list.count, holds(list))}.${saved.missingParts ? ' Some of the source hadn’t loaded yet, so it isn’t complete.' : ''}`,
       );
-    else onSaid(saved.reason === 'cancelled' ? '' : 'Wait until the collection has loaded, then try again.');
+    else onSaid(saved.reason === 'cancelled' ? '' : 'Wait until the source has loaded, then try again.');
   };
   return (
     <div className='manage'>
@@ -184,7 +184,7 @@ function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of:
   );
 }
 
-// The name of a collection leads to its files.
+// The name of a source leads to its files.
 const Open = ({ value, name }: { value: string; name: string }) => (
   <Act className='title' on='filter' value={value}>
     {name}
@@ -212,7 +212,11 @@ function Own({ list, selected, at, of }: { list: List; selected: boolean; at: nu
             <span>{countOf(count, holds(list))}</span>
           )}
           {local && <span>Only on this device</span>}
-          {from && <span>{`From ${from.title || short(from.community)}`}</span>}
+          {from && (
+            <Act className='link' on='forum-community' value={from.community}>
+              {`From ${from.title || short(from.community)}`}
+            </Act>
+          )}
           {now && (
             <span className='now'>
               <Dot status={status} />
@@ -295,17 +299,17 @@ function Suggested({ library: { suggestions } }: { library: Library }) {
     </section>
   );
 }
-// Topics show up once a community has put collections in one.
-function Topics({ library: { directories } }: { library: Library }) {
+// Forum sections show up once communities have entered them.
+function Sections({ library: { directories } }: { library: Library }) {
   const filled = directories.slots.filter((s) => s.candidates.length || s.nominations.length);
   if (!filled.length) return null;
   return (
     <section className='lately'>
-      <h2>By topic</h2>
-      <p>People vote for the best collections on each topic.</p>
+      <h2>Community-ranked sections</h2>
+      <p>People vote in the Forum for the best sources in each section.</p>
       <div className='tools'>
         {filled.map((slot) => (
-          <Act key={slot.sourceId + slot.code} className='secondary' on='topics'>
+          <Act key={slot.sourceId + slot.code} className='secondary' on='forum-section' value={slot.code}>
             {topicName(slot.title)}
           </Act>
         ))}
@@ -314,18 +318,24 @@ function Topics({ library: { directories } }: { library: Library }) {
   );
 }
 
-export function Collections({ shown: { library, selection } }: { shown: Shown }) {
+export function Sources({ shown: { library, selection } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
   const { lists } = library;
   return (
     <div className='page collections-page'>
       <header>
-        <h1>Collections</h1>
-        <p>{library.indexes.length ? 'Everything you search is in one of these. Add more from anywhere.' : 'Add a collection to have something to search.'}</p>
+        <h1>Sources</h1>
+        <p>
+          {library.indexes.length ? 'Everything you search comes from one of these signed sources. Add more from anywhere.' : 'Add a source to have something to search.'}
+        </p>
         <div className='tools'>
           <Act className='primary' on='add-collection'>
             <Icon name='plus' />
-            Add a collection
+            Add a source
+          </Act>
+          <Act className='secondary' on='forum-section' value='sources'>
+            <Icon name='talk' />
+            Browse /sources/ in Forum
           </Act>
           {lists.some((l) => l.from) && (
             <Act className='quiet' on='check-lists'>
@@ -343,11 +353,11 @@ export function Collections({ shown: { library, selection } }: { shown: Shown })
         ),
       )}
       <Suggested library={library} />
-      <Topics library={library} />
+      <Sections library={library} />
       {mac && library.trial === 'idle' && (
         <section className='lately'>
           <h2>See how it survives</h2>
-          <p>Three collections start on this Mac, and the first one goes offline. You can still find and get its files.</p>
+          <p>Three sources start on this Mac, and the first one goes offline. You can still find and get its files.</p>
           <Act className='secondary' on='connect'>
             Try it
           </Act>

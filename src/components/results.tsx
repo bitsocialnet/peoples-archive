@@ -22,7 +22,7 @@ export const layoutNames: Record<LayoutName, [name: string, about: string]> = {
   conversation: ['Conversation', 'What people say about each file'],
   list: ['List with filters', 'Search results you can narrow down'],
   table: ['Table', 'One line per edition, sorted by any column'],
-  shelves: ['Shelves', 'One large cover, then a shelf per collection'],
+  shelves: ['Shelves', 'One large cover, then a shelf per source'],
 };
 
 type RowProps = { book: Book; selected: boolean; copy?: Book; last?: Message };
@@ -162,7 +162,7 @@ function Table({ shown, mac }: { shown: Shown; mac: boolean }) {
     { key: 'author', label: kindNames[kind || 'book'].by },
     { key: sort === 'old' ? 'new' : 'old', label: 'Year', chosen: years },
     { key: 'size', label: 'Size' },
-    { label: 'Collection' },
+    { label: 'Source' },
     { key: 'talk', label: 'Messages' },
     { label: mac ? 'On this Mac' : 'Saved' },
   ];
@@ -285,9 +285,9 @@ function Ending({ shown: { searched, found, query, library, kind } }: { shown: S
 // The private trial, while it starts.
 export const steps: Partial<Record<string, string>> = {
   directory: 'Starting the Bitsocial community',
-  publish: 'Sharing the first collection',
+  publish: 'Sharing the first source',
   acquire: 'Saving a copy with BitTorrent',
-  index: 'Sharing two more collections',
+  index: 'Sharing two more sources',
   retire: 'Taking the original offline',
   reader: 'Connecting a fresh reader',
 };
@@ -335,12 +335,12 @@ function NoneYet({ kind, library }: { kind: Kind; library: Library }) {
             </Act>
           ))}
           <Act className={offered.length ? 'link' : 'secondary'} on='add-collection'>
-            Add another collection
+            Add another source
           </Act>
         </>
       }
     >
-      {`None of your collections has any ${many}. Add one that does, or make your own from a folder, a torrent or a link.`}
+      {`None of your sources has any ${many}. Add one that does, or make your own from a folder, a torrent or a link.`}
     </Blank>
   );
 }
@@ -358,8 +358,8 @@ function NoneSoFar({ kind, library, lists }: { kind: Kind; library: Library; lis
           <LoadAll catalogue={rest} only={holdsAll(library)} />
         ) : (
           !isLoading && (
-            <Act className='secondary' on='route' value='collections'>
-              See your collections
+            <Act className='secondary' on='route' value='sources'>
+              See your sources
             </Act>
           )
         )
@@ -377,7 +377,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
   const { library, searched, found, query, choices, route, filter, kind } = shown;
   const { catalogue } = library;
   const only = holdsAll(library);
-  if (searched && (!catalogue?.ready || !found.key)) return <Blank title='Opening your collections'>The first files appear in a moment.</Blank>;
+  if (searched && (!catalogue?.ready || !found.key)) return <Blank title='Opening your sources'>The first files appear in a moment.</Blank>;
   if (searched && found.failed) return <Blank title='Search stopped'>{mac ? 'Quit the app and open it again.' : 'Reload the page to try again.'}</Blank>;
   if (query || Object.values(choices).some(Boolean)) {
     const rest = searched && restOf(library, kind) && catalogue ? catalogue : undefined;
@@ -390,7 +390,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
             {rest && <LoadAll catalogue={rest} only={only} />}
             {query && (filter || kind) && route !== 'saved' && (
               <Act className='secondary' on='search-all'>
-                {kind && !filter ? 'Search every kind of file' : 'Search all your collections'}
+                {kind && !filter ? 'Search every kind of file' : 'Search all your sources'}
               </Act>
             )}
             <Act className={rest || (query && (filter || kind)) ? 'link' : 'secondary'} on='clear'>
@@ -419,14 +419,14 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
         title='Nothing here yet'
         icon='layers'
         action={
-          <Act className='secondary' on='route' value='collections'>
-            See your collections
+          <Act className='secondary' on='route' value='sources'>
+            See your sources
           </Act>
         }
       >
         {library.lists.some((l) => l.on)
-          ? 'Your collections couldn’t be loaded. Check your connection, then reload the page.'
-          : 'Turn on a collection, or add one, to have something to search.'}
+          ? 'Your sources couldn’t be loaded. Check your connection, then reload the page.'
+          : 'Turn on a source, or add one, to have something to search.'}
       </Blank>
     );
   if (route === 'saved')
@@ -445,7 +445,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     );
   if (library.status === 'syncing')
     return (
-      <Blank title='Looking for collections' icon='layers'>
+      <Blank title='Looking for sources' icon='layers'>
         This can take a minute.
       </Blank>
     );
@@ -454,9 +454,9 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
       <div className='blank welcome'>
         <Mark name='logo' />
         <h2>An archive kept by the people who use it</h2>
-        <p>Add a collection to have something to search. Or see how one survives: three start on this Mac, and the first goes offline.</p>
+        <p>Add a source to have something to search. Or see how one survives: three start on this Mac, and the first goes offline.</p>
         <Act className='primary' on='add-collection'>
-          Add a collection
+          Add a source
         </Act>
         <Act className='secondary' on='trial'>
           Start private trial
@@ -465,7 +465,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     );
   return library.connected ? (
     <Blank
-      title='No collections here'
+      title='No sources here'
       icon='layers'
       action={
         <Act className='secondary' on='refresh'>
@@ -481,11 +481,11 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
       icon='layers'
       action={
         <Act className='secondary' on='add-collection'>
-          Add a collection
+          Add a source
         </Act>
       }
     >
-      Add a collection to have something to search.
+      Add a source to have something to search.
     </Blank>
   );
 }

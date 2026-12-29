@@ -90,7 +90,7 @@ function useOthers(library: Library | undefined): PublicRow[] {
 function Mixed({ library, books }: { library: Library; books: Book[] }) {
   return (
     <section>
-      <h2>From your collections</h2>
+      <h2>From your sources</h2>
       <div className='tiles' data-kind='mixed'>
         {books.map((book) => (
           <Tile key={book.id} book={book} selected={false} copy={savedCopy(library, book.id)} mixed on='visit' />
@@ -135,14 +135,14 @@ function Safety({ library: { rows } }: { library: Library }) {
   if (!rows.length) return null;
   const listed = (least: number, most: number) => rows.filter(({ sources }) => sources.length >= least && sources.length <= most);
   const parts = [
-    { label: 'In one collection', books: listed(1, 1).length },
+    { label: 'In one source', books: listed(1, 1).length },
     { label: 'In 2 to 4', books: listed(2, 4).length },
     { label: 'In 5 or more', books: listed(5, Infinity).length },
   ];
   return (
     <>
       <Bar title='How safe is the archive?' parts={parts.filter(({ books }) => books)} />
-      <Cards title='Only in one collection' books={listed(1, 1).slice(0, 4)} />
+      <Cards title='Only in one source' books={listed(1, 1).slice(0, 4)} />
     </>
   );
 }
@@ -156,7 +156,7 @@ function Size({ library }: { library: Library }) {
       on.length === 1 && rights
         ? ` published up to ${rights.publishedUpTo}, out of copyright in the United States`
         : on.length > 1
-          ? ` in ${plural(on.length, 'collection')}`
+          ? ` in ${plural(on.length, 'source')}`
           : '';
     return (
       <p className='hint'>
@@ -167,13 +167,13 @@ function Size({ library }: { library: Library }) {
       </p>
     );
   }
-  if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} in ${plural(indexes.length, 'collection')}.`}</p>;
+  if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} in ${plural(indexes.length, 'source')}.`}</p>;
   return (
     <p className='hint'>
-      {lists.some((l) => l.on) ? 'Nothing could be loaded. Check your connection, then try again.' : 'You have no collection turned on. '}
+      {lists.some((l) => l.on) ? 'Nothing could be loaded. Check your connection, then try again.' : 'You have no source turned on. '}
       {!lists.some((l) => l.on) && (
-        <Act className='link' on={lists.length ? 'route' : 'add-collection'} {...(lists.length > 0 && { value: 'collections' })}>
-          {lists.length ? 'Turn one on' : 'Add a collection'}
+        <Act className='link' on={lists.length ? 'route' : 'add-collection'} {...(lists.length > 0 && { value: 'sources' })}>
+          {lists.length ? 'Turn one on' : 'Add a source'}
         </Act>
       )}
     </p>
@@ -266,6 +266,17 @@ export function Home({ shown }: { shown: Shown | null }) {
           </form>
         )}
         {library && !isEmpty && <Size library={library} />}
+        <p className='home-links'>
+          <Act className='link' on='route' value='about'>
+            About People’s Archive
+          </Act>
+          <Act className='link' on='route' value='faq'>
+            FAQ
+          </Act>
+          <Act className='link' on='route' value='forum'>
+            Open the Forum
+          </Act>
+        </p>
       </section>
       {library && (
         <div className='ways'>

@@ -11,6 +11,7 @@ import { booksInFile } from '../../indexers/source.ts';
 import type { Found, Opened } from '../../indexers/source.ts';
 import type { Looked } from '../bridge.ts';
 import { communityAt } from '../lib/address.ts';
+import { trackArchiveAction } from '../lib/analytics/index.ts';
 import { day, plural, short } from '../lib/format.ts';
 import { count as countOf, kindNames, nounOf, sameKind, titled } from '../lib/kinds.ts';
 import { holds } from '../lib/library.ts';
@@ -31,7 +32,7 @@ const problems: Record<
   Extract<Looked, { reason: string }>['reason'] | Extract<Opened, { reason: string }>['reason'] | 'full' | 'gone' | 'disk' | 'integrity' | 'network' | 'file' | 'files',
   string
 > = {
-  address: 'That isn’t a web link or a community address. A link looks like example.org/collection.',
+  address: 'That isn’t a web link or a community address. A link looks like example.org/source.',
   name: 'The servers that look up .bso names didn’t agree. Try again in a moment.',
   unknown: 'No community has that name.',
   timeout: 'This community didn’t answer. The person who runs it may be offline, so try again later.',
@@ -40,10 +41,10 @@ const problems: Record<
   magnet: 'Magnet links don’t say which files they hold. Get the .torrent file instead, and choose it here.',
   blocked: 'That site can’t be read from here. It may be down, or not let apps read it. Open the link yourself, save the file, then choose it here.',
   missing: 'There is nothing at that link.',
-  empty: 'Nothing was found there that the app can open. It can be a collection, a .torrent file, or a link to one file.',
+  empty: 'Nothing was found there that the app can open. It can be a source, a .torrent file, or a link to one file.',
   size: 'That list is too large to read here.',
-  full: 'You have 64 collections, which is the most the app can hold. Remove one first.',
-  gone: 'That collection isn’t here any more. Choose another one, or start a new one.',
+  full: 'You have 64 sources, which is the most the app can hold. Remove one first.',
+  gone: 'That source isn’t here any more. Choose another one, or start a new one.',
   disk: 'There was no room to save it. Free some space and try again.',
   integrity: 'What arrived isn’t what the link promised, so nothing was added.',
   network: 'That site stopped answering. Check your internet connection and try again.',
@@ -75,12 +76,15 @@ function Rules({ rules }: Pick<Fit, 'rules'>) {
 }
 function Offers({ found, library, onAdded }: { found: Offered; library: Library; onAdded: (added: Added) => void }) {
   const add = async ({ key, name, count }: Offered['lists'][number]) => {
-    if (await bridge.add(key)) onAdded({ key, name, count });
+    if (await bridge.add(key)) {
+      trackArchiveAction('source_added', { origin: 'community' });
+      onAdded({ key, name, count });
+    }
   };
   return (
     <section className='offers'>
       <h3>{`Shared in ${found.title || short(found.key)}`}</h3>
-      {!found.lists.length && <p>Nobody has shared a collection here yet.</p>}
+      {!found.lists.length && <p>Nobody has shared a source here yet.</p>}
       <ul>
         {found.lists.map((offer) => (
           <li key={offer.key}>
@@ -106,7 +110,7 @@ function Offers({ found, library, onAdded }: { found: Offered; library: Library;
       {found.lists.length > 0 && (
         <details className='technical'>
           <summary>Check who shared these</summary>
-          <p className='hint'>Anyone can share a collection. Each person has one key, so compare it with the one they gave you.</p>
+          <p className='hint'>Anyone can share a source. Each person has one key, so compare it with the one they gave you.</p>
           <dl>{found.lists.map(({ key, name, author }) => [<dt key={key}>{name}</dt>, <dd key={key + '-by'}>{author}</dd>])}</dl>
         </details>
       )}
@@ -218,8 +222,11 @@ function Confirm({ found, library, onAdded }: FoundProps) {
     setProblem('');
     const result = await add((field) => String(fields.get(field) ?? '').trim()).catch(() => 'worker' as const);
     setBusy(false);
-    if (typeof result === 'object') onAdded(result);
-    else setProblem(result === 'empty' ? 'file' : result);
+    if (typeof result === 'object') {
+      const origin = found.kind === 'manifest' || found.kind === 'collection' ? 'direct' : found.kind === 'file' ? 'url' : 'file';
+      trackArchiveAction('source_added', { origin });
+      onAdded(result);
+    } else setProblem(result === 'empty' ? 'file' : result);
   };
   const toggle = (folder: string) =>
     setPicked((now) => {
@@ -300,13 +307,13 @@ function Confirm({ found, library, onAdded }: FoundProps) {
                 {name}
               </option>
             ))}
-            <option value=''>A new collection</option>
+            <option value=''>A new source</option>
           </select>
         </label>
       )}
       {makesOne && !into && (
         <label className='field'>
-          Name of the collection
+          Name of the source
           <input name='name' required maxLength={60} defaultValue={found.kind === 'file' ? 'My files' : asName(found.name)} autoComplete='off' />
         </label>
       )}
@@ -409,7 +416,14 @@ export function AddCollection({ address, library }: { address: string; library: 
                 type='button'
                 className='secondary'
                 aria-label={'Add ' + name}
-                onClick={() => void bridge.add(key).then((done) => (done ? setAdded({ key, name, count }) : setProblem('full')))}
+                onClick={() =>
+                  void bridge.add(key).then((done) => {
+                    if (done) {
+                      trackArchiveAction('source_added', { origin: 'suggested' });
+                      setAdded({ key, name, count });
+                    } else setProblem('full');
+                  })
+                }
               >
                 Add
               </button>
@@ -525,7 +539,7 @@ export function AddCommunity({ library }: { library: Library }) {
           {joined ? (
             <p className='added'>
               <Icon name='check' />
-              Added. Its messages show up on book pages.
+              Added. Its discussions show up in the Forum and on file pages.
             </p>
           ) : (
             <Act className='primary' on='join' value={found.key}>
@@ -534,7 +548,7 @@ export function AddCommunity({ library }: { library: Library }) {
           )}
           {found.lists.length > 0 && (
             <Act className='secondary' on='add-collection' value={found.key}>
-              {`See ${plural(found.lists.length, 'collection')} shared here`}
+              {`See ${plural(found.lists.length, 'source')} shared here`}
             </Act>
           )}
         </section>
@@ -549,13 +563,13 @@ export const DropList = ({ list }: { list: List }) => (
     <p>
       <b>{list.name}</b> and its {countOf(list.count, holds(list))} will no longer show up in your searches. Files you have saved stay.{' '}
       {list.local
-        ? 'Nobody else has this collection, so it is gone unless you add the same files again.'
+        ? 'Nobody else has this source, so it is gone unless you add the same files again.'
         : list.from
           ? 'You can add it again for as long as somebody shares it.'
           : 'You can add it again at any time.'}
     </p>
     <Act className='primary' on='drop-list' value={list.key}>
-      Remove collection
+      Remove source
     </Act>
   </>
 );

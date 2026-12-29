@@ -16,10 +16,10 @@ import { roomName } from './talk.tsx';
 
 const failures: Record<string, string> = {
   address: 'That isn’t a community address. It ends in .bso, or starts with 12D3KooW.',
-  incomplete: 'This collection is still loading. Wait until it’s done, then try again.',
-  missing: 'None of this collection has loaded yet, so there is nothing to share.',
-  hosting: 'This collection is too big for one message. Put a copy of it on any website, then paste the address of that copy below.',
-  'mirror-mismatch': 'The copy at that address isn’t this collection. Download a new copy, put it there, and try again.',
+  incomplete: 'This source is still loading. Wait until it’s done, then try again.',
+  missing: 'None of this source has loaded yet, so there is nothing to share.',
+  hosting: 'This source is too big for one message. Put a copy of it on any website, then paste the address of that copy below.',
+  'mirror-mismatch': 'The copy at that address isn’t this source. Download a new copy, put it there, and try again.',
   place: 'The address of a copy starts with https:// and ends with a slash.',
   busy: 'Another message is still on its way. Try again when it’s done.',
   timeout: 'The community didn’t answer in time. Try again in a few minutes.',
@@ -102,7 +102,7 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
     <form className='found' onSubmit={(event) => void submit(event)}>
       <p>
         {back
-          ? `Whoever shared these ${countOf(list.count, holds(list))} is gone, but this device still has the collection. Share it again and others can keep using it.`
+          ? `Whoever shared these ${countOf(list.count, holds(list))} is gone, but this device still has the source. Share it again and others can keep using it.`
           : `Everyone in the community can add these ${countOf(list.count, holds(list))} to their own search. It’s public, under your name.`}
       </p>
       <label className='field'>
@@ -138,8 +138,8 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
         </p>
       )}
       <details className='technical' open={needsCopy || undefined}>
-        <summary>Large collections</summary>
-        <p className='hint'>About 170 files fit in one message. For more, put a copy on any website. The app checks that it’s the same collection.</p>
+        <summary>Large sources</summary>
+        <p className='hint'>About 170 files fit in one message. For more, put a copy on any website. The app checks that it’s the same source.</p>
         <button type='button' className='secondary' onClick={(event) => void saveCopy(list, event.currentTarget.form)}>
           <Icon name='download' />
           Download a copy
@@ -156,7 +156,7 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
         )}
       </details>
       <button className='primary' disabled={busy}>
-        {busy ? 'Sharing…' : back ? 'Bring it back' : 'Share collection'}
+        {busy ? 'Sharing…' : back ? 'Bring it back' : 'Share source'}
       </button>
     </form>
   );
@@ -201,10 +201,10 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
         <p>
           <b>{book.title}</b>{' '}
           {!list
-            ? 'came from a collection that isn’t here any more.'
+            ? 'came from a source that isn’t here any more.'
             : list.directUrl
               ? `comes from “${list.name}”, at ${new URL(list.directUrl).hostname}. Only the people who run that site can correct it.`
-              : `is in “${list.name}”, which only you have. If something is wrong, remove that collection and add the file again.`}
+              : `is in “${list.name}”, which only you have. If something is wrong, remove that source and add the file again.`}
         </p>
         <Act className='primary' on='close'>
           Done
@@ -216,7 +216,7 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
     return (
       <>
         <p>
-          <b>{book.title}</b> comes from the {ours?.name} collection. If its date or copyright is wrong, tell us, and the next version of the collection leaves it out.
+          <b>{book.title}</b> comes from the {ours?.name} source. If its date or copyright is wrong, tell us, and the next version of the source leaves it out.
         </p>
         <Act className='primary' on='open-source-url' value={issues}>
           Tell us on GitHub
@@ -227,7 +227,7 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
   if (sent) {
     return (
       <>
-        <p>Your report is in the community where this collection was shared. Whoever shared it and the moderators can now correct it.</p>
+        <p>Your report is in the community where this source was shared. Whoever shared it and the moderators can now correct it.</p>
         <Act className='primary' on='close'>
           Done
         </Act>
@@ -245,7 +245,7 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
         <form className='connections' onSubmit={(e) => void submit(e)}>
           {communityLists.length > 1 && (
             <label>
-              Collection
+              Source
               <select value={listKey} onChange={({ target }) => setListKey(target.value)}>
                 {communityLists.map((l) => (
                   <option key={l.key} value={l.key}>

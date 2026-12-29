@@ -166,7 +166,7 @@ const failures: Record<string, string> = {
   timeout: 'Nobody is sharing this right now, and archive.org didn’t answer. Try again later.',
   network: 'Couldn’t reach other people or archive.org. Check your internet connection.',
   gone: 'archive.org no longer offers this file, and nobody is sharing it right now.',
-  changed: 'archive.org has changed this file since the collection was made. Nothing was saved.',
+  changed: 'archive.org has changed this file since the source was made. Nothing was saved.',
   format: 'This doesn’t come in that format after all. Try another one.',
   size: 'This file is too large for the app.',
   disk: 'The file couldn’t be written to this Mac. Check that there is enough free space.',
