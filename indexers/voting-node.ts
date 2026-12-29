@@ -6,6 +6,7 @@ import { EIP712_SIGNATURE_TYPE, PubsubVoter, ballotTypedData, criteriaCid, topic
 import type { Contest, Criteria, HeliaInstance, NameResolver, Vote, VoteSigner } from '@bitsocial/pubsub-voting';
 import { createPublicClient, defineChain, http } from 'viem';
 import type { ChainClient } from '@bitsocial/pubsub-voting';
+import { chainName } from '../directories/shipped.ts';
 import type { CriteriaDocument, LiveTallyRow, VoteEntry } from '../directories/voting.ts';
 import { ethereum } from '../src/lib/network.ts';
 
@@ -56,7 +57,7 @@ const toLiveRows = (contest: Contest): LiveTallyRow[] =>
 function makeChainClient(chainId: number, rpcUrl: string): ChainClient {
   const chain = defineChain({
     id: chainId,
-    name: chainId === 1 ? 'Ethereum' : chainId === 8453 ? 'Base' : chainId === 84532 ? 'Base Sepolia' : `Chain ${chainId}`,
+    name: chainName(chainId),
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [rpcUrl] } },
   });
