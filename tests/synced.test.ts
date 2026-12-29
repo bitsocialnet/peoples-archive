@@ -97,3 +97,10 @@ test('what the app starts with is not a change', async () => {
   await second.set({ c: true });
   assert.deepEqual(saved(), { b: true, c: true });
 });
+test('turning something off and on while the other tab’s change comes in leaves no difference', async () => {
+  const { tab, saved } = browser({ a: true });
+  const [first, second] = [tab(), tab()];
+  await second.set({ a: false });
+  await Promise.all([first.catchUp(), first.set({ a: false }), first.set({ a: true })]);
+  assert.deepEqual(first.uses(), saved());
+});

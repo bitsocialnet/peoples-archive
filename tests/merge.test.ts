@@ -60,3 +60,9 @@ test('of something with a revision, the newest one stays whole', () => {
   assert.deepEqual(merge({ books: base }, { books: third }, { books: fourth }), { books: fourth });
   assert.deepEqual(merge({ books: base }, { books: fourth }, { books: third }), { books: fourth });
 });
+test('something that took the place of another stays where that was', () => {
+  const [old, archive, off, made] = [{ key: 'old' }, { key: 'archive', on: true }, { key: 'archive', on: false }, { key: 'made' }];
+  assert.deepEqual(merge([old, archive], [made, archive], [old, off]), [made, off]);
+  assert.deepEqual(merge([old, archive], [old, off], [made, archive]), [made, off]);
+  assert.deepEqual(merge([old, archive], [old, archive, made], [old, archive, { key: 'their' }]), [old, archive, { key: 'their' }, made]);
+});

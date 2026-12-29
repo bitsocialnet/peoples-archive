@@ -493,10 +493,13 @@ export class DirectoryRegistry {
     if (changed) this.persist();
   }
 
-  resolveWinnerNotice(sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current' | 'undo'): boolean {
-    const key = slotKey(sourceId, code);
-    const sub = this.subscriptions.get(key);
-    const snap = this.snapshots.get(key);
+  resolveWinnerNotice(
+    sourceId: string,
+    code: string,
+    choice: 'switch' | 'keep-both' | 'keep-current' | 'undo',
+    snap = this.snapshots.get(slotKey(sourceId, code)),
+  ): boolean {
+    const sub = this.subscriptions.get(slotKey(sourceId, code));
     const winner = snap ? winnerOf(snap) : undefined;
     if (!sub || !snap) return false;
     if (choice === 'undo' && sub.previousAddress) {
@@ -524,23 +527,18 @@ export class DirectoryRegistry {
     const snap = this.snapshots.get(key);
     if (!sub || !snap) return false;
     if (choice === 'keep-current') return this.resolveWinnerNotice(sourceId, code, choice);
-    if (choice === 'undo') {
-      const prevAddr = sub.previousAddress;
-      if (!prevAddr) return false;
-      const current = [...sub.subscribedAddresses];
-      if ((await this.followAny(this.knownTargetsFor(snap, prevAddr))) === undefined) return false;
-      await this.unfollowUnused(key, snap, current, new Set([normalizeAddress(prevAddr)]));
-      return this.resolveWinnerNotice(sourceId, code, 'undo');
-    }
-    const winner = winnerOf(snap);
-    if (!winner) return false;
-    const winnerNorm = normalizeAddress(winner.address);
-    const previous = [...sub.subscribedAddresses];
-    if ((await this.followAny(this.knownTargetsFor(snap, winner.address))) === undefined) return false;
-    if (choice === 'switch') {
-      await this.unfollowUnused(key, snap, previous, new Set([winnerNorm]));
-    }
-    return this.resolveWinnerNotice(sourceId, code, choice);
+    const target = choice === 'undo' ? sub.previousAddress : winnerOf(snap)?.address;
+    if (!target) return false;
+    if ((await this.followAny(this.knownTargetsFor(snap, target))) === undefined) return false;
+    // Another tab may have saved while this one waited. The reader chose this one, so it still counts,
+    // but a newer winner is for them to decide on again.
+    const now = this.subscriptions.get(key);
+    if (!now) return false;
+    const previous = [...now.subscribedAddresses];
+    if (choice === 'undo') now.previousAddress = target;
+    this.resolveWinnerNotice(sourceId, code, choice, snap);
+    if (choice !== 'keep-both') await this.unfollowUnused(key, snap, previous, new Set([normalizeAddress(target)]));
+    return true;
   }
 
   setAutoSwitch(sourceId: string, code: string, enabled: boolean): boolean {

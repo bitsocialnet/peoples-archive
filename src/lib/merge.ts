@@ -28,8 +28,14 @@ export function merge(base: unknown, mine: unknown, theirs: unknown): unknown {
   // Whoever moved something in a list decides its order.
   const order = (parts: Map<string, unknown>) => [...parts.keys()].filter((name) => before.has(name) && here.has(name));
   const moved = !same(order(here), order(before));
-  const names = new Set(moved ? [...here.keys(), ...there.keys()] : [...there.keys(), ...here.keys()]);
-  const merged = [...names].flatMap((name): [string, unknown][] => {
+  const [names, others] = (moved ? [here, there] : [there, here]).map((parts) => [...parts.keys()]);
+  // What only the other one has goes before whatever comes after it there, or else to the end.
+  others.forEach((name, i) => {
+    if (names.includes(name)) return;
+    const next = names.indexOf(others.slice(i + 1).find((later) => names.includes(later)) ?? '');
+    names.splice(next < 0 ? names.length : next, 0, name);
+  });
+  const merged = names.flatMap((name): [string, unknown][] => {
     if (here.has(name) && there.has(name)) return [[name, merge(before.get(name), here.get(name), there.get(name))]];
     // Only one has it. Either that one added it, or the other took it away.
     return before.has(name) ? [] : [[name, here.has(name) ? here.get(name) : there.get(name)]];
