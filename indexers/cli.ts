@@ -92,6 +92,8 @@ function coverIn(folder: string, book: Book, leave: (what: string, why: string) 
   if (!file) return undefined;
   const data = readFileSync(file);
   if (data.length <= MAX_COVER && imageType(data)) return data;
+  // A picture that is listed itself has only its own file here, and that one is not left out.
+  if (book.files!.some((f) => join(dirname(folder), f.path) === file)) return undefined;
   leave(file, `a cover has to be a JPEG, PNG or WebP picture of at most ${MAX_COVER / 1000} KB. About 200 pixels wide is enough.`);
   return undefined;
 }
