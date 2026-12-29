@@ -83,10 +83,10 @@ function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport
   return (
     <section className='dir-sources'>
       <div className='dir-sources-head'>
-        <h3>Where topics come from</h3>
+        <h3>Where sections come from</h3>
         <button type='button' className='quiet' onClick={() => commit({ dialog: { kind: 'directory-source' } })}>
           <Icon name='plus' />
-          Add a source
+          Add a section list
         </button>
       </div>
       <ul>
@@ -118,7 +118,7 @@ function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport
   );
 }
 
-function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
+export function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
   const [busyKey, setBusyKey] = useState('');
   const [noticeError, setNoticeError] = useState('');
   const notices = slots.flatMap((s) => (s.winnerNotice ? [s.winnerNotice] : []));
@@ -167,7 +167,17 @@ function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
 
 const hasContent = (slot: DirectorySlotView) => slot.candidates.length + slot.nominations.length > 0;
 
-function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean }) {
+export function SlotCard({
+  slot,
+  hasPass,
+  openable = true,
+  hideHeading = false,
+}: {
+  slot: DirectorySlotView;
+  hasPass: boolean;
+  openable?: boolean;
+  hideHeading?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -178,11 +188,11 @@ function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean
     const res = await bridge.directories.followSlot(slot.sourceId, slot.code, mode).catch(() => ({ added: 0, followed: [], reason: 'worker' }));
     setBusy(false);
     if (res.followed.length) {
-      setFeedback(res.added ? `Added ${plural(res.added, 'collection')}.` : 'You already have all of these.');
+      setFeedback(res.added ? `Added ${plural(res.added, 'source')}.` : 'You already have all of these.');
     } else if (res.reason === 'empty') {
-      setFeedback('Nobody has shared anything on this topic yet.');
+      setFeedback('Nobody has shared anything in this section yet.');
     } else if (res.reason === 'none-added') {
-      setFeedback('There was nothing to add. The collections may be offline, or you already have 64.');
+      setFeedback('There was nothing to add. The sources may be offline, or you already have 64.');
     } else {
       setFeedback('Nobody who has them answered. Try again later.');
     }
@@ -200,16 +210,31 @@ function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean
   const followCount = slot.topThree.length || Math.min(3, slot.nominations.length);
   const votes = (n = 0) => (n ? ` ${plural(n, 'vote')}.` : '');
   return (
-    <article className='topic-card' data-code={slot.code}>
+    <article className={hideHeading ? 'topic-card compact' : 'topic-card'} data-code={slot.code}>
       <div className='topic-head'>
-        <div>
-          <h2>{topicName(slot.title)}</h2>
-          {slot.description && <p>{slot.description}</p>}
-        </div>
+        {!hideHeading ? (
+          <div>
+            <h2>
+              {openable ? (
+                <Act className='link' on='forum-section' value={slot.code}>
+                  {topicName(slot.title)}
+                </Act>
+              ) : (
+                topicName(slot.title)
+              )}
+            </h2>
+            {slot.description && <p>{slot.description}</p>}
+          </div>
+        ) : (
+          <div>
+            <h3>Competing communities</h3>
+            <p className='hint'>The top three communities merge into your Sources when you add this section.</p>
+          </div>
+        )}
         <div className='tools'>
           {followCount > 0 && (
             <button type='button' className='primary' disabled={busy} onClick={() => void follow('top3')}>
-              {busy ? 'Adding…' : followCount === 1 ? 'Add it' : `Add the best ${followCount}`}
+              {busy ? 'Adding…' : followCount === 1 ? 'Add to Sources' : `Add top ${followCount} to Sources`}
             </button>
           )}
           {hasPass && (
@@ -227,11 +252,16 @@ function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean
               <span className='rank'>{place + 1}</span>
               <div>
                 <strong title={c.publicKey}>{c.address}</strong>
-                {place < 3 && <small>{`Searched when you add this topic.${votes(c.publicKey ? tallyByKey.get(c.publicKey)?.weight : 0)}`}</small>}
+                {place < 3 && <small>{`Merged when you add this section.${votes(c.publicKey ? tallyByKey.get(c.publicKey)?.weight : 0)}`}</small>}
               </div>
-              <Act className='quiet' on='add-collection' value={c.address}>
-                See its collections
-              </Act>
+              <div className='inline-tools'>
+                <Act className='link' on='forum-community' value={c.address}>
+                  Open
+                </Act>
+                <Act className='link' on='add-collection' value={c.address}>
+                  See sources
+                </Act>
+              </div>
             </li>
           ))}
           {slot.nominations.map((n) => (
@@ -241,9 +271,14 @@ function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean
                 <strong title={n.publicKey}>{n.name ?? short(n.publicKey)}</strong>
                 <small>{`${plural(n.weight, 'vote')} so far.`}</small>
               </div>
-              <Act className='quiet' on='add-collection' value={n.name && n.nameResolved !== false ? n.name : n.publicKey}>
-                See its collections
-              </Act>
+              <div className='inline-tools'>
+                <Act className='link' on='forum-community' value={n.name && n.nameResolved !== false ? n.name : n.publicKey}>
+                  Open
+                </Act>
+                <Act className='link' on='add-collection' value={n.name && n.nameResolved !== false ? n.name : n.publicKey}>
+                  See sources
+                </Act>
+              </div>
             </li>
           ))}
         </ol>
@@ -325,52 +360,20 @@ function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean
   );
 }
 
-export function TopicsPage({ library }: { library: Library }) {
-  const { sources, slots, pass, checking } = library.directories;
-  const filled = slots.filter(hasContent);
-  const empty = slots.filter((slot) => !hasContent(slot));
-  const hasPass = !!pass.contract;
-  const card = (slot: DirectorySlotView) => <SlotCard key={`${slot.sourceId}:${slot.code}`} slot={slot} hasPass={hasPass} />;
-
+export function TechnicalSectionSettings({ library }: { library: Library }) {
+  const { sources, pass } = library.directories;
   return (
-    <div className='page topics-page'>
-      <header>
-        <h1>Topics</h1>
-        <p>{filled.length ? 'The best collections on each topic, as people voted.' : 'People will vote here for the best collections on each topic. Nobody has yet.'}</p>
-        <div className='tools'>
-          {filled.length > 0 && (
-            <button type='button' className='secondary' disabled={checking} onClick={() => void bridge.directories.refresh(true)}>
-              <Icon name='refresh' />
-              {checking ? 'Checking…' : 'Check for new votes'}
-            </button>
-          )}
-          <Act className='link' on='route' value='collections'>
-            Back to your collections
-          </Act>
-        </div>
-      </header>
-
-      <WinnerNotices slots={slots} />
-      {filled.map(card)}
-
-      <details className='technical topic-settings'>
-        <summary>Technical settings</summary>
-        <p className='hint'>
-          Topics are BSIP-19 directory slots. Communities compete for each one, and holders of the {pass.name} vote in public. Adding a topic takes the collections of its
-          first three communities, so losing one costs no books.
-        </p>
-        <SourceBar sources={sources} onImport={(sourceId) => commit({ dialog: { kind: 'import-snapshot', sourceId } })} />
-        <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
-          Curator Pass
-        </button>
-        {empty.length > 0 && (
-          <>
-            <h3>Topics with nothing in them yet</h3>
-            {empty.map(card)}
-          </>
-        )}
-      </details>
-    </div>
+    <details className='technical topic-settings'>
+      <summary>Technical settings</summary>
+      <p className='hint'>
+        Sections are BSIP-19 directory slots. Communities compete for each one, and holders of the {pass.name} vote in public. Adding a section merges Sources from its
+        top three communities, while the leading community anchors Forum discussions.
+      </p>
+      <SourceBar sources={sources} onImport={(sourceId) => commit({ dialog: { kind: 'import-snapshot', sourceId } })} />
+      <button type='button' className='secondary' onClick={() => commit({ dialog: { kind: 'curator-pass' } })}>
+        Curator Pass
+      </button>
+    </details>
   );
 }
 
@@ -501,7 +504,7 @@ export function CuratorPassDialog({ library }: { library: Library }) {
   return (
     <>
       <p>
-        {`Holders vote for the best collections on each topic, and can skip captchas in communities that accept it. It costs $${pass.annualUsd} a year, or $${pass.threeYearUsd} for three.`}
+        {`Holders vote for the best communities in each Forum section, and can skip captchas in communities that accept it. It costs $${pass.annualUsd} a year, or $${pass.threeYearUsd} for three.`}
       </p>
       <p className='hint'>It never changes searching, downloading or reading. Your votes are public and tied to a wallet address, so consider a separate wallet.</p>
       <div className='fit' data-kind={pass.contract ? 'made' : 'unknown'}>
@@ -603,7 +606,7 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
 
   return (
     <>
-      <p>Which community has the best collections on this topic? You need a {pass.name} in your Ethereum wallet. Your vote is public.</p>
+      <p>Which community should lead this section? You need a {pass.name} in your Ethereum wallet. Your vote is public.</p>
       {!pass.contract && (
         <div className='fit' data-kind='unknown'>
           <p>

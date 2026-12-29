@@ -12,8 +12,8 @@ import type { Connections } from '../lib/network.ts';
 import { app, bridge, commit, useApp } from '../store.ts';
 import { Act } from './act.tsx';
 import { Badge } from './graphics.tsx';
-import { Fact } from './collections.tsx';
-import { Latest, MyName, Rooms } from './talk.tsx';
+import { Fact } from './sources.tsx';
+import { MyName } from './talk.tsx';
 
 const SHOWN = 3;
 const asking = (): Asking => {
@@ -257,7 +257,7 @@ const problems: Record<Extract<Seen, { reason: string }>['reason'], string> = {
   other: 'That is the address of a community, not of a person.',
   worker: 'The app couldn’t connect to Bitsocial. Check your internet connection and try again.',
 };
-function Look({ people }: { people: PeopleInfo | null }) {
+function Look({ people, initialAddress = '' }: { people: PeopleInfo | null; initialAddress?: string }) {
   const [found, setFound] = useState<Seen | 'looking'>();
   const look = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -281,7 +281,7 @@ function Look({ people }: { people: PeopleInfo | null }) {
             autoComplete='off'
             maxLength={120}
             placeholder='name.bso'
-            defaultValue={app().mac ? '' : personAt(location.hash)}
+            defaultValue={initialAddress || (app().mac ? '' : personAt(location.hash))}
           />
         </label>
         <button className='secondary' disabled={found === 'looking'}>
@@ -380,16 +380,10 @@ function Node({ people }: { people: PeopleInfo }) {
   );
 }
 
-export function CommunityPage({ library }: { library: Library }) {
+export function IdentityPanel({ library, initialPerson }: { library: Library; initialPerson?: string }) {
   const { people, me } = library;
   return (
-    <div className='page community-page'>
-      <header>
-        <h1>Community</h1>
-        <p>What people say about files.</p>
-      </header>
-      <Latest library={library} />
-      <Rooms library={library} />
+    <div className='forum-identity'>
       {!people && <MyName me={me} />}
       {people?.own && <Own own={people.own} />}
       {people && people.following.length > 0 && (
@@ -404,7 +398,7 @@ export function CommunityPage({ library }: { library: Library }) {
         </section>
       )}
       {people && !people.own && <Create />}
-      <Look people={people} />
+      <Look people={people} initialAddress={initialPerson} />
       {people && <Node people={people} />}
     </div>
   );

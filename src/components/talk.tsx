@@ -13,9 +13,9 @@ import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { draftKey, reply, send, takeBack, useWriting, write } from '../writing.ts';
 import { Act } from './act.tsx';
-import { Badge, Cover, Icon } from './graphics.tsx';
-import { Fact } from './collections.tsx';
-import { summary, writer } from './results.tsx';
+import { Badge, Icon } from './graphics.tsx';
+import { Fact } from './sources.tsx';
+import { writer } from './results.tsx';
 
 export const roomName = ({ title, key }: Pick<RoomInfo, 'title' | 'key'>): string => title || short(key);
 
@@ -73,11 +73,21 @@ function Post({ message: m, under, isTwin, book, library }: PostProps) {
             <button type='button' className='link' aria-expanded={replying} onClick={() => setReplying(!replying)}>
               {replying ? 'Close' : 'Reply'}
             </button>
+            <Act className='link' on='forum-thread' value={`${m.community}/${m.thread}`}>
+              Open in Forum
+            </Act>
             {m.mine && me?.kept && (
               <Act className='link' on='ask-take-back' value={m.cid}>
                 Delete
               </Act>
             )}
+          </p>
+        )}
+        {!canWrite && isPublic(book) && (
+          <p className='tools'>
+            <Act className='link' on='forum-thread' value={`${m.community}/${m.thread}`}>
+              Open in Forum
+            </Act>
           </p>
         )}
         {replying && <Compose book={book} library={library} to={m} onSent={() => setReplying(false)} />}
@@ -223,97 +233,7 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
   );
 }
 
-// The newest messages about books, wherever they were written.
-const LATEST = 20;
-export function Latest({ library: { talk, talked, rows, rooms } }: { library: Library }) {
-  const latest = talk
-    .flatMap((message) => {
-      const book = [...rows, ...talked].find((b) => message.about.includes(subjectId(b)));
-      return book ? [{ message, book }] : [];
-    })
-    .sort((a, b) => b.message.timestamp - a.message.timestamp)
-    .slice(0, LATEST);
-  if (!latest.length) return rooms.length ? <p>Nobody has written about one of your files yet. Open any of them to be the first.</p> : null;
-  return (
-    <ul className='latest'>
-      {latest.map(({ message: m, book }) => (
-        <li key={m.cid}>
-          <Act className='jacket' on='about' value={book.id} aria-label={`Open ${book.title}`}>
-            <Cover book={book} />
-          </Act>
-          <div>
-            <h3>
-              <Act on='about' value={book.id}>
-                {book.title}
-              </Act>
-            </h3>
-            <p className='words'>{summary(m)}</p>
-            <p className='by'>
-              <Badge name={writer(m)} id={m.author} round />
-              <b title={'Key: ' + m.author}>{writer(m)}</b>
-              {m.mine && <span className='you'>You</span>}
-              <time>{day(m.timestamp)}</time>
-              <Act className='link' on='about' value={book.id} aria-label={`Reply to ${writer(m)} about ${book.title}`}>
-                Reply
-              </Act>
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// The communities where the reader reads and writes.
-export function Rooms({ library: { rooms } }: { library: Library }) {
-  const [checking, setChecking] = useState(false);
-  const check = () => {
-    setChecking(true);
-    void bridge.listen().finally(() => setChecking(false));
-  };
-  return (
-    <section className='lately' id='rooms'>
-      <h2>Communities</h2>
-      <p>
-        {rooms.length
-          ? 'What people write here about a file shows up on its page. The app reads whole communities, so none of them learns which file you look at.'
-          : 'People write about files in communities they run themselves. Add one, and what they say there shows up here and on each file’s page.'}
-      </p>
-      {rooms.length > 0 && (
-        <ul className='rooms'>
-          {rooms.map((room) => (
-            <li key={room.key}>
-              <Badge name={roomName(room)} id={room.key} />
-              <div>
-                <h3 title={room.key}>{roomName(room)}</h3>
-                <p className='hint'>
-                  {room.at ? `Last checked ${day(room.at)}.` : 'Not checked yet.'}
-                  {room.listed && ' One of your collections comes from here.'}
-                </p>
-              </div>
-              {!room.listed && (
-                <Act className='link' on='leave' value={room.key} aria-label={'Remove ' + roomName(room)}>
-                  Remove
-                </Act>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className='tools'>
-        <Act className={rooms.length ? 'secondary' : 'primary'} on='add-community'>
-          Add a community
-        </Act>
-        {rooms.length > 0 && (
-          <button type='button' className='quiet' disabled={checking} onClick={check}>
-            <Icon name='refresh' />
-            {checking ? 'Checking…' : 'Check for new messages'}
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
+// The browser keeps the reader's signing key locally.
 
 const browser = (): Browser => {
   if (!bridge.browser) throw Error('Only the web app can do this');
