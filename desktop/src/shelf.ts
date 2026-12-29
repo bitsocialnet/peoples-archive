@@ -114,7 +114,7 @@ export class Shelf {
     mkdirSync(settings, { recursive: true, mode: 0o700 });
     this.open();
     const kept = (name: string) => read(join(settings, name + '.json'));
-    this.lists.start({ lists: kept('lists'), connections: kept('connections'), talk: kept('talk') });
+    this.lists.start({ lists: kept('lists'), connections: kept('connections'), talk: kept('talk'), news: kept('news') });
     this.directories.load(kept('directories'));
   }
   // A thread that stops gets one more try.

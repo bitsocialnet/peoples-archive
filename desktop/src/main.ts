@@ -341,6 +341,8 @@ async function start() {
         return lists.add(String(arg));
       case 'drop':
         return lists.drop(String(arg));
+      case 'hide-news':
+        return Array.isArray(arg) && lists.hideNews(arg.map(String));
       case 'turn':
         return lists.turn(String(arg), key === true);
       case 'move':
@@ -556,7 +558,7 @@ async function start() {
       case 'join':
         return lists.talk.join(String(arg));
       case 'leave':
-        return lists.talk.leave(String(arg));
+        return lists.leave(String(arg));
       case 'listen':
         return lists.listen();
       case 'say':

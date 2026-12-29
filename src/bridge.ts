@@ -148,6 +148,8 @@ export type ListInfo = {
 };
 // A list that comes with the app, and that the reader doesn't use.
 export type Suggestion = Pick<ListInfo, 'key' | 'name' | 'about' | 'count' | 'mixed'>;
+// A source that somebody shared in a community the reader follows, and that the reader hasn't seen before.
+export type NewSource = { key: string; name: string; about: string; count: number; author: string; timestamp: number; community: string; title: string };
 // All the lists that are on, taken together.
 export type CatalogueInfo = {
   count: number;
@@ -189,6 +191,7 @@ export type View = {
   lists: ListInfo[];
   catalogue: CatalogueInfo | null;
   suggestions: Suggestion[];
+  news: NewSource[];
   talk: Message[];
   // All forum topics and replies across followed communities (both general and file-linked).
   topics: Message[];
@@ -303,6 +306,8 @@ export type Indexing = {
   look: (address: string) => Promise<Looked>;
   add: (key: string) => Promise<boolean>;
   drop: (key: string) => Promise<boolean>;
+  // Stop pointing out these new sources.
+  hideNews: (keys: string[]) => Promise<boolean>;
   turn: (key: string, on: boolean) => Promise<boolean>;
   move: (key: string, to: number) => Promise<boolean>;
   check: () => Promise<boolean>;

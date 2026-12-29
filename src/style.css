@@ -347,6 +347,10 @@ code {
   border-radius: 50%;
   background: currentColor;
 }
+/* Something new, and not just something that is away */
+#nav em.new {
+  background: var(--accent);
+}
 #bar small {
   color: inherit;
 }
@@ -2720,6 +2724,24 @@ button.share:hover span {
   li {
     display: flex;
     gap: 11px;
+  }
+}
+/* What others shared since the reader last looked */
+.fresh {
+  margin-bottom: 8px;
+  > header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tools .secondary {
+    margin-top: 0;
   }
 }
 

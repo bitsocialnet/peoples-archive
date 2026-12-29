@@ -61,6 +61,8 @@ Covers are links to archive.org's own pictures, like images on any website. None
 
 The files are in your search right away, each under its own kind. You need no name, no account and no permission, and nobody else sees what you add. You can turn off, reorder or remove every source, including the one that comes with the app.
 
+**New sources find you.** When somebody shares one in a community that you follow, it shows up under **Sources → New in your communities**, and you choose **Add** or **Hide**. The app never adds one by itself, so nobody can fill your search with spam.
+
 **Share it with others** when you want to. That posts the source in a community under a name you make once. To do it from the command line, or for a very large list, follow the [guide for sharing a source](indexers/README.md).
 
 ## When a Collection Goes Offline

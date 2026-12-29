@@ -1,11 +1,12 @@
 // The app can be open in several tabs. Each has the reader's settings and the list of saved books in memory,
 // so they tell each other when they saved something. Without this, a tab would undo what was saved in another
 // since it opened.
+import type { Kept } from '../../indexers/lists.ts';
 import { Synced } from '../lib/synced.ts';
 import type { State } from '../lib/synced.ts';
 import { changeSetting, setting } from './saved.ts';
 
-export type Shared = 'lists' | 'connections' | 'talk' | 'directories';
+export type Shared = Kept | 'directories';
 type News = Shared | 'me' | 'books';
 const tabs = new BroadcastChannel('settings');
 const synced = new Map<Shared, Synced>();

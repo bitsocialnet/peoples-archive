@@ -333,6 +333,13 @@ export class Following {
     void this.commit();
     return true;
   }
+  has(key: string): boolean {
+    return !!this.entry(key);
+  }
+  // Whether it can be added without looking into its community again.
+  isOffered(key: string): boolean {
+    return this.offered.has(key);
+  }
   drop(key: string): boolean {
     const before = this.entries.length;
     this.entries = this.entries.filter((e) => e.key !== key);

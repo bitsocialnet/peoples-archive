@@ -19,8 +19,8 @@ writeFileSync(join(books, 'Winsor McCay - Little Nemo (1905).pdf'), 'nor a PDF')
 const [list, key] = [join(folder, 'list'), join(folder, 'indexer.key')];
 
 // The tool, as someone would use it: it asks, and gets an answer.
-async function tool(args: string[], answers: string[] = []): Promise<string> {
-  const child = spawn('node', ['indexers/cli.ts', ...args, '--key', key, '--node', node], { cwd: home, stdio: ['pipe', 'pipe', 'inherit'] });
+async function tool(args: string[], answers: string[] = [], by = key): Promise<string> {
+  const child = spawn('node', ['indexers/cli.ts', ...args, '--key', by, '--node', node], { cwd: home, stdio: ['pipe', 'pipe', 'inherit'] });
   let said = '';
   let answered = 0;
   child.stdout.setEncoding('utf8').on('data', (text: string) => {
@@ -99,7 +99,7 @@ async function follow(page: Page, others: number, capture: (name: string) => Pro
 // A community publishes what it accepted a little later, so look more than once.
 async function check(page: Page, expected: Locator): Promise<void> {
   for (let i = 0; i < 6 && !(await expected.isVisible()); i++) {
-    await press(page, 'Check for new versions');
+    await press(page, 'Check for new sources');
     await expected.waitFor({ timeout: 5000 }).catch(() => {});
   }
   assert.ok(await expected.isVisible(), 'nothing changed');
@@ -112,6 +112,25 @@ async function withdrawn(page: Page): Promise<void> {
   await more(page, 'Early comics', 'Remove');
   await press(page, 'Remove source');
   await collection(page, 'Early comics').waitFor({ state: 'detached' });
+}
+
+// Somebody else shares one in the same community. The apps point it out, and add nothing by themselves.
+async function shareAnother(name: string): Promise<void> {
+  const [folderOf, maps] = [join(folder, name), join(folder, name + ' files')];
+  mkdirSync(maps);
+  writeFileSync(join(maps, name + ' (1900).pdf'), 'not a PDF');
+  await tool(['make', folderOf, '--name', name, '--about', 'Drawn by hand', maps]);
+  await tool(['post', folderOf, '--to', community], ['yes', 'readers'], join(folder, 'another.key'));
+}
+const fresh = (page: Page, name: string) => page.locator('.fresh .collection', { hasText: name });
+async function pointedOut(page: Page, capture: (name: string) => Promise<unknown>): Promise<void> {
+  await check(page, fresh(page, 'Old maps'));
+  await capture('new');
+  assert.match(await fresh(page, 'Old maps').innerText(), /Drawn by hand[\s\S]*1 file[\s\S]*From Reading Room/);
+  // The reader’s own list has a new version by now, which is no new source.
+  assert.equal(await page.locator('.fresh .collection').count(), 1);
+  assert.equal(await page.getByRole('switch', { name: 'Search Old maps' }).count(), 0);
+  await page.locator('#nav em.new').waitFor();
 }
 
 process.env.VITE_TRACKERS = '';
@@ -169,6 +188,25 @@ try {
     const second = await post(/Reading Room: Made for book lists\. Its only post is a book list\./);
     await Promise.all([update(mac), update(page)]);
     console.log('Both apps took the new version');
+
+    await shareAnother('Old maps');
+    await Promise.all([pointedOut(mac, (name) => capture('collections-' + name)), pointedOut(page, shot)]);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await shot('new-phone');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'too wide for a phone');
+    await page.setViewportSize({ width: 1280, height: 860 });
+    // It is still there after a reload, and can be added before the app has read the community again.
+    await page.reload();
+    await press(page, 'Add Old maps');
+    await page.getByRole('switch', { name: 'Search Old maps' }).waitFor({ timeout: 60_000 });
+    await press(mac, 'Hide Old maps');
+    for (const app of [mac, page]) {
+      await app.locator('.fresh').waitFor({ state: 'detached' });
+      await press(app, 'Check for new sources');
+    }
+    await page.waitForTimeout(6000);
+    for (const app of [mac, page]) assert.equal(await app.locator('.fresh').count(), 0);
+    console.log('Both apps pointed out what somebody else shared. One added it, and the other hid it');
     await tool(['take-back', second, '--to', community], ['yes', 'readers']);
     await tool(['take-back', first, '--to', community], ['yes', 'readers']);
     await Promise.all([withdrawn(mac), withdrawn(page)]);

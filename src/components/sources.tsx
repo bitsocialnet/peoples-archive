@@ -1,8 +1,9 @@
 // The sources that the reader searches: what each one is, and what can be done with it.
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { MirrorOutcome } from '../bridge.ts';
+import type { MirrorOutcome, NewSource } from '../bridge.ts';
 import { linkTo } from '../lib/address.ts';
+import { trackArchiveAction } from '../lib/analytics/index.ts';
 import { day, number, plural, short } from '../lib/format.ts';
 import { kinds } from '../../catalogue/format.ts';
 import { count as countOf } from '../lib/kinds.ts';
@@ -275,6 +276,82 @@ const FromTrial = ({ indexer: i, selected }: { indexer: Trial; selected: boolean
   </article>
 );
 
+// What others shared since the reader last looked. The app never adds one by itself.
+const MAX_SOURCES = 64;
+const SHOWN = 5;
+// It looks by itself every few hours, and also when somebody opens this page after a while.
+const AGE = 5 * 60_000;
+let looked = Date.now();
+function Fresh({ library: { news, lists } }: { library: Library }) {
+  const [all, setAll] = useState(false);
+  const [adding, setAdding] = useState('');
+  const [problem, setProblem] = useState('');
+  const isFull = lists.length >= MAX_SOURCES;
+  const add = async ({ key, name }: NewSource) => {
+    setAdding(key);
+    setProblem('');
+    const added = await bridge.add(key).catch(() => false);
+    setAdding('');
+    if (added) trackArchiveAction('source_added', { origin: 'community' });
+    else
+      setProblem(
+        isFull
+          ? `You have ${MAX_SOURCES} sources, which is the most the app can hold. Remove one first.`
+          : `“${name}” can’t be reached right now. Its community may be offline, so try again later.`,
+      );
+  };
+  if (!news.length) return null;
+  return (
+    <section className='lately fresh'>
+      <header>
+        <h2>New in your communities</h2>
+        {news.length > 1 && (
+          <button type='button' className='quiet' onClick={() => void bridge.hideNews(news.map((source) => source.key))}>
+            Hide all
+          </button>
+        )}
+      </header>
+      {problem && (
+        <p className='error' role='alert'>
+          {problem}
+        </p>
+      )}
+      {news.slice(0, all ? undefined : SHOWN).map((source) => {
+        const { key, name, about: what, count, community, title, timestamp } = source;
+        return (
+          <article key={key} className='collection' data-key={key}>
+            <Badge name={name} id={key} />
+            <div>
+              <h3>{name}</h3>
+              {what && <p>{what}</p>}
+              <p className='statusline'>
+                <span>{plural(count, 'file')}</span>
+                <Act className='link' on='forum-community' value={community}>
+                  {`From ${title || short(community)}`}
+                </Act>
+                <span>{day(timestamp)}</span>
+              </p>
+            </div>
+            <div className='tools'>
+              <button type='button' className='secondary' disabled={!!adding} aria-label={'Add ' + name} onClick={() => void add(source)}>
+                {adding === key ? 'Adding…' : 'Add'}
+              </button>
+              <button type='button' className='icon' aria-label={'Hide ' + name} title='Hide' onClick={() => void bridge.hideNews([key])}>
+                <Icon name='close' />
+              </button>
+            </div>
+          </article>
+        );
+      })}
+      {!all && news.length > SHOWN && (
+        <button type='button' className='quiet' onClick={() => setAll(true)}>
+          {`Show all ${news.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 // What comes with the app and is not in use yet.
 function Suggested({ library: { suggestions } }: { library: Library }) {
   if (!suggestions.length) return null;
@@ -321,6 +398,11 @@ function Sections({ library: { directories } }: { library: Library }) {
 export function Sources({ shown: { library, selection } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
   const { lists } = library;
+  useEffect(() => {
+    if (Date.now() - looked < AGE) return;
+    looked = Date.now();
+    void bridge.listen().catch(() => {});
+  }, []);
   return (
     <div className='page collections-page'>
       <header>
@@ -337,14 +419,15 @@ export function Sources({ shown: { library, selection } }: { shown: Shown }) {
             <Icon name='talk' />
             Browse /sources/ in Forum
           </Act>
-          {lists.some((l) => l.from) && (
+          {library.rooms.length > 0 && (
             <Act className='quiet' on='check-lists'>
               <Icon name='refresh' />
-              Check for new versions
+              Check for new sources
             </Act>
           )}
         </div>
       </header>
+      <Fresh library={library} />
       {library.indexes.map((i) =>
         isList(i) ? (
           <Own key={i.key} list={i} selected={i.key === selection} at={lists.findIndex((l) => l.key === i.key)} of={lists.length} />

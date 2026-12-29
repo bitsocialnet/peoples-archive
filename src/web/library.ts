@@ -8,7 +8,7 @@ import type { Answer, FromSearch } from '../../catalogue/thread.ts';
 import { DirectoryRegistry } from '../../directories/registry.ts';
 import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import { Lists } from '../../indexers/lists.ts';
-import type { NetworkThread } from '../../indexers/lists.ts';
+import type { Kept, NetworkThread } from '../../indexers/lists.ts';
 import type { Asking } from '../../indexers/network.ts';
 import type { Bridge, Job, Place, View } from '../bridge.ts';
 import { mediaTypes, FileLists, WEB_LIMIT, sizesIn, textOf } from '../lib/formats.ts';
@@ -53,8 +53,13 @@ function openNetwork(settings: Connections): NetworkThread {
 }
 export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named, VITE_ACCOUNT_SERVICE: standard } = import.meta.env;
-  const names = ['lists', 'connections', 'talk', 'me', 'directories'] as const;
-  const [builtIn, others, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([included(), extras(), entries(), Promise.all(names.map(setting))]);
+  const names = ['lists', 'connections', 'talk', 'news', 'me', 'directories'] as const;
+  const [builtIn, others, all, [saveds, connections, talk, news, saidMe, savedDirs]] = await Promise.all([
+    included(),
+    extras(),
+    entries(),
+    Promise.all(names.map(setting)),
+  ]);
   const saved = new Map<string, Entry>();
   const show = (books: Entry[]) => {
     saved.clear();
@@ -131,9 +136,9 @@ export async function openLibrary(): Promise<Bridge> {
     remembered.add(data.list);
     void remember(data.list, comesWith);
   });
-  lists.start({ lists: saveds, connections, talk });
+  lists.start({ lists: saveds, connections, talk, news });
   directories.load(savedDirs);
-  const listState = (name: 'lists' | 'connections' | 'talk') => ({
+  const listState = (name: Kept) => ({
     text: () => lists.text(name),
     load: (text: string) => {
       lists.reload(name, text);
@@ -145,6 +150,7 @@ export async function openLibrary(): Promise<Bridge> {
       lists: listState('lists'),
       connections: listState('connections'),
       talk: listState('talk'),
+      news: listState('news'),
       directories: {
         text: () => directories.text,
         load: (text) => {
@@ -226,6 +232,7 @@ export async function openLibrary(): Promise<Bridge> {
     person: (address) => lists.person(address),
     add: lists.add,
     drop: lists.drop,
+    hideNews: lists.hideNews,
     turn: lists.turn,
     move: lists.move,
     check: lists.check,
@@ -335,7 +342,7 @@ export async function openLibrary(): Promise<Bridge> {
       },
     },
     join: (community) => Promise.resolve(lists.talk.join(community)),
-    leave: (community) => Promise.resolve(lists.talk.leave(community)),
+    leave: lists.leave,
     listen: lists.listen,
     say: (draft) => lists.talk.say(draft),
     takeBack: (cid) => lists.talk.takeBack(cid),

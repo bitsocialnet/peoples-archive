@@ -22,6 +22,7 @@ const indexing: Indexing = {
   look: (address) => call('look', address),
   add: (key) => call('add', key),
   drop: (key) => call('drop', key),
+  hideNews: (keys) => call('hide-news', keys),
   turn: (key, on) => call('turn', key, on),
   move: (key, to) => call('move', key, to),
   check: () => call('check'),

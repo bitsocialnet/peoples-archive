@@ -9,7 +9,7 @@ import { facetNames } from '../catalogue/store.ts';
 import type { FacetName } from '../catalogue/store.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Facets, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Said, Seen, Suggestion } from '../src/bridge.ts';
+import type { CatalogueInfo, Facets, Indexing, ListInfo, ListStatus, Looked, Message, NewSource, PublicBook, RoomInfo, Said, Seen, Suggestion } from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
@@ -20,6 +20,7 @@ import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
 import { isKey, isName } from './address.ts';
 import { Following } from './following.ts';
 import type { Asking } from './network.ts';
+import { News } from './news.ts';
 import { isPlace, sha256 } from './post.ts';
 import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts, unpackPart } from './publish.ts';
 import type { BuiltList } from './publish.ts';
@@ -29,6 +30,8 @@ import type { Opened } from './source.ts';
 // One Bitsocial thread, for as long as the connections stay the same.
 export type NetworkThread = { ask: Questions<Asking>['ask']; close: () => void };
 type Bytes = Uint8Array<ArrayBuffer>;
+// What is saved, each under a name of its own.
+export type Kept = 'lists' | 'connections' | 'talk' | 'news';
 type Env = {
   builtIn?: { manifest: string; base: string };
   // Lists that come with the app and wait until the reader adds them.
@@ -37,7 +40,7 @@ type Env = {
   openNetwork: (settings: Connections) => NetworkThread;
   // Other defaults, for a mirror that names its own.
   standard?: Connections;
-  save: (name: 'lists' | 'connections' | 'talk', text: string) => void | Promise<void>;
+  save: (name: Kept, text: string) => void | Promise<void>;
   // Who writes here, if somebody does.
   me: () => Writer | undefined;
   changed: () => void;
@@ -76,6 +79,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   readonly questions: Questions<Searching>;
   readonly following: Following;
   readonly talk: Talk;
+  readonly news: News;
   connected: Connections;
   private readonly env: Env;
   private readonly loaded = new Map<string, Loaded>();
@@ -108,6 +112,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
       save: (text) => env.save('lists', text),
       changed: () => {
         this.arrange();
+        this.news.follow();
         env.changed();
       },
     });
@@ -118,8 +123,14 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
       save: (text) => env.save('talk', text),
       changed: () => {
         void this.findTalked();
+        this.news.follow();
         env.changed();
       },
+    });
+    this.news = new News({
+      followed: () => new Set(this.talk.view().rooms.map((room) => room.key)),
+      has: (key, author) => this.following.has(key) || author === env.me()?.key,
+      save: (text) => env.save('news', text),
     });
   }
   private connect(saved: string): void {
@@ -127,10 +138,11 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
       this.connected = readConnections(JSON.parse(saved), this.connected);
     } catch {}
   }
-  start(saved: { lists?: string; connections?: string; talk?: string }): void {
+  start(saved: Partial<Record<Kept, string>>): void {
     if (saved.connections) this.connect(saved.connections);
     this.following.load(saved.lists);
     this.talk.load(saved.talk);
+    this.news.load(saved.news);
     this.arrange();
     const check = () => {
       if (this.talk.isUsed || this.following.view().some((e) => e.source && e.on)) void this.listen();
@@ -139,14 +151,15 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     this.checks = setInterval(check, AGAIN);
   }
   // What is saved under each name.
-  text(name: 'lists' | 'connections' | 'talk'): string {
+  text(name: Kept): string {
     if (name === 'connections') return JSON.stringify(this.connected);
-    return name === 'lists' ? this.following.text : this.talk.text;
+    return { lists: this.following, talk: this.talk, news: this.news }[name].text;
   }
   // The app is also open somewhere else, and this was saved there.
-  reload(name: 'lists' | 'connections' | 'talk', saved: string): void {
+  reload(name: Kept, saved: string): void {
     if (name === 'lists') this.following.load(saved);
     else if (name === 'talk') this.talk.load(saved);
+    else if (name === 'news') this.news.load(saved);
     else {
       this.connect(saved);
       this.disconnect();
@@ -162,7 +175,11 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     try {
       const { thread } = network;
       return await work({
-        community: (address) => thread.ask('community', address),
+        community: async (address) => {
+          const community = await thread.ask('community', address);
+          this.news.hear(community);
+          return community;
+        },
         profile: (address) => thread.ask('profile', address),
         away: (...errand) => thread.ask('away', ...errand),
         standing: (cid) => thread.ask('standing', cid),
@@ -289,7 +306,16 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     this.env.changed();
   }
 
-  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; suggestions: Suggestion[]; talk: Message[]; topics: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
+  view(): {
+    lists: ListInfo[];
+    catalogue: CatalogueInfo | null;
+    suggestions: Suggestion[];
+    news: NewSource[];
+    talk: Message[];
+    topics: Message[];
+    talked: PublicBook[];
+    rooms: RoomInfo[];
+  } {
     const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct, local }): ListInfo => {
       const { ready = 0, kinds = [], complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;
@@ -350,6 +376,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         count,
         mixed: schema === SCHEMA_V4,
       })),
+      news: this.news.view(),
       ...this.talk.view(),
       talked: this.talked,
     };
@@ -373,8 +400,29 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   }
   // The reader's own profile, on the node at this address.
   away = (...errand: Parameters<Asking['away']>): Promise<Answered> => this.use((network) => network.away(...errand));
-  add = (key: string): Promise<boolean> => Promise.resolve(this.following.add(key));
-  drop = (key: string): Promise<boolean> => Promise.resolve(this.following.drop(key));
+  add = async (key: string): Promise<boolean> => {
+    // One that was pointed out before the app was last opened. Its community has to be read again first.
+    const community = this.news.communityOf(key);
+    if (community && !this.following.isOffered(key)) await this.following.look(community).catch(() => {});
+    const added = this.following.add(key);
+    if (added && this.news.hide([key])) this.env.changed();
+    return added;
+  };
+  hideNews = (keys: string[]): Promise<boolean> => {
+    const hidden = this.news.hide(keys);
+    if (hidden) this.env.changed();
+    return Promise.resolve(hidden);
+  };
+  drop = (key: string): Promise<boolean> => {
+    const dropped = this.following.drop(key);
+    this.news.unfollow();
+    return Promise.resolve(dropped);
+  };
+  leave = (community: string): Promise<boolean> => {
+    const left = this.talk.leave(community);
+    this.news.unfollow();
+    return Promise.resolve(left);
+  };
   turn = (key: string, on: boolean): Promise<boolean> => Promise.resolve(typeof on === 'boolean' && this.following.turn(key, on));
   move = (key: string, to: number): Promise<boolean> => Promise.resolve(this.following.move(key, to));
   // The lists' communities are read for their lists, and their messages come along. The others are only read for messages.
@@ -487,6 +535,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         removed = this.following.dropCommunity(key);
       } catch {}
     }
+    this.news.unfollow();
     return removed;
   }
 

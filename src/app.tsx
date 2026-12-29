@@ -63,7 +63,11 @@ function Navigation({ library }: { library: Library }) {
         <Icon name={icon} />
         <span>{label}</span>
         {n !== undefined && <small>{n}</small>}
-        {to === 'sources' && offline > 0 && <em title={plural(offline, 'source') + ' unavailable'} />}
+        {to === 'sources' && library.news.length > 0 ? (
+          <em className='new' role='img' aria-label={plural(library.news.length, 'new source')} title={plural(library.news.length, 'new source')} />
+        ) : (
+          to === 'sources' && offline > 0 && <em title={plural(offline, 'source') + ' unavailable'} />
+        )}
       </Act>
     );
   });
