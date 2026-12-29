@@ -3,21 +3,23 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { BUILT_IN, formatNames as allFormats, formatsOf, kinds } from '../catalogue/format.ts';
 import type { Format, Kind } from '../catalogue/format.ts';
 import { go, toTop } from './actions.ts';
+import { AboutPage } from './components/about.tsx';
 import { Act, Outside } from './components/act.tsx';
 import { bugReportingEnabled, openBugReport } from './components/bug-report-button.ts';
-import { Collections } from './components/collections.tsx';
 import { Details } from './components/details.tsx';
 import { Modal } from './components/dialogs.tsx';
-import { TopicsPage } from './components/directories.tsx';
 import { Facets } from './components/facets.tsx';
+import { FaqPage } from './components/faq.tsx';
+import { ForumPage } from './components/forum.tsx';
 import { Dot, Icon, Wordmark } from './components/graphics.tsx';
 import type { IconName } from './components/graphics.tsx';
 import { Home } from './components/home.tsx';
 import { Keep } from './components/keep.tsx';
-import { CommunityPage } from './components/people.tsx';
 import { Reader } from './components/reader.tsx';
 import { Results, steps } from './components/results.tsx';
 import { Settings } from './components/settings.tsx';
+import { Sources } from './components/sources.tsx';
+import { WebAnalytics } from './components/web-analytics.tsx';
 import { brief, bytes, languageName, number, plural } from './lib/format.ts';
 import { formatNames } from './lib/formats.ts';
 import { count, kindNames } from './lib/kinds.ts';
@@ -29,9 +31,9 @@ import type { Shown } from './store.ts';
 
 const isApple = /Mac|iPhone|iPad/.test(navigator.platform);
 const networks = {
-  syncing: 'Checking collections',
+  syncing: 'Checking sources',
   online: 'Bitsocial connected',
-  cached: 'Saved collections',
+  cached: 'Saved sources',
   offline: 'Connect to Bitsocial',
 };
 
@@ -42,14 +44,15 @@ function Navigation({ library }: { library: Library }) {
   const filter = useApp((s) => s.filter);
   const offline = library.indexes.filter((i) => !i.available && !['checking', 'loading', 'off'].includes(i.status)).length;
   const held = heldBy(library);
+  const forumCount = library.topics.length || undefined;
   const entries: { to: Route; kind?: Kind; icon: IconName; label: string; count?: string | number; className?: string }[] = [
     { to: 'home', icon: 'home', label: 'Home' },
     // A phone has no room for every kind at the bottom, so it gets one page with a row of kinds.
     { to: 'browse', icon: 'all', label: 'Browse', className: 'phone' },
     ...kinds.map((k, i) => ({ to: 'browse' as const, kind: k, icon: kindNames[k].page, label: kindNames[k].tab, count: held[i] ? brief(held[i]) : undefined })),
     { to: 'saved', icon: mac ? 'mac' : 'saved', label: mac ? 'On this Mac' : 'Saved', count: library.saved.length, className: 'apart' },
-    { to: 'collections', icon: 'layers', label: 'Collections', count: library.indexes.length },
-    { to: 'community', icon: 'talk', label: 'Community', count: library.talk.length || undefined },
+    { to: 'sources', icon: 'layers', label: 'Sources', count: library.indexes.length },
+    { to: 'forum', icon: 'talk', label: 'Forum', count: forumCount },
   ];
   const isHere = ({ to, kind: k, className }: (typeof entries)[number]) => route === to && !filter && (to !== 'browse' || className === 'phone' || kind === k);
   return entries.map((entry) => {
@@ -59,7 +62,7 @@ function Navigation({ library }: { library: Library }) {
         <Icon name={icon} />
         <span>{label}</span>
         {n !== undefined && <small>{n}</small>}
-        {to === 'collections' && offline > 0 && <em title={plural(offline, 'collection') + ' unavailable'} />}
+        {to === 'sources' && offline > 0 && <em title={plural(offline, 'source') + ' unavailable'} />}
       </Act>
     );
   });
@@ -163,13 +166,13 @@ function Notice({ library }: { library: Library }) {
   const { problem, trial, status, indexes, damaged, rejected, limited } = library;
   const notices = [
     problem === 'trial' && 'The private trial stopped. Try it again, or see the guide for the tools it needs.',
-    trial === 'idle' && status === 'cached' && route !== 'saved' && 'Showing saved collections. Start a new trial to look for others.',
-    status === 'online' && indexes.some((i) => i.status === 'cached') && 'A collection can’t be reached right now, so you see the copy that was saved.',
+    trial === 'idle' && status === 'cached' && route !== 'saved' && 'Showing saved sources. Start a new trial to look for others.',
+    status === 'online' && indexes.some((i) => i.status === 'cached') && 'A source can’t be reached right now, so you see the copy that was saved.',
     problem === 'connection' && 'Couldn’t reach your Bitsocial node. Check its address.',
-    problem === 'cache' && 'This collection couldn’t be saved for offline use.',
+    problem === 'cache' && 'This source couldn’t be saved for offline use.',
     damaged > 0 && 'A saved file is damaged. Download it again to replace it.',
-    rejected > 0 && 'Skipped ' + plural(rejected, 'collection') + ' that failed the check.',
-    limited && 'Showing part of a very long list of collections.',
+    rejected > 0 && 'Skipped ' + plural(rejected, 'source') + ' that failed the check.',
+    limited && 'Showing part of a very long list of sources.',
   ].filter(Boolean);
   return (
     <div id='notice' role='status' hidden={!notices.length}>
@@ -363,7 +366,7 @@ function Status({ shown: { library, route, kind } }: { shown: Shown }) {
   if (status === 'syncing')
     return (
       <>
-        <Icon name='refresh' /> Checking collections…
+        <Icon name='refresh' /> Checking sources…
       </>
     );
   const signed = indexes.filter((i) => !isList(i));
@@ -372,8 +375,8 @@ function Status({ shown: { library, route, kind } }: { shown: Shown }) {
     return (
       <>
         <Icon name='verified' />
-        {`${available} of ${signed.length} collections ${status === 'cached' ? 'saved' : 'online'}`}
-        <Act className='link' on='route' value='collections'>
+        {`${available} of ${signed.length} sources ${status === 'cached' ? 'saved' : 'online'}`}
+        <Act className='link' on='route' value='sources'>
           See them <Icon name='right' />
         </Act>
       </>
@@ -411,16 +414,18 @@ function useMoreRows() {
 function viewOf({ library, route, book, opened, layout }: Shown) {
   if (steps[library.trial]) return 'blank';
   if (route === 'home') return 'home';
-  if (route === 'collections' || route === 'community' || route === 'topics' || route === 'keep') return route;
+  if (route === 'sources' || route === 'forum' || route === 'about' || route === 'faq' || route === 'keep') return route;
   return book ? (opened ? 'record' : layout) : 'blank';
 }
 
 // These fill the whole view. The others show books.
-const pages = new Set(['home', 'collections', 'community', 'topics', 'keep']);
+const pages = new Set(['home', 'sources', 'forum', 'about', 'faq', 'keep']);
 function Page({ view, shown }: { view: string; shown: Shown }) {
-  if (view === 'collections') return <Collections shown={shown} />;
-  if (view === 'community') return <CommunityPage library={shown.library} />;
-  if (view === 'topics') return <TopicsPage library={shown.library} />;
+  const forum = useApp((s) => s.forum);
+  if (view === 'sources') return <Sources shown={shown} />;
+  if (view === 'forum') return <ForumPage library={shown.library} view={forum} />;
+  if (view === 'about') return <AboutPage />;
+  if (view === 'faq') return <FaqPage />;
   return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
 }
 
@@ -430,6 +435,15 @@ function Credits() {
   const mac = useApp((s) => s.mac);
   return (
     <div className='credits'>
+      <Act className='link credits-extra' on='route' value='about'>
+        About
+      </Act>
+      <Act className='link credits-extra' on='route' value='faq'>
+        FAQ
+      </Act>
+      <Act className='link credits-extra' on='keep' value=''>
+        Keep it alive
+      </Act>
       {!mac && bugReportingEnabled ? (
         <button type='button' className='link' aria-haspopup='dialog' onClick={() => void openBugReport()}>
           Report a bug
@@ -439,7 +453,7 @@ function Credits() {
           Report a bug
         </Outside>
       )}
-      <Outside className='link' to={repository}>
+      <Outside className='link credits-extra' to={repository}>
         GitHub
       </Outside>
       <p>
@@ -491,7 +505,7 @@ export function App() {
             {library && <Navigation library={library} />}
           </nav>
           <div className='side-section'>
-            <h2>Collections</h2>
+            <h2>Sources</h2>
             <div id='publishers'>{library && <Publishers library={library} />}</div>
           </div>
           <div id='activity' aria-live='polite'>
@@ -540,6 +554,7 @@ export function App() {
       <Modal />
       <Settings />
       <Reader />
+      {!mac && <WebAnalytics />}
     </>
   );
 }
