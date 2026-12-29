@@ -92,6 +92,7 @@ export class Shelf {
       sync: {
         follow: (address) => this.lists.followCommunity(address),
         unfollow: (address) => this.lists.unfollowCommunity(address),
+        drop: (key) => this.lists.drop(key),
       },
       changed,
     });

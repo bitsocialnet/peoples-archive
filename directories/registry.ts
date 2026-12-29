@@ -109,6 +109,12 @@ const BUILT_IN_SOURCE: DirectorySource = {
 
 const slotKey = (sourceId: string, code: string) => `${sourceId}:${code}`;
 
+// What comes with the app.
+const included = () => ({
+  defaults: new Map<string, DirectoryDefaultsFile>([[BUILT_IN_SOURCE.id, shippedDefaults]]),
+  snapshots: new Map<string, DirectorySnapshot>(Object.entries(shippedSnapshots).map(([code, snap]) => [slotKey(BUILT_IN_SOURCE.id, code), snap])),
+});
+
 const isHttpsBase = (v: string): boolean => {
   if (!v || v.length > 300 || !URL.canParse(v)) return false;
   const u = new URL(v);
@@ -116,14 +122,17 @@ const isHttpsBase = (v: string): boolean => {
 };
 
 export type SubscriptionSync = {
-  follow: (address: string) => Promise<{ followed?: number } | unknown>;
+  // Gives how many of its lists are followed now, and which ones this added.
+  follow: (address: string) => Promise<{ followed?: number; keys?: string[] } | void>;
   unfollow: (address: string) => Promise<unknown>;
+  // Drops one list.
+  drop: (key: string) => unknown;
 };
 
 export class DirectoryRegistry {
   private sources: DirectorySource[] = [BUILT_IN_SOURCE];
-  private defaults = new Map<string, DirectoryDefaultsFile>([[BUILT_IN_SOURCE.id, shippedDefaults]]);
-  private snapshots = new Map<string, DirectorySnapshot>(Object.entries(shippedSnapshots).map(([code, snap]) => [slotKey(BUILT_IN_SOURCE.id, code), snap]));
+  private defaults = included().defaults;
+  private snapshots = included().snapshots;
   private subscriptions = new Map<string, DirectorySubscription>();
   private votes = new Map<string, SignedVoteBundle[]>();
   private liveTallies = new Map<string, { rows: LiveTallyRow[]; peers: number }>();
@@ -152,10 +161,14 @@ export class DirectoryRegistry {
     return this.env.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
+  // Also for what another tab saved while this one was open.
   load(savedText?: string): void {
     if (savedText) {
       try {
         const parsed = JSON.parse(savedText) as Partial<SavedState>;
+        ({ defaults: this.defaults, snapshots: this.snapshots } = included());
+        this.subscriptions.clear();
+        this.votes.clear();
         if (Array.isArray(parsed.sources) && parsed.sources.length) {
           const valid = parsed.sources.filter(
             (s) => s && typeof s.id === 'string' && isDirectoryCode(s.namespace) && (s.id === BUILT_IN_SOURCE.id || isHttpsBase(s.baseUrl)),
@@ -163,6 +176,8 @@ export class DirectoryRegistry {
           const normalized = valid.map((s) => (s.id === BUILT_IN_SOURCE.id ? { ...BUILT_IN_SOURCE, enabled: s.enabled } : s));
           const hasBuiltIn = normalized.some((s) => s.id === BUILT_IN_SOURCE.id);
           this.sources = hasBuiltIn ? normalized : [BUILT_IN_SOURCE, ...normalized];
+          for (const known of [this.defaults, this.snapshots])
+            for (const key of known.keys()) if (!this.sources.some((s) => key === s.id || key.startsWith(s.id + ':'))) known.delete(key);
         }
         if (parsed.defaults && typeof parsed.defaults === 'object') {
           for (const [id, def] of Object.entries(parsed.defaults)) {
@@ -204,7 +219,8 @@ export class DirectoryRegistry {
     void this.recomputeContests();
   }
 
-  private persist(): void {
+  // What is saved.
+  get text(): string {
     const state: SavedState = {
       sources: this.sources,
       defaults: Object.fromEntries(this.defaults),
@@ -215,7 +231,10 @@ export class DirectoryRegistry {
       passChainId: this.passChainId,
       passRpcUrl: this.passRpcUrl,
     };
-    void Promise.resolve(this.env.save(JSON.stringify(state))).catch(() => {});
+    return JSON.stringify(state);
+  }
+  private persist(): void {
+    void Promise.resolve(this.env.save(this.text)).catch(() => {});
     this.env.changed();
   }
 
@@ -373,12 +392,8 @@ export class DirectoryRegistry {
     this.persist();
   }
 
-  private isAddressUsedByOtherSlot(excludeKey: string, addr: string): boolean {
-    const norm = normalizeAddress(addr);
-    for (const [k, sub] of this.subscriptions) {
-      if (k !== excludeKey && sub.subscribedAddresses.includes(norm)) return true;
-    }
-    return false;
+  private isUsed(address: string): boolean {
+    return [...this.subscriptions.values()].some((sub) => sub.subscribedAddresses.includes(address));
   }
 
   private knownTargetsFor(snap: DirectorySnapshot | undefined, address: string): string[] {
@@ -393,28 +408,28 @@ export class DirectoryRegistry {
     return out;
   }
 
-  private async followAny(targets: readonly string[]): Promise<boolean> {
-    if (!this.env.sync) return true;
+  // The lists that this added, or nothing if none of these could be followed.
+  private async followAny(targets: readonly string[]): Promise<string[] | undefined> {
+    if (!this.env.sync) return [];
     for (const target of targets) {
       try {
         const res = await this.env.sync.follow(target);
-        if (res && typeof res === 'object' && 'followed' in res && typeof res.followed === 'number' && res.followed <= 0) {
-          continue;
-        }
-        return true;
+        if (res?.followed !== undefined && res.followed <= 0) continue;
+        return res?.keys ?? [];
       } catch {}
     }
-    return false;
+    return undefined;
   }
 
-  private async unfollowUnused(excludeKey: string, snap: DirectorySnapshot | undefined, addresses: readonly string[], keep: ReadonlySet<string>): Promise<void> {
+  // For communities that were just replaced, once that is saved.
+  private async unfollowUnused(snap: DirectorySnapshot, addresses: readonly string[]): Promise<void> {
     if (!this.env.sync) return;
-    for (const addr of addresses) {
-      const norm = normalizeAddress(addr);
-      if (keep.has(norm) || this.isAddressUsedByOtherSlot(excludeKey, norm)) continue;
-      for (const target of this.knownTargetsFor(snap, addr)) {
-        await this.env.sync.unfollow(target).catch(() => {});
-      }
+    for (const address of addresses.map(normalizeAddress)) {
+      if (this.isUsed(address)) continue;
+      const targets = this.knownTargetsFor(snap, address);
+      for (const target of targets) await this.env.sync.unfollow(target).catch(() => {});
+      // The reader may have chosen it again while this waited, here or in another tab.
+      if (this.isUsed(address)) await this.followAny(targets);
     }
   }
 
@@ -449,30 +464,39 @@ export class DirectoryRegistry {
     if (!this.env.sync || !this.pendingAutoSwitches.size) return;
     const queued = [...this.pendingAutoSwitches.entries()];
     this.pendingAutoSwitches.clear();
-    let changed = false;
     for (const [key, { snapshot }] of queued) {
       const sub = this.subscriptions.get(key);
       const winner = winnerOf(snapshot);
       if (!sub || !sub.autoSwitch || !winner || snapshot.revision <= sub.acknowledgedRevision) continue;
       const winnerNorm = normalizeAddress(winner.address);
       if (sub.subscribedAddresses.includes(winnerNorm)) continue;
-      const followed = await this.followAny(this.knownTargetsFor(snapshot, winner.address));
-      if (!followed) continue;
       const previous = [...sub.subscribedAddresses];
-      await this.unfollowUnused(key, snapshot, previous, new Set([winnerNorm]));
-      sub.previousAddress = sub.acknowledgedWinner;
-      sub.subscribedAddresses = [winnerNorm];
-      sub.acknowledgedWinner = winnerNorm;
-      sub.acknowledgedRevision = snapshot.revision;
-      changed = true;
+      const added = await this.followAny(this.knownTargetsFor(snapshot, winner.address));
+      if (added === undefined) continue;
+      // Another tab may have saved while this one waited. It may have made the same switch, turned this
+      // off or chosen something else, and then that counts.
+      const now = this.subscriptions.get(key);
+      if (!now?.autoSwitch || now.acknowledgedRevision >= snapshot.revision || now.subscribedAddresses.join() !== previous.join()) {
+        // The reader may have had other lists from there already. Those stay.
+        if (!this.isUsed(winnerNorm)) for (const list of added) this.env.sync.drop(list);
+        continue;
+      }
+      now.previousAddress = now.acknowledgedWinner;
+      now.subscribedAddresses = [winnerNorm];
+      now.acknowledgedWinner = winnerNorm;
+      now.acknowledgedRevision = snapshot.revision;
+      this.persist();
+      await this.unfollowUnused(snapshot, previous);
     }
-    if (changed) this.persist();
   }
 
-  resolveWinnerNotice(sourceId: string, code: string, choice: 'switch' | 'keep-both' | 'keep-current' | 'undo'): boolean {
-    const key = slotKey(sourceId, code);
-    const sub = this.subscriptions.get(key);
-    const snap = this.snapshots.get(key);
+  resolveWinnerNotice(
+    sourceId: string,
+    code: string,
+    choice: 'switch' | 'keep-both' | 'keep-current' | 'undo',
+    snap = this.snapshots.get(slotKey(sourceId, code)),
+  ): boolean {
+    const sub = this.subscriptions.get(slotKey(sourceId, code));
     const winner = snap ? winnerOf(snap) : undefined;
     if (!sub || !snap) return false;
     if (choice === 'undo' && sub.previousAddress) {
@@ -500,23 +524,18 @@ export class DirectoryRegistry {
     const snap = this.snapshots.get(key);
     if (!sub || !snap) return false;
     if (choice === 'keep-current') return this.resolveWinnerNotice(sourceId, code, choice);
-    if (choice === 'undo') {
-      const prevAddr = sub.previousAddress;
-      if (!prevAddr) return false;
-      const current = [...sub.subscribedAddresses];
-      if (!(await this.followAny(this.knownTargetsFor(snap, prevAddr)))) return false;
-      await this.unfollowUnused(key, snap, current, new Set([normalizeAddress(prevAddr)]));
-      return this.resolveWinnerNotice(sourceId, code, 'undo');
-    }
-    const winner = winnerOf(snap);
-    if (!winner) return false;
-    const winnerNorm = normalizeAddress(winner.address);
-    const previous = [...sub.subscribedAddresses];
-    if (!(await this.followAny(this.knownTargetsFor(snap, winner.address)))) return false;
-    if (choice === 'switch') {
-      await this.unfollowUnused(key, snap, previous, new Set([winnerNorm]));
-    }
-    return this.resolveWinnerNotice(sourceId, code, choice);
+    const target = choice === 'undo' ? sub.previousAddress : winnerOf(snap)?.address;
+    if (!target) return false;
+    if ((await this.followAny(this.knownTargetsFor(snap, target))) === undefined) return false;
+    // Another tab may have saved while this one waited. The reader chose this one, so it still counts,
+    // but a newer winner is for them to decide on again.
+    const now = this.subscriptions.get(key);
+    if (!now) return false;
+    const previous = [...now.subscribedAddresses];
+    if (choice === 'undo') now.previousAddress = target;
+    this.resolveWinnerNotice(sourceId, code, choice, snap);
+    if (choice !== 'keep-both') await this.unfollowUnused(snap, previous);
+    return true;
   }
 
   setAutoSwitch(sourceId: string, code: string, enabled: boolean): boolean {

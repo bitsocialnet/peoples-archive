@@ -272,6 +272,7 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
       unfollow: async (address) => {
         followed.delete(address);
       },
+      drop: () => {},
     },
     changed: () => {},
   });
@@ -339,6 +340,7 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
       unfollow: async (address) => {
         capped.delete(address);
       },
+      drop: () => {},
     },
     changed: () => {},
   });
@@ -362,4 +364,142 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
   assert.equal(await regCapped.applyWinnerChoice('built-in', 'books', 'switch'), false);
   assert.equal(capped.has('sci-b.bso'), true);
   assert.ok(regCapped.view().slots.find((s) => s.code === 'books')?.winnerNotice);
+});
+
+test('an automatic switch goes by what another tab saves in the middle of it', async () => {
+  const community = (address: string, publicKey: string, score: number) => ({ address, publicKey, score, addedAt: 100 });
+  const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
+  const newer = ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5));
+  // `meanwhile` is what another tab does while this one waits for the network.
+  // Each list is named after its community. `before` are the ones that the reader already had.
+  const switching = async (meanwhile: (other: DirectoryRegistry) => void, before: string[] = []) => {
+    const followed = new Set(['sci-a.bso', ...before]);
+    const other = new DirectoryRegistry({ save: () => {}, changed: () => {} });
+    const reg: DirectoryRegistry = new DirectoryRegistry({
+      save: () => {},
+      sync: {
+        follow: (address) => {
+          const keys = [address, address + '/2'].filter((key) => !followed.has(key));
+          for (const key of keys) followed.add(key);
+          meanwhile(other);
+          reg.load(other.text);
+          return Promise.resolve({ followed: 2, keys });
+        },
+        unfollow: (address) => {
+          for (const key of followed) if (key.startsWith(address)) followed.delete(key);
+          return Promise.resolve();
+        },
+        drop: (key) => followed.delete(key),
+      },
+      changed: () => {},
+    });
+    reg.importSnapshot('built-in', ranking(2, community('sci-a.bso', keyA, 5)));
+    reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
+    reg.setAutoSwitch('built-in', 'books', true);
+    other.load(reg.text);
+    reg.importSnapshot('built-in', newer);
+    await reg.reconcileAutoSwitches();
+    const { subscribedAddresses, previousAddress, autoSwitch } = reg.view().slots.find((s) => s.code === 'books')!.subscription!;
+    return { followed: [...followed], subscribedAddresses, previousAddress, autoSwitch };
+  };
+  const switched = { followed: ['sci-b.bso', 'sci-b.bso/2'], subscribedAddresses: ['sci-b.bso'], previousAddress: 'sci-a.bso', autoSwitch: true };
+  assert.deepEqual(await switching(() => {}), switched);
+  // The other tab made the same switch. Going back still leads to the community from before it.
+  const same = await switching((other) => other.importSnapshot('built-in', newer));
+  assert.deepEqual({ ...same, followed: undefined }, { ...switched, followed: undefined });
+  assert.ok(same.followed.includes('sci-b.bso'));
+  // There the reader turned it off, or chose for themselves.
+  const stays = { followed: ['sci-a.bso'], subscribedAddresses: ['sci-a.bso'], previousAddress: undefined };
+  assert.deepEqual(await switching((other) => other.setAutoSwitch('built-in', 'books', false)), { ...stays, autoSwitch: false });
+  // Lists that they already had from there stay.
+  const had = await switching((other) => other.setAutoSwitch('built-in', 'books', false), ['sci-b.bso/2', 'sci-b.bso/old']);
+  assert.deepEqual(had, { ...stays, followed: ['sci-a.bso', 'sci-b.bso/2', 'sci-b.bso/old'], autoSwitch: false });
+  const kept = await switching((other) => {
+    other.setAutoSwitch('built-in', 'books', false);
+    other.importSnapshot('built-in', newer);
+    other.resolveWinnerNotice('built-in', 'books', 'keep-current');
+    other.setAutoSwitch('built-in', 'books', true);
+  });
+  assert.deepEqual(kept, { ...stays, autoSwitch: true });
+  const chosen = await switching((other) => other.recordSubscription('built-in', 'books', ['sci-c.bso']));
+  assert.deepEqual(chosen, { ...stays, subscribedAddresses: ['sci-a.bso', 'sci-c.bso'], autoSwitch: true });
+});
+
+test('what another tab saved takes the place of what was loaded before', () => {
+  const [reg, other] = [0, 1].map(() => new DirectoryRegistry({ save: () => {}, changed: () => {} }));
+  const fresh = other.text;
+  const communities = [{ address: 'sci-a.bso', publicKey: keyA, score: 5, addedAt: 100 }];
+  assert.ok(reg.importSnapshot('built-in', { schemaVersion: 1, revision: 9, directoryCode: 'books', communities }).ok);
+  reg.load(fresh);
+  assert.deepEqual(JSON.parse(reg.text), JSON.parse(fresh));
+});
+
+test('a switch by hand records the community that it followed, also when a newer ranking comes in meanwhile', async () => {
+  const community = (address: string, publicKey: string, score: number) => ({ address, publicKey, score, addedAt: 100 });
+  const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
+  const a = community('sci-a.bso', keyA, 5);
+  const followed = new Set(['sci-a.bso']);
+  const other = new DirectoryRegistry({ save: () => {}, changed: () => {} });
+  const reg: DirectoryRegistry = new DirectoryRegistry({
+    save: () => {},
+    sync: {
+      follow: (address) => {
+        followed.add(address);
+        other.recordSubscription('built-in', 'books', ['sci-a.bso', 'sci-d.bso']);
+        followed.add('sci-d.bso');
+        other.importSnapshot('built-in', ranking(4, community('sci-c.bso', keyC, 20), a));
+        reg.load(other.text);
+        return Promise.resolve({ followed: 1 });
+      },
+      unfollow: (address) => Promise.resolve(followed.delete(address)),
+      drop: () => {},
+    },
+    changed: () => {},
+  });
+  reg.importSnapshot('built-in', ranking(2, a));
+  reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
+  other.load(reg.text);
+  reg.importSnapshot('built-in', ranking(3, community('sci-b.bso', keyB, 10), a));
+  assert.ok(await reg.applyWinnerChoice('built-in', 'books', 'switch'));
+  const slot = reg.view().slots.find((s) => s.code === 'books')!;
+  assert.deepEqual([...followed], ['sci-b.bso']);
+  assert.deepEqual(slot.subscription?.subscribedAddresses, ['sci-b.bso']);
+  assert.equal(slot.subscription?.acknowledgedRevision, 3);
+  // The one that came in meanwhile is still to be decided on.
+  assert.ok(slot.winnerNotice);
+});
+
+test('a community that is chosen again while its lists are being removed stays', async () => {
+  const community = (address: string, publicKey: string, score: number) => ({ address, publicKey, score, addedAt: 100 });
+  const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
+  for (const how of ['by itself', 'by hand']) {
+    const followed = new Set(['sci-a.bso']);
+    const other = new DirectoryRegistry({ save: () => {}, changed: () => {} });
+    const saves: string[] = [];
+    const reg: DirectoryRegistry = new DirectoryRegistry({
+      save: (text) => void saves.push(text),
+      sync: {
+        follow: (address) => Promise.resolve(void followed.add(address)),
+        unfollow: (address) => {
+          // In another tab, which already has the switch, the reader wants both.
+          if (address === 'sci-a.bso') {
+            other.load(saves.at(-1));
+            other.recordSubscription('built-in', 'books', ['sci-a.bso']);
+            reg.load(other.text);
+          }
+          return Promise.resolve(followed.delete(address));
+        },
+        drop: () => {},
+      },
+      changed: () => {},
+    });
+    reg.importSnapshot('built-in', ranking(2, community('sci-a.bso', keyA, 5)));
+    reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
+    reg.setAutoSwitch('built-in', 'books', how === 'by itself');
+    reg.importSnapshot('built-in', ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5)));
+    if (how === 'by itself') await reg.reconcileAutoSwitches();
+    else await reg.applyWinnerChoice('built-in', 'books', 'switch');
+    assert.deepEqual(reg.view().slots.find((s) => s.code === 'books')?.subscription?.subscribedAddresses, ['sci-b.bso', 'sci-a.bso'], how);
+    assert.deepEqual([...followed].sort(), ['sci-a.bso', 'sci-b.bso'], how);
+  }
 });

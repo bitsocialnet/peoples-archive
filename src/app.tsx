@@ -337,10 +337,10 @@ function Status({ shown: { library, route, kind } }: { shown: Shown }) {
   const rest = restOf(library, kind);
   if (route === 'saved')
     return (
-      <>
+      <span className='idle'>
         <Icon name={mac ? 'mac' : 'saved'} />
         {bytes(saved.reduce((n, b) => n + (b.bytes ?? 0), 0)) + (mac ? ' on this Mac' : ' in this browser')}
-      </>
+      </span>
     );
   // The start of a big collection arrives by itself. That only matters while looking through it.
   if (catalogue && rest && !pages.has(route))
@@ -380,16 +380,16 @@ function Status({ shown: { library, route, kind } }: { shown: Shown }) {
     );
   if (catalogue && (mac || !catalogue.failed))
     return (
-      <>
+      <span className='idle'>
         <Icon name='layers' />
         {`${count(catalogue.count, only)}. Your searches stay ${mac ? 'on this Mac' : 'in this browser'}.`}
-      </>
+      </span>
     );
   return (
-    <>
+    <span className='idle'>
       <Icon name='layers' />
       {`Your searches stay ${mac ? 'on this Mac' : 'in this browser'}.`}
-    </>
+    </span>
   );
 }
 
@@ -424,7 +424,8 @@ function Page({ view, shown }: { view: string; shown: Shown }) {
   return view === 'keep' ? <Keep shown={shown} /> : <Results shown={shown} />;
 }
 
-// Who made this and what it runs on. A phone shows it at the end of a page, and larger screens at the bottom.
+// Who made this and what it runs on. A phone shows it at the end of a page. Lists of files can go on
+// without end, so there, and on larger screens, it is always at the bottom.
 function Credits() {
   const mac = useApp((s) => s.mac);
   return (

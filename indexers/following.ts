@@ -95,9 +95,13 @@ export class Following {
       this.entries = first;
     }
   }
+  // What is saved.
+  get text(): string {
+    return JSON.stringify(this.entries);
+  }
   // Whether the lists were saved too. Most changes don't wait for that.
   private async commit(): Promise<boolean> {
-    const saving = (async () => this.env.save(JSON.stringify(this.entries)))();
+    const saving = (async () => this.env.save(this.text))();
     this.env.changed();
     return saving.then(
       () => true,
@@ -172,8 +176,9 @@ export class Following {
       if (before.key !== key) this.problems.delete(before.key);
       return { ok: true, key };
     }
-    if (known) Object.assign(entry, before);
-    else this.entries = this.entries.filter((e) => e !== entry);
+    // Another tab may have saved meanwhile, and then these are no longer the same objects.
+    if (known) Object.assign(this.entry(key) ?? entry, before);
+    else this.entries = this.entries.filter((e) => e.key !== key);
     this.env.changed();
     return { ok: false, reason: 'disk' };
   }
@@ -199,14 +204,15 @@ export class Following {
     const clean = url.endsWith('/') ? url : url + '/';
     return !!this.entry('direct:' + clean);
   }
-  async followCommunity(address: string, limit = 8): Promise<{ added: number; followed: number; total: number; community: string; title: string }> {
+  // `keys` are the lists that this added.
+  async followCommunity(address: string, limit = 8): Promise<{ added: number; keys: string[]; followed: number; total: number; community: string; title: string }> {
     const offer = await this.look(address);
-    let added = 0;
+    const keys: string[] = [];
     let rebound = false;
     for (const item of offer.lists.slice(0, limit)) {
       const existing = this.entry(item.key);
       if (!existing) {
-        if (this.add(item.key)) added++;
+        if (this.add(item.key)) keys.push(item.key);
       } else if (existing.source && existing.source.community !== offer.key) {
         const offered = this.offered.get(item.key);
         if (offered) {
@@ -223,7 +229,7 @@ export class Following {
       const entry = this.entry(item.key);
       return !!entry?.on && entry.source?.community === offer.key;
     }).length;
-    return { added, followed, total: offer.lists.length, community: offer.key, title: offer.title };
+    return { added: keys.length, keys, followed, total: offer.lists.length, community: offer.key, title: offer.title };
   }
   async coverPackBytes(key: string, pack: Pack): Promise<Uint8Array<ArrayBuffer>> {
     const post = this.entry(key)?.source?.content;

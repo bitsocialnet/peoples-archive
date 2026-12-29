@@ -669,7 +669,7 @@ kbd {
   border-top: 1px solid var(--rule);
   color: var(--muted);
 }
-#footer .status {
+#footer :is(.status, .idle) {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -3777,15 +3777,37 @@ fieldset.three:not(:has(> div)) {
       padding-inline: 18px;
     }
     #footer .status {
+      flex-basis: 100%;
       white-space: normal;
     }
+    /* There is room for one line. Another comes above it while something happens, or waits for an answer. */
+    #footer .status:is(:empty, :has(.idle)),
     #footer .status:has(.link) > :is(.glyph, span) {
       display: none;
     }
-    /* A phone keeps its last line for the pages, so this is at the end of each one instead. */
-    #footer .credits,
-    #footer[data-page]:not(:has(.status .link)),
-    #footer:not(:has(.status > *)) {
+    #footer .credits {
+      flex: 1;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 12px;
+      margin: 0;
+      font-size: clamp(12px, 3.4vw, 13px);
+      :is(a, button) {
+        min-height: 24px;
+      }
+      > a:nth-child(2) {
+        display: none;
+      }
+      p {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        order: -1;
+      }
+    }
+    /* These end with the same words. */
+    #footer[data-page] .credits,
+    #footer[data-page]:not(:has(.status .link)) {
       display: none;
     }
     #results > .credits {
