@@ -365,6 +365,7 @@ const actions = {
     commit({ dialog: null });
     if (!(await bridge.me.remove())) failure();
   },
+  'own-node': () => commit({ dialog: { kind: 'own-node' } }),
   'ask-delete-profile': () => commit({ dialog: { kind: 'delete-profile' } }),
   close: closeDialog,
   settings: () => commit({ settings: true }),

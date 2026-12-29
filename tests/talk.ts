@@ -331,6 +331,46 @@ try {
       throw error;
     });
 
+    // Somebody without an account follows the guide to a node of their own.
+    const small = await program.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const ida = await visitor(small, address);
+    const guided = async () => {
+      const guide = ida.locator('#modal .own-node');
+      await press(ida, 'How that works');
+      await guide.getByText('You need a name first.').waitFor();
+      await guide.getByRole('button', { name: 'Continue without email' }).click();
+      await ida.locator('#modal input[name=name]').fill('Ida');
+      await press(ida, 'Make my name and save the key');
+      await press(ida, 'I’ve saved it');
+      await press(ida, 'Make one');
+      await press(ida, 'On your own Bitsocial node');
+      await guide.locator('select').first().selectOption('other');
+      await guide.getByText('tailscale serve --bg 9138').waitFor();
+      await shot('own-node', ida);
+      assert.equal(await ida.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      const tries = async (typed: string, answer: RegExp) => {
+        await guide.locator('input[name=own-node]').fill(typed);
+        await press(ida, 'Make my profile there');
+        await guide.locator('.error', { hasText: answer }).waitFor();
+      };
+      await tries('ws://192.168.1.20:9138/key', /isn’t a complete address/);
+      await tries(rpc.replace(/\/[^/]*$/, '/wrong'), /that you copied the whole address/);
+      await tries('ws://localhost:9/key', /Your node didn’t answer/);
+      await shot('own-node-problem', ida);
+      await guide.locator('input[name=own-node]').fill(rpc);
+      await press(ida, 'Make my profile there');
+      await ida.locator('#modal').waitFor({ state: 'hidden', timeout: 60_000 });
+      await ida.getByText('Your own Bitsocial node keeps it online.').waitFor();
+      await ida.getByText(/^Joined /).waitFor();
+      await shot('own-node-done', ida);
+      step('Made a profile on a node of their own with the guide, after three wrong addresses');
+    };
+    await guided().catch(async (error: unknown) => {
+      await shot('failed-own-node', ida);
+      throw error;
+    });
+    await small.close();
+
     // The Mac app takes the key as its profile, and writes under the same name.
     const profile = join(temp, 'mac');
     const folder = join(temp, 'catalogue');

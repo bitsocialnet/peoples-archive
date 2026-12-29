@@ -2866,6 +2866,9 @@ button.share:hover span {
   display: grid;
   gap: 14px;
   margin: 14px 0 12px;
+  li {
+    display: block;
+  }
   .hint {
     margin-top: 4px;
   }
@@ -3233,6 +3236,55 @@ button.share:hover span {
   user-select: text;
   font: 12px/1.48 var(--mono);
   overflow-wrap: anywhere;
+}
+
+/* The guide to a node of one's own */
+.own-node {
+  .which-node {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    #modal & label {
+      display: block;
+      flex: 1 1 200px;
+    }
+  }
+  ol {
+    padding-left: 22px;
+    list-style: decimal;
+  }
+  li {
+    margin-bottom: 20px;
+  }
+  li::marker {
+    font-weight: 600;
+  }
+  h3 {
+    font: 600 16px/1.35 var(--sans);
+  }
+  #modal & li p {
+    margin: 4px 0 8px;
+  }
+}
+.command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  code {
+    min-width: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
 }
 
 /* The name that somebody writes under, and what a community asks */

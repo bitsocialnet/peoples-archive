@@ -152,7 +152,10 @@ export function FaqPage() {
         <p>
           Bitsocial Forge, a company, runs the account service that is set at first. It keeps your email, your profile, and your key locked with your password. It can’t
           write as you or change what you wrote, but it could close your account. Save a copy of your key and that isn’t the end: with it you can write under the same
-          name, and move your profile to your own Mac or server. You can also pick another account service when you sign up.
+          name, and move your profile to your own Mac or server. You can also pick another account service when you sign up.{' '}
+          <Act className='link' on='own-node'>
+            How to run your own profile
+          </Act>
         </p>
       ),
     },

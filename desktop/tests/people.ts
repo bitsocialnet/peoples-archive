@@ -122,7 +122,7 @@ try {
 
   // The friend is away. This Mac has their profile, and passes it on.
   await other.off();
-  await mac(async ({ page }) => {
+  await mac(async ({ page, capture }) => {
     await page.locator('#me', { hasText: 'Ada' }).click();
     await page.locator('#following h3', { hasText: 'Grace' }).waitFor();
     await page.locator('#node', { hasText: 'Running.' }).waitFor({ timeout: 60_000 });
@@ -174,12 +174,30 @@ try {
     await page.locator('#following').waitFor({ state: 'detached' });
     await page.locator('#notes').getByRole('button', { name: 'Delete', exact: true }).click();
     await page.locator('#notes .notes').waitFor({ state: 'detached' });
+
+    // With the guide, to a node of one's own. A wrong address leaves the profile where it is.
+    const always = await serverOn(stranger);
+    await press(page, 'Move it');
+    await press(page, 'On your own Bitsocial node');
+    const node = page.locator('#modal input[name=own-node]');
+    await node.fill(always.rpc.replace(/\/[^/]*$/, '/wrong'));
+    await press(page, 'Move my profile there');
+    await page.locator('#modal .error', { hasText: 'the key at the end of the address is wrong' }).waitFor();
+    assert.equal(saved().own?.key, mine);
+    await capture('people-own-node');
+    await node.fill(always.rpc);
+    await press(page, 'Move my profile there');
+    await page.locator('#modal').waitFor({ state: 'hidden', timeout: 90_000 });
+    await page.getByText('Your own Bitsocial node keeps it online.').waitFor();
+    assert.match((await stranger.host.look(mine)).about, /Mostly the 1830s/);
+    step('Moved it from the Mac to a node of its own');
     await press(page, 'Delete it');
     await page.locator('#modal').getByRole('button', { name: 'Delete profile' }).click();
     await page.getByText('You have no public profile yet.').waitFor({ timeout: 60_000 });
     assert.equal(me().key, mine, 'the name and its key stay');
     await page.locator('#node', { hasText: 'Off.' }).waitFor();
     step('Deleted, and the node is off');
+    await always.off();
     await stranger.off();
   });
 } finally {

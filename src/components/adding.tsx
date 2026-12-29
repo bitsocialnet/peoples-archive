@@ -621,7 +621,12 @@ function ConnectionForm({ now }: { now: Connections }) {
           onChange={({ target }) => setText({ ...text, node: target.value })}
         />
       </label>
-      <p className='hint'>The app then asks only your node, and none of the servers above that find communities.</p>
+      <p className='hint'>
+        The app then asks only your node, and none of the servers above that find communities. It can also keep your profile online.{' '}
+        <Act className='link' on='own-node'>
+          How to run one
+        </Act>
+      </p>
       {wrong.length > 0 && (
         <p className='error' role='alert'>
           {`Check this address: ${wrong[0]}`}

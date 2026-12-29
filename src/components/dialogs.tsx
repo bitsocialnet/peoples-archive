@@ -14,6 +14,7 @@ import { AddDirectorySourceDialog, ImportSnapshotDialog, VoteSlotDialog } from '
 import { AddCollection, AddCommunity, ConnectionSettings, DropList } from './adding.tsx';
 import { Fact } from './sources.tsx';
 import { Icon } from './graphics.tsx';
+import { OwnNode } from './own-node.tsx';
 import { DeleteProfile } from './people.tsx';
 import { ReportBook, ShareCollection, isAway } from './sharing.tsx';
 import { Questions, TakeBack } from './talk.tsx';
@@ -254,6 +255,7 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'import-snapshot') return { title: 'Import a snapshot', body: <ImportSnapshotDialog sourceId={content.sourceId} /> };
   if (content.kind === 'vote-slot') return { title: 'Vote', body: <VoteSlotDialog sourceId={content.sourceId} code={content.code} library={library} /> };
   if (content.kind === 'connections') return { title: 'Connections', body: <ConnectionSettings /> };
+  if (content.kind === 'own-node') return { title: 'Run your own profile', body: <OwnNode library={library} /> };
   if (content.kind === 'delete-profile') return { title: 'Delete your profile?', body: <DeleteProfile /> };
   if (content.kind === 'remove') return { title: 'Remove this file?', body: <Remove book={content.book} /> };
   if (content.kind === 'connection')

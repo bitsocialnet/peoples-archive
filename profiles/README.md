@@ -62,9 +62,65 @@ The app itself used about 640 MB with its window open and the whole catalogue lo
 
 **A busy profile on the public network will use more data.** We have not measured one. The program for the node adds 71 MB to the app.
 
-## On your own server
+## On your own node
 
-Run a [Bitsocial node](https://github.com/bitsocialnet/bitsocial-cli) on a computer that is always on. Put its address in **Settings → Change connections**, then choose **On your own Bitsocial node** on your profile page. This works in the web app too. The profile then stays online while your Mac is off, and people see the server's IP address. Its address contains the key to your node, so keep it to yourself.
+A [Bitsocial node](https://github.com/bitsocialnet/bitsocial-cli) is a free program for a computer that is always on, at home or rented. It works with the web app and the Mac app, and your profile stays online while your other devices are off. Your key stays on your device, so save a copy of it first.
+
+The app has the same steps: on your profile page, choose **Move it** or **Make one**, then **How to run one**.
+
+1. **Install it.** Get [Node.js](https://nodejs.org/en/download) 24 or newer, then:
+
+   ```sh
+   npm install -g @bitsocial/bitsocial-cli
+   ```
+
+2. **Start it.** Your profile is online for as long as this runs. If the node is not on the computer where you use the app, add `--requireAuthKey`.
+
+   ```sh
+   bitsocial daemon
+   ```
+
+3. **Let browsers in.** Run this in a second window, while the node is running. [What it does](https://github.com/bitsocialnet/bitsocial-cli/blob/master/docs/reachability.md)
+
+   ```sh
+   bitsocial reachability setup
+   ```
+
+4. **Copy its address.** This prints it. The last part is the key to your node, so don't show it to anybody.
+
+   | System | Command |
+   | --- | --- |
+   | Mac | `echo "ws://localhost:9138/$(cat ~/Library/Application\ Support/bitsocial/auth-key)"` |
+   | Linux | `echo "ws://localhost:9138/$(cat ~/.local/share/bitsocial/auth-key)"` |
+   | Windows (PowerShell) | `"ws://localhost:9138/$(Get-Content "$env:LOCALAPPDATA\bitsocial\Data\auth-key")"` |
+
+5. **Paste it** at the end of the guide in the app, and choose **Move my profile there**. The app tries the node first. If it doesn't answer, nothing moves.
+
+People who load your profile see the node's IP address. The app also asks this node, and no router, to find communities and people.
+
+### When the node is on another computer
+
+The address has to start with `wss://`, because it contains the key and `ws://` is not encrypted. The app refuses anything else. Start the node with `--requireAuthKey`, or everybody who gets through the proxy has full control of it. Then do one of these:
+
+- **Tailscale.** Only your own devices can reach the node. Install [Tailscale](https://tailscale.com/download) on both computers and run `tailscale serve --bg 9138` on the one with the node. The address is `wss://NAME.ts.net/KEY`, with the name that it prints. Tailscale is a company.
+- **Your own domain.** Point it at the server and run a proxy with a certificate, for example `caddy reverse-proxy --from node.example.org --to localhost:9138`. The address is `wss://node.example.org/KEY`. `bitsocial reachability setup` wants port 443 too. [How to share it](https://github.com/bitsocialnet/bitsocial-cli/blob/master/docs/reachability.md#choosing-a-path)
+
+### With Docker
+
+The [Docker image](https://github.com/bitsocialnet/bitsocial-cli#docker) starts again by itself when the computer does. The key is in the container:
+
+```sh
+docker exec bitsocial cat /data/bitsocial/auth-key
+```
+
+### When it doesn't work
+
+| What the app says | What to do |
+| --- | --- |
+| The node didn't answer | Check that `bitsocial daemon` is running, and copy the whole address again. Browsers also say this when the key is wrong. The browser may ask whether the site can connect to your computer, so allow it. Safari may block it. Then use another browser or the Mac app |
+| The key is wrong | Copy the whole address again. A node makes a new key if its `auth-key` file was deleted |
+| The address isn't complete | It starts with `ws://localhost`, or with `wss://` for another computer |
+| Others can't open your profile in a browser | Run `bitsocial reachability status` |
 
 ## In a browser
 

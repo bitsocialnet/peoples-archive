@@ -41,6 +41,7 @@ export type Dialog =
   | { kind: 'vote-slot'; sourceId: string; code: string }
   | { kind: 'connections' }
   | { kind: 'delete-profile' }
+  | { kind: 'own-node' }
   // Signing up or logging in. With a draft, the reader was about to send it.
   | { kind: 'me'; draft?: Draft; step?: AccountStep }
   | { kind: 'log-out' }
@@ -60,7 +61,7 @@ export function formKey(dialog: Dialog): string {
   if (dialog.kind === 'vote-slot') return `${dialog.kind} ${dialog.sourceId} ${dialog.code}`;
   if (dialog.kind === 'share-collection') return `${dialog.kind} ${dialog.list.key}`;
   if (dialog.kind === 'report-listing') return `${dialog.kind} ${dialog.book.id}`;
-  return ['me', 'add-community', 'directory-source', 'connections', 'connection'].includes(dialog.kind) ? dialog.kind : '';
+  return ['me', 'add-community', 'directory-source', 'connections', 'connection', 'own-node'].includes(dialog.kind) ? dialog.kind : '';
 }
 // What the account dialog asks for. Without one, it goes on where the reader stopped.
 export type AccountStep = 'join' | 'login' | 'second' | 'key' | 'other' | 'saved';

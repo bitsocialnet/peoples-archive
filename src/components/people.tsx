@@ -170,7 +170,10 @@ function Join({ library: { me, service } }: { library: Library }) {
         </Fact>
         <Fact label='Who runs it'>
           {service} keeps your profile online. It can’t change what you wrote, but it could turn somebody away. With a copy of your key you can move your profile to a
-          computer of your own whenever you like.
+          computer of your own whenever you like.{' '}
+          <Act className='link' on='own-node'>
+            How that works
+          </Act>
         </Fact>
       </dl>
     </>
@@ -270,16 +273,17 @@ function Place({ me }: { me: Me }) {
   const mac = useApp((s) => s.mac);
   const [open, setOpen] = useState(false);
   const [node, setNode] = useState('');
+  const dialog = useApp((s) => s.dialog);
   const { busy, failed, run } = useWork();
   const { profile, account, hosting } = me;
   useEffect(() => {
     void bridge.connections().then((connections) => setNode(connections.node));
-  }, []);
+  }, [dialog]);
   const where = profile?.where;
   const offered = (['account', 'node', ...(mac ? ['mac' as const] : [])] as const).filter((place) => place !== where);
   const about: Record<Where, string> = {
     account: account ? `${account.host} keeps it online day and night.` : 'Sign up first. Your account keeps it online day and night.',
-    node: node || where === 'node' ? 'Your own Bitsocial node keeps it online.' : 'Add the address of your node under Connections first.',
+    node: node || where === 'node' ? 'Your own Bitsocial node keeps it online.' : 'A computer of your own keeps it online, without anybody else.',
     mac: 'It runs on this Mac, and is online while the Mac is. People who load it see your IP address.',
   };
   const state =
@@ -304,6 +308,11 @@ function Place({ me }: { me: Me }) {
           {hosting === 'refused' && account && where !== 'node' && (
             <Act className='link' on='account' value='login'>
               Log in again
+            </Act>
+          )}
+          {(hosting === 'refused' || hosting === 'failed') && where === 'node' && (
+            <Act className='link' on='connections'>
+              Connections
             </Act>
           )}
           {hosting === 'failed' && (
@@ -332,12 +341,23 @@ function Place({ me }: { me: Me }) {
               <button
                 type='button'
                 className='secondary'
-                disabled={busy || hosting === 'busy' || (place === 'account' && !account) || (place === 'node' && !node)}
-                onClick={() => void run(() => bridge.me.move(place)).then((done) => done && setOpen(false))}
+                disabled={busy || hosting === 'busy' || (place === 'account' && !account)}
+                onClick={() => {
+                  // The guide asks for the address of the node, and moves it there.
+                  if (place === 'node' && !node) commit({ dialog: { kind: 'own-node' } });
+                  else void run(() => bridge.me.move(place)).then((done) => done && setOpen(false));
+                }}
               >
                 {places[place]}
               </button>
-              <p className='hint'>{about[place]}</p>
+              <p className='hint'>
+                {about[place]}{' '}
+                {place === 'node' && (
+                  <Act className='link' on='own-node'>
+                    How to run one
+                  </Act>
+                )}
+              </p>
             </li>
           ))}
         </ul>
