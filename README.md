@@ -25,7 +25,7 @@
 
 People’s Archive is an app for finding, checking and keeping files that should not disappear: **books, research, music, film, images and software.** The files come in signed **Sources**, and anyone can make and share one. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. People coordinate, discuss editions, and share sources in a decentralized **Forum** powered by [Bitsocial](https://bitsocial.net).
 
-**What works today.** The Mac app and the web app search 1.39 million public-domain books, plus every Source you add, and download from them. Both include an offline-capable web client, **About** and **FAQ** pages, **Sources** management (from links, files, torrents, or Bitsocial communities), and a **Forum** with 10 competing sections, live community browsing, general and file-linked discussions with Archive File Cards, and portable identities. The Mac app can also host your self-hosted profile. Sharing, Forum discussions, and profiles are tested on private networks so far.
+**What works today.** The Mac app and the web app search 1.39 million public-domain books, plus every Source you add, and download from them. Both include an offline-capable web client, **About** and **FAQ** pages, **Sources** management (from links, files, torrents, or Bitsocial communities), and a **Forum** with 10 competing sections, live community browsing, general and file-linked discussions with Archive File Cards, and profiles. One Bitsocial account works here and in every other Bitsocial app. Sharing, Forum discussions, accounts and profiles are tested on private networks so far.
 
 **What to expect.** Books are the only large collection yet. The other kinds start with a sample of 36 well-known files, and grow with the collections people make.
 
@@ -87,17 +87,21 @@ It works the same for any file. A post that links to an exact edition appears be
 
 Every message is signed. The app checks the signature and shows part of the author’s key next to the name they chose.
 
-**To write one yourself,** open the **Forum** (`#forum`) or add a community on any file’s page. The Forum organizes discussions into 10 open sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`, `/sources/`, `/preservation/`, `/requests/`, `/meta/`) where independent Bitsocial communities compete without a global moderator. You can open any community live by its `.bso` or `12D3KooW` address, start general or file-linked topics with embedded Archive File Cards, and reply in flat chronological threads. In a browser, your first post makes a local cryptographic key saved to a file (no email, no account). The Mac app writes under your profile’s name and can import keys created in a browser.
+**To write one yourself,** open the **Forum** (`#forum`) or add a community on any file’s page. The Forum organizes discussions into 10 open sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`, `/sources/`, `/preservation/`, `/requests/`, `/meta/`) where independent Bitsocial communities compete without a global moderator. You can open any community live by its `.bso` or `12D3KooW` address, start general or file-linked topics with embedded Archive File Cards, and reply in flat chronological threads. Your first post asks you to sign up, log in, or continue without email.
 
 The app reads a whole community at once, so it never tells anyone which file you are looking at.
 
 ## A Profile Nobody Can Take Away
 
-![The Community page in the Mac app. A test profile called Ada is writing a note, next to buttons that copy its address and save its key.](docs/readme/people.webp)
+![The profile page. A test profile called Ada has a few lines of introduction, the date it was made and two notes. Below are the messages it wrote in the Forum.](docs/readme/people.webp)
 
-In the Mac app, **Forum → Your identity** makes a profile that runs on your own computer: a name, a few lines and short notes. There is no email, no account and no company behind it. Searching, downloading and reading never need one.
+**Profile** is above Settings in the menu. It has your name, a picture, a few lines about you, the date you joined, your notes and what you wrote in the Forum. You need one to write, never to search, read or download.
 
-You don't have to stay online. People who follow you keep your last version and pass it on, and every profile shows when it was last online. Before you make one, the app explains what others can see, including your IP address, and how to show less. The [profile guide](profiles/README.md) covers what the node uses, running it on your own server, and what does not work yet.
+**Sign up** makes a Bitsocial account with an email and a password. It works in every Bitsocial app, so if you have one from another app, log in with it. Your key is made on your device and stored locked with your password. The service never gets the password or the open key.
+
+[Bitsocial Forge](https://bitsocialforge.com), a company, runs that service by default. It can't change what you wrote, but it could turn you away. **So keep a copy of your key.** With it you can move your profile to your own Bitsocial node or your Mac, and keep your name, your address and your followers. You can also name another account service, or choose **Continue without email** and use only the key.
+
+People who follow you in the Mac app keep your last version and pass it on, also while your computer is off. The app says what others can see, including your IP address, and how to show less. The [profile guide](profiles/README.md) covers all of it, and what does not work yet.
 
 ## Keep It Alive
 
@@ -156,7 +160,7 @@ corepack yarn start
 
 This opens `https://peoples-archive.localhost`. The 100,000 most used books load first, about 7 MB, and you can load the rest from the bottom of the page. The search runs inside the browser, so nobody else sees it.
 
-It has the same pages, layouts, themes and settings as the Mac app, and you can write about files in it. It cannot host a profile and has no trial.
+It has the same pages, layouts, themes and settings as the Mac app, and you can write about files in it. It has no trial, and cannot run a profile by itself: that takes an account, your own node, or the Mac app.
 
 **Read** and **Download** get a file from other people over [WebTorrent](https://webtorrent.io), or from archive.org when none of them has it. The file is checked against the torrent in the catalogue, then kept in the browser. You can read text and PDF, play recordings and films and look at pictures there, also offline, and save any format as a file. You share it for as long as the page stays open, if you choose to.
 
@@ -201,6 +205,7 @@ You can replay two of them in a browser without installing anything. Download [c
 ## What Is Missing
 
 - **A public community.** Someone has to run the first one, on a computer that stays on. Sharing sources, Forum discussions and profiles are tested on private networks only.
+- **Accounts for everyone.** Sign-up is built, but the service behind it is not open to the public yet. Until then, **Continue without email** works.
 - **Populated Forum sections.** The 10 BSIP-19 Forum sections (`/books/` through `/meta/`) and BSIP-18 voting are built into the Forum UI; rankings populate once the first public candidate communities launch and the pass contract is [deployed](research/proposals.md#3-the-peoples-archive-pass).
 - **Seeders.** Browsers can't connect to most home computers. A few people with servers have to run a [seeder](profiles/README.md#in-a-browser).
 - **Large collections of the other kinds.** Research, music, film, images and software have 36 files between them. Anyone can make a collection, and we only list public-domain ones ourselves.
@@ -221,7 +226,7 @@ People’s Archive is software, like a BitTorrent client. Whether you may share 
 
 ### Do I need an account, a wallet or a token?
 
-No. Searching, downloading and reading need none of them. Writing or having a profile needs no account either: it takes a key that you make and keep.
+No. Searching, downloading and reading need none of them. To write, you sign up with an email, or continue without one and keep a key yourself. A wallet is only for the [Curator Pass](research/proposals.md#3-the-peoples-archive-pass), which votes on the Forum's sections and is not on sale yet.
 
 ### Can it be taken down?
 
@@ -229,7 +234,7 @@ Parts of it can. A website or its domain can be taken, a community can remove a 
 
 ### Can other people see what I open?
 
-Search stays on your computer. Downloading or sharing over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for files and covers, which shows it what you look at. You can hide covers. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add a community or open a profile, the servers that look it up see your IP address and what you asked for. The computers that carry a message you write see your IP address too. In the trial, every peer is on your own Mac.
+Search stays on your computer. Downloading or sharing over BitTorrent shows your IP address to other peers, as in any BitTorrent client. The app also contacts archive.org for files and covers, which shows it what you look at. You can hide covers. The web app also contacts two WebTorrent trackers, and a Google server that tells your browser its public address. When you add a community or open a profile, the servers that look it up see your IP address and what you asked for. A profile's picture is on a site that its owner chose, which sees it as well. The computers that carry a message you write see your IP address too. In the trial, every peer is on your own Mac.
 
 ## Development
 
@@ -238,7 +243,7 @@ Search stays on your computer. Downloading or sharing over BitTorrent shows your
 | [catalogue](catalogue/README.md) | The Internet Archive, Project Gutenberg and highlights collections, the `catalogue/4` format, and importers for lists that libraries publish |
 | [directories](directories/) | Topics: BSIP-19 directory slots, sources for them, and BSIP-18 `CPASS` voting |
 | [indexers](indexers/README.md) | The tool and guide for sharing, copying and continuing a collection, and how the apps read one. The code calls whoever shares one an indexer |
-| [profiles](profiles/README.md) | Profiles that people host themselves |
+| [profiles](profiles/README.md) | Profiles, with an account, on somebody's own node or on their Mac |
 | [talk](talk/) | Messages about files: which file one is about, the key that people write with, and sending them |
 | [src](src/) | The interface, shared by the Mac app and the web app |
 | [desktop](desktop/README.md) | The Mac app: Bitsocial discovery, BitTorrent workers, private trial and tests |

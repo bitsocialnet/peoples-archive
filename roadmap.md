@@ -4,9 +4,11 @@ What the first public version contains, what is built, and what each part waits 
 
 Last reviewed December 29, 2026.
 
-**Launch means `peoples-archive.org` and the Mac app together, with the full Sources + Bitsocial Forum social layer ready on day one.** Anyone can search, download, read, browse independent communities, and discuss works without an account. People with the Mac app can also host a profile of their own, with no email and no company. See [research/annas-blog-and-lessons.md](research/annas-blog-and-lessons.md) for the historical lessons behind these decisions.
+**Launch means `peoples-archive.org` and the Mac app together, with the full Sources + Bitsocial Forum social layer ready on day one.** Anyone can search, download, read, browse independent communities, and discuss works. Reading never needs an account. Writing takes a Bitsocial account, or a key that somebody keeps themselves. See [research/annas-blog-and-lessons.md](research/annas-blog-and-lessons.md) for the historical lessons behind these decisions.
 
-**This project does not depend on Bitsocial Forge.** Forge is a company and has to comply with takedowns. None of its services is used here, not even as a default, and nothing we set up for this project runs on its servers or accounts.
+**The library does not depend on Bitsocial Forge.** Forge is a company and has to comply with takedowns. It has no part in catalogues, search, files, sources or communities, and none of that runs on its servers or accounts.
+
+**Accounts are the one exception, and only as a default.** Since December 29, 2026, sign-up offers the Bitsocial account that every Bitsocial app shares, which Forge runs. Forge could turn somebody away, so nothing may need it: anyone can keep a copy of their key, pick another account service, move their profile to their own node or Mac, or write without an account.
 
 ## In the launch version
 
@@ -24,13 +26,14 @@ Last reviewed December 29, 2026.
 | Downloads and sharing | PDF, plain text, EPUB, DjVu, MOBI, comics and more, from readers or from archive.org | **Built** in both apps. Not yet tested with outside readers | |
 | Covers | Linked from archive.org, with a designed one when there is none | **Built.** No picture is stored in this project | |
 | Works offline, and can be copied | Install the web app, save the whole site, host a mirror | **Built.** [Mirror guide](MIRROR.md) | A domain, and publishing |
-| Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | A page that runs on its owner's Mac or server. Followers keep it online | **Built** in the Mac app, and [readable in browsers](profiles/README.md). Tested on a private network | A first test on the public network, which needs Tom's approval |
+| Bitsocial accounts ([BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md)) | Email and password, once for every Bitsocial app. The key is made on the device and stored locked with the password. **Profile** is above Settings in the menu, and next to it at the top | **Built** in both apps, with [`@bitsocial/account-client`](https://www.npmjs.com/package/@bitsocial/account-client). Tested against a stand-in service with a real node | Forge RPC opening to the public, and `peoples-archive.org` on the list of its sign-up check |
+| Profiles ([BSIP-14](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md)) | A page with a name, a picture, a few lines, the date somebody joined, and notes. It runs with their account, on their own node or on their Mac, and can move between them. Followers keep it online | **Built** in [both apps](profiles/README.md). Tested on a private network. Posts are not copied to the profile yet, which BSIP-14 allows | A first test on the public network, which needs Tom's approval |
 | Background use | Start at login and keep running, only if the reader turns it on | **Built** | |
 | Pages hosted at home, in browsers | Seeders with a public address pass them on | Software exists. [How it works](profiles/README.md#in-a-browser) | Several people who run a seeder, none of them on Forge servers |
 | Writing about books | Messages and replies on a book's page, in any community that the reader adds | **Built** in both apps. Tested on a private network, in the engines of Chrome, Safari and Firefox | The first public community |
-| A name in the web app | A key that the person makes on their first message, and keeps in a file. The Mac app can turn it into a profile | **Built** | |
-| Decentralized Forum (`#forum`, [BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | 10 open sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`, `/sources/`, `/preservation/`, `/requests/`, `/meta/`) where independent Bitsocial communities compete with no global admin; live community browsing (`#forum/c/<addr>`), canonical thread links (`#forum/c/<addr>/t/<cid>`), general & file-linked topics, flairs, two-way Archive File Cards, top-3 Source merging, change-of-winner notices, and integrated Identity tab | **Built** in both apps, with shipped local sections, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities for the 10 sections before deploying `peoples-archive.org` |
-| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 `Ballot` signing, and live `@bitsocial/pubsub-voting` gossipsub tallies & nominations over the Bitsocial node | **Built** in both apps, with **Vote** shown only once a pass contract is set (configurable contract/RPC for testnet/mainnet; verified in two-peer pubsub tests) | Tom deploys the MintPass `CPASS` contract (see [proposals.md](research/proposals.md#3-the-peoples-archive-pass)), adds a mint page, and finalizes BSIP-19 tally rules (Decision 4) |
+| Writing without an account | **Continue without email** makes a key and saves it in a file. The same key works in both apps, and can get an account later | **Built** in both apps | |
+| Decentralized Forum (`#forum`, [BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | 10 open sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`, `/sources/`, `/preservation/`, `/requests/`, `/meta/`) where independent Bitsocial communities compete with no global admin; live community browsing (`#forum/c/<addr>`), canonical thread links (`#forum/c/<addr>/t/<cid>`), general & file-linked topics, flairs, two-way Archive File Cards, top-3 Source merging, change-of-winner notices, and a page about the Curator Pass | **Built** in both apps, with shipped local sections, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities for the 10 sections before deploying `peoples-archive.org` |
+| Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 `Ballot` signing, and live `@bitsocial/pubsub-voting` gossipsub tallies & nominations over the Bitsocial node | **Built** in both apps, shown at the top of the Forum, on the profile page and in a Forum tab of its own. **Vote** works once a pass contract is set (configurable contract/RPC for testnet/mainnet; verified in two-peer pubsub tests) | Tom deploys the MintPass `CPASS` contract (see [proposals.md](research/proposals.md#3-the-peoples-archive-pass)), adds a mint page, and finalizes BSIP-19 tally rules (Decision 4) |
 | Bringing a collection back | Download a verified copy of any collection, and share it again under your own key when whoever shared it is gone (with Kubo IPFS pinning on Mac) | **Built** in both apps and `corepack yarn indexer` | |
 | Open-access catalogues & sharding | `catalogue/4` direct open-access HTTPS locators with SHA-256 & DOI search, sharded collections (`collection.json`) whose parts can be picked in **Add a collection**, and importers for Gutenberg, OPDS 1.2/2.0, OpenAlex, arXiv, and DOAB | **Built** in both apps and `corepack yarn catalogue:import` | |
 | Reports and rules | Report one book to the community that its collection came from, and a short policy for our defaults | **Report flow built** in both apps; policy waits on review | Legal advice on the policy |
@@ -41,18 +44,20 @@ Last reviewed December 29, 2026.
 ### Accounts and profiles
 
 - Searching, downloading and reading never need an account, a profile or a pass.
-- **People host their own profiles**, in the Mac app or on their own server. We run no account service.
+- **Whoever wants to write signs up with a Bitsocial account**, the same one as in every other Bitsocial app. Forge runs it by default, and people can name another service. Tom decided this on December 29, 2026. Until then the plan was to launch without email.
+- **Nobody has to use it.** A key alone is enough to write. A profile can live on somebody's own node or Mac, and move there later with the key. The app offers a copy of the key right after sign-up, because nobody can reset a forgotten password.
+- **The app says who runs the account service, and that it could turn somebody away.**
 - **No temporary profiles.** The app never makes up an identity for someone. Sharing a book works without a profile, and no name appears for it.
 - Before someone makes a profile or shares a book, the app says what others can see, including the IP address, and how to show less.
 - A profile shows when it was last online. Followers' apps keep and pass on its last version.
-- The web app cannot host a profile. It can open any.
-- **People who write from a browser make their own key there**, and save it in a file before their first message goes out. We offer no email sign-up at launch. If we add one later, someone independent of Forge runs it, and people can pick another.
+- The web app cannot run a profile by itself. It can have one on an account service or on somebody's own node, and open any.
+- A profile's picture is on a site of its owner's choice, which sees who looks at it. So only the profile itself shows it, and everywhere else people have a letter in a circle.
 
 ### Communities, directories and passes
 
 - **Each Bitsocial client has its own default communities, directories and pass**, so that groups of users don't mix too much. Any community can still be opened by its address from any client.
 - **Only the People's Archive pass counts in our directories.** It is for voting, and for posting without a captcha in communities that accept it. It never changes searching, downloading, reading, speed or the order of results.
-- **The pass pays for the work of Tom and Rinse**, through the Safe they already use for .bso fees. That Safe is theirs and not Forge's. A lawyer looks at this before anything is deployed.
+- **The pass pays for the work of Tom and Rinse**, through the Safe they already use for .bso fees. That Safe is theirs and not Forge's. A lawyer looks at this before anything is deployed. When the pass goes on sale, the app says next to the price where the money goes, with the address of the Safe.
 - The namespace uses [format 1 of BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md#format-1), with **no required dependency on `bitsocialnet/lists`**. Starter slots ship inside the app and discover nominated communities directly over live BSIP-18 (`@bitsocial/pubsub-voting`) gossipsub topics; anyone can also add third-party BSIP-19 HTTPS directory sources in-app or export static files with `corepack yarn directories:export`.
 - **The app reads lists from the first three communities in a slot, in rank order, and merges them.** Losing the winner then costs no books. A community that cannot be reached is skipped for new lists, and its last verified lists stay searchable.
 - The slot still opens one community, the winner, for reading and writing posts. Links and subscriptions name a community by its address.
@@ -92,9 +97,9 @@ Last reviewed December 29, 2026.
 ## Known limits
 
 - **Browsers can't reach most homes.** Without a seeder, a community or profile on a home computer opens in the Mac app at best, and nobody can write there from a browser. Two homes behind different routers are untested.
-- **A lost key is gone.** Whoever clears their browser's data without the file loses their name for good. The app says so before the first message.
+- **A lost key is gone.** Without an account, whoever clears their browser's data and has no copy loses their name for good. With one, a forgotten password does the same. The app says so and offers the file.
 - **Readers can't hide someone.** Only a community's moderators can take a message down.
-- **Old notes don't move to a new Mac.** pkc-js cannot export a community yet. [What else we would change there](profiles/README.md#what-works-today-and-what-needs-pkc-js).
+- **Old notes don't move** when a profile goes to another computer or service. pkc-js cannot export a community yet. [What else we would change there](profiles/README.md#what-works-today-and-what-needs-pkc-js).
 - **With archive.org offline, the Mac app can take a file from browsers only if one of them first got it from a Mac app.** BitTorrent moves whole pieces, and the first and last piece also hold bytes of other files. Browsers pass each other the file alone through [a small extension](src/web/exchange.ts), which libtorrent does not know.
 - **PDFs are slow in the browser.** archive.org lets a page read them only through a slow route, about 50 KB/s in our checks, and the web app stops at 256 MB. The Mac app has neither limit.
 - **Some formats can't be checked.** Of 219 books we looked at, every torrent had the PDF and plain text, about two in three had DjVu, and about one in 15 had EPUB. The app only offers what the torrent contains, because archive.org makes the other files on request and nothing proves they are right.
@@ -106,7 +111,8 @@ Last reviewed December 29, 2026.
 3. ~~Writing about books from the Mac app and the web app.~~ Done on December 27, 2026.
 4. ~~Directories, live BSIP-18 pass voting client, indexer takeover/mirroring, sharded OA collections, and reports.~~ Software done on December 27, 2026; waiting on `CPASS` contract deployment and legal policy review.
 5. ~~Rename Collections → Sources, full Bitsocial Forum with 10 competing sections & two-way Archive File Cards, About & FAQ pages, research archive (`annas-blog-and-lessons.md`), and privacy-sanitized Vercel Analytics (`vercel.json`).~~ Built on December 29, 2026; holding production deploy until initial Forum communities are ready.
-6. Launch first public Forum communities & Sources, deploy `peoples-archive.org` (Cloudflare DNS + Vercel), ship signed installers, legal policy, and swarm-health / “allocate space to rare torrents” preservation tools.
+6. ~~Bitsocial accounts, a profile entry in the menu, and a page for the Curator Pass.~~ Built on December 29, 2026; sign-up works once Forge RPC is public.
+7. Launch first public Forum communities & Sources, deploy `peoples-archive.org` (Cloudflare DNS + Vercel), ship signed installers, legal policy, and swarm-health / “allocate space to rare torrents” preservation tools.
 
 Announce it when a stranger can install the app or open the site, find a book, read it, make a profile and reply to someone.
 

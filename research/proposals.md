@@ -1,6 +1,6 @@
 # Proposals: posting from the web, email sign-up and the pass
 
-December 27, 2026. Tom accepted parts 1 and 2 that day, and part 1 is built. The pass's symbol and price still wait for a decision, and nothing is deployed.
+December 27, 2026. Tom accepted parts 1 and 2 that day. **On December 29 he reversed part 2:** both apps now offer the shared Bitsocial account, run by Forge by default, and part 1 is what **Continue without email** does. The pass's symbol and price still wait for a decision, and nothing is deployed.
 
 ## 1. How people post from the web app (decided)
 
@@ -23,7 +23,9 @@ This is not a temporary profile: the person makes it, names it and holds the onl
 
 **What it needs:** a browser can only reach a community through a computer with a public address, so posting needs the same helpers as [reading home-hosted communities in a browser](../profiles/README.md#in-a-browser).
 
-## 2. Whether we still need email sign-up (BSIP-26) (decided)
+## 2. Whether we still need email sign-up (BSIP-26) (reversed on December 29)
+
+What follows was the plan until then. Tom's reasons for the change: one account for every Bitsocial app is much easier for people, and profiles with a picture, a few lines and the date somebody joined matter to everyone, not only to Mac owners. Forge could turn somebody away, which he accepts because the key lets anyone take their profile elsewhere. The [current rules](../roadmap.md#accounts-and-profiles) are in the roadmap.
 
 **Not for launch.** With profiles on people's own Macs and keys in the browser, it would serve one group: people who only have a phone or a browser and want a hosted profile or a password reset by email.
 
@@ -71,7 +73,7 @@ On December 27, 2026, on a copy of MintPass at `38181a4`, on chains that existed
 
 - Canonical BSIP-18 criteria CID/topic derivation (`directories/shipped.ts`, `directories/voting.ts`), byte-identical to `@bitsocial/pubsub-voting` 0.8.3.
 - Live `@bitsocial/pubsub-voting` gossipsub sync, nomination tallying, and signed EIP-712 `Ballot` broadcasting wired into the Bitsocial node's Helia libp2p stack (`indexers/voting-node.ts`) for both the Mac app and the web app, verified with a two-peer convergence test (`directories/pubsub-voting.test.ts`).
-- In-app **Directories → Curator Pass (CPASS)** panel for configuring contract address, chain ID, and RPC URL, checking ERC-5192 pass balance, connecting an EIP-1193 wallet (`window.ethereum`), and casting/broadcasting signed votes.
+- In-app **Forum → Curator Pass** page with the price and what the pass does, and its **Technical settings** for configuring contract address, chain ID, and RPC URL, checking ERC-5192 pass balance, connecting an EIP-1193 wallet (`window.ethereum`), and casting/broadcasting signed votes.
 
 **Checklist for Tom before public `CPASS` launch (external to this repo):**
 
