@@ -22,7 +22,7 @@ import { openMe } from './me.ts';
 import { contents, entries, forget, keep, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { extras, included, isKept, keepApp, packSite, remember } from './site.ts';
-import { changeMe, openTabs, saveSetting } from './tabs.ts';
+import { booksChanged, changeMe, openTabs, saveSetting } from './tabs.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
@@ -55,7 +55,12 @@ export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named } = import.meta.env;
   const names = ['lists', 'connections', 'talk', 'me', 'directories'] as const;
   const [builtIn, others, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([included(), extras(), entries(), Promise.all(names.map(setting))]);
-  const saved = new Map<string, Entry>(all.map((entry) => [entry.book.id, entry]));
+  const saved = new Map<string, Entry>();
+  const show = (books: Entry[]) => {
+    saved.clear();
+    for (const entry of books) saved.set(entry.book.id, entry);
+  };
+  show(all ?? []);
   let job: Job | null = null;
   let transfer: AbortController | null = null;
   let listener: (view: View) => void = () => {};
@@ -136,6 +141,14 @@ export async function openLibrary(): Promise<Bridge> {
       },
     },
     me.load,
+    async () => {
+      const books = await entries();
+      if (!books) return;
+      show(books);
+      // Another tab removed the book that this one is sharing.
+      if (job?.action === 'seed' && !saved.has(itemOf(job.id))) stop();
+      update();
+    },
   );
   // The books come first.
   setTimeout(keepApp, 2000);
@@ -168,6 +181,13 @@ export async function openLibrary(): Promise<Bridge> {
         transfer = null;
         update();
       });
+    update();
+    return true;
+  };
+  const stop = (): boolean => {
+    if (!transfer || !job) return false;
+    job.phase = 'stopping';
+    transfer.abort();
     update();
     return true;
   };
@@ -371,11 +391,13 @@ export async function openLibrary(): Promise<Bridge> {
           data = downloaded.contents;
         }
         signal.throwIfAborted();
-        const next = { ...entry, files: { ...entry.files, [format]: file } };
-        await keep(next, format, data).catch(() => {
-          throw Error('disk');
-        });
-        saved.set(book.id, next);
+        saved.set(
+          book.id,
+          await keep(entry, format, file, data).catch(() => {
+            throw Error('disk');
+          }),
+        );
+        booksChanged();
         // Ask the browser not to clear books when space runs low.
         void navigator.storage?.persist?.().catch(() => false);
         return { bytes: file.bytes, archive: file.archive, readers: file.readers };
@@ -399,13 +421,7 @@ export async function openLibrary(): Promise<Bridge> {
         return share(entry.book, files, lists.connected.trackers, report, signal);
       });
     },
-    stop: async () => {
-      if (!transfer || !job) return false;
-      job.phase = 'stopping';
-      transfer.abort();
-      update();
-      return true;
-    },
+    stop: () => Promise.resolve(stop()),
     browser: {
       // Browsers show PDFs themselves, in a window of their own.
       openItem: async (item) => {
@@ -436,7 +452,10 @@ export async function openLibrary(): Promise<Bridge> {
           () => true,
           () => false,
         );
-        if (removed) saved.delete(item);
+        if (removed) {
+          saved.delete(item);
+          booksChanged();
+        }
         if (job?.id === PUBLIC + item) job = null;
         update();
         return removed;

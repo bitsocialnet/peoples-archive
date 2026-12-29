@@ -65,6 +65,19 @@ type Archive = 'online' | 'offline' | 'altered' | 'rebuilt';
 const problems: string[] = [];
 const contexts: BrowserContext[] = [];
 const browser = await chromium.launch({ channel: 'chrome' });
+async function tab(context: BrowserContext): Promise<Page> {
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('console', (message) => {
+    // Chrome reports each address that the stand-in refuses.
+    // This site doesn’t come with the suggested lists either.
+    if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text()) && !/\/(?:gutenberg|highlights)\/manifest\.json$/.test(message.location().url))
+      problems.push(message.text());
+  });
+  await page.goto(address + '#browse');
+  return page;
+}
 async function reader(archive: Archive, prepare?: () => void): Promise<{ page: Page; asked: string[]; covers: string[] }> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, serviceWorkers: 'block' });
   contexts.push(context);
@@ -92,16 +105,7 @@ async function reader(archive: Archive, prepare?: () => void): Promise<{ page: P
     if (archive === 'rebuilt' && name.endsWith('.torrent')) body[body.length - 60] ^= 1;
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body });
   });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => {
-    // Chrome reports each address that the stand-in refuses.
-    // This site doesn’t come with the suggested lists either.
-    if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text()) && !/\/(?:gutenberg|highlights)\/manifest\.json$/.test(message.location().url))
-      problems.push(message.text());
-  });
-  await page.goto(address + '#browse');
+  const page = await tab(context);
   return { page, asked, covers };
 }
 const pick = async (page: Page, { book }: Item) => page.getByRole('button', { name: book.title }).first().click();
@@ -230,6 +234,42 @@ async function formats() {
   await last.ended;
   console.log('Formats · a comic from somebody else’s torrent · Mac app to browser to Mac app');
 }
+// Two tabs of one browser. Each has the list of saved books in memory.
+async function tabs() {
+  const { page: one } = await reader('online');
+  const two = await tab(one.context());
+  const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+  const hasBoth = async (page: Page) => {
+    for (const name of ['Open PDF', 'Save EPUB file']) await button(page, name).waitFor();
+  };
+  for (const page of [one, two]) {
+    await pick(page, rich);
+    await page.locator('.formats label', { hasText: /EPUB\)\s*293\.0 KB/ }).waitFor();
+  }
+  await one.getByRole('radio', { name: 'Pages (PDF)' }).check();
+  await two.getByRole('radio', { name: 'E-book (EPUB)' }).check();
+  await Promise.all([button(one, 'Download PDF').click(), button(two, 'Download EPUB').click()]);
+  await Promise.all([one, two].map(hasBoth));
+  await one.reload();
+  await one.locator('#nav [data-value=saved]').click();
+  await hasBoth(one);
+  console.log('Two tabs · a format each, at the same time · both saved');
+
+  // Without its files, there is nothing left to share.
+  await share(two);
+  await button(one, 'Remove').click();
+  await button(one, 'Remove file').click();
+  await two.getByText('Sharing stopped').waitFor();
+  assert.equal(await button(two, 'Open PDF').count(), 0);
+  // The PDF is gone, so it doesn’t come back with the next file.
+  await button(two, 'Download EPUB').click();
+  for (const page of [one, two]) await button(page, 'Save EPUB file').waitFor();
+  await two.reload();
+  await two.locator('#nav [data-value=saved]').click();
+  await button(two, 'Save EPUB file').waitFor();
+  assert.equal(await button(two, 'Open PDF').count(), 0);
+  console.log('Two tabs · removed in one · gone from the other');
+}
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const seconds = (since: number) => ((performance.now() - since) / 1000).toFixed(1) + ' s';
 const limit = setTimeout(() => {
@@ -350,7 +390,7 @@ async function story() {
   await three.page.getByText('Sharing stopped').waitFor();
 
   await three.page.getByRole('button', { name: 'Remove' }).click();
-  await three.page.getByRole('button', { name: 'Remove book' }).click();
+  await three.page.getByRole('button', { name: 'Remove file' }).click();
   await three.page.getByText(/^Comes from other people/).waitFor();
   await three.page.reload();
   await three.page.locator('#nav [data-value=saved]').click();
@@ -391,7 +431,15 @@ async function altered() {
   console.log('Refused · altered text from a reader · then the right one from another');
 }
 try {
-  await Promise.all([story(), formats(), covered(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other people/)]);
+  await Promise.all([
+    story(),
+    formats(),
+    tabs(),
+    covered(),
+    altered(),
+    refused('altered', /has changed this file/),
+    refused('offline', /Couldn’t get this from other people/),
+  ]);
   assert.deepEqual(problems, []);
   console.log('PASS · web downloads and sharing · nothing left this Mac');
 } catch (error) {

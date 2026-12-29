@@ -137,7 +137,7 @@ const Remove = ({ book }: { book: Book }) => (
       This deletes <b>{book.title}</b> from this browser. You can download it again while other people or archive.org offer it.
     </p>
     <Act className='primary' on='remove' value={book.item}>
-      Remove book
+      Remove file
     </Act>
   </>
 );
