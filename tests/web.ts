@@ -258,7 +258,7 @@ async function tabs() {
   // Without its files, there is nothing left to share.
   await share(two);
   await button(one, 'Remove').click();
-  await button(one, 'Remove book').click();
+  await button(one, 'Remove file').click();
   await two.getByText('Sharing stopped').waitFor();
   assert.equal(await button(two, 'Open PDF').count(), 0);
   // The PDF is gone, so it doesn’t come back with the next file.
@@ -390,7 +390,7 @@ async function story() {
   await three.page.getByText('Sharing stopped').waitFor();
 
   await three.page.getByRole('button', { name: 'Remove' }).click();
-  await three.page.getByRole('button', { name: 'Remove book' }).click();
+  await three.page.getByRole('button', { name: 'Remove file' }).click();
   await three.page.getByText(/^Comes from other people/).waitFor();
   await three.page.reload();
   await three.page.locator('#nav [data-value=saved]').click();
