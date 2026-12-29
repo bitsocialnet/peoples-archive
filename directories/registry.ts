@@ -55,6 +55,9 @@ export type DirectorySlotView = {
   description: string;
   tags: string[];
   rules: string[];
+  group?: 'media' | 'mission';
+  kind?: string;
+  suggestedFlairs?: string[];
   revision: number;
   candidates: DirectoryCandidate[];
   winner: DirectoryCandidate | null;
@@ -182,7 +185,9 @@ export class DirectoryRegistry {
         if (parsed.defaults && typeof parsed.defaults === 'object') {
           for (const [id, def] of Object.entries(parsed.defaults)) {
             try {
-              this.defaults.set(id, parseDefaults(def));
+              const parsedDef = parseDefaults(def);
+              if (id === BUILT_IN_SOURCE.id && (parsedDef.revision ?? 0) < (shippedDefaults.revision ?? 0)) continue;
+              this.defaults.set(id, parsedDef);
             } catch {}
           }
         }
@@ -620,6 +625,12 @@ export class DirectoryRegistry {
             revision: snap.revision,
           };
         }
+        const features = def.features ?? {};
+        const group = features.group === 'media' || features.group === 'mission' ? features.group : undefined;
+        const kind = typeof features.kind === 'string' ? features.kind : undefined;
+        const suggestedFlairs = Array.isArray(features.suggestedFlairs)
+          ? features.suggestedFlairs.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+          : undefined;
         slots.push({
           sourceId: source.id,
           sourceName: source.name,
@@ -629,6 +640,9 @@ export class DirectoryRegistry {
           description: def.description ?? snap?.description ?? '',
           tags: snap?.tags ?? def.tags ?? [],
           rules: def.rules ?? snap?.rules ?? [],
+          ...(group && { group }),
+          ...(kind && { kind }),
+          ...(suggestedFlairs?.length && { suggestedFlairs }),
           revision: snap?.revision ?? 0,
           candidates: ranked,
           winner,

@@ -99,7 +99,7 @@ test('BSIP-18 validates criteria, derives deterministic CIDv1 topics, checks ERC
   const contract = '0x13d41d6B8EA5C86096bb7a94C3557FCF184491b9';
   const manifest = buildCriteriaManifest(contract, 84532, true);
   const derived = await deriveDirectoryCriteria(manifest, NAMESPACE);
-  assert.equal(derived.size, 5);
+  assert.equal(derived.size, 10);
   const books = derived.get('books')!;
   assert.ok(books.cid.startsWith('bafyrei'));
   assert.equal(books.topic, `bitsocial-votes/${books.cid}`);

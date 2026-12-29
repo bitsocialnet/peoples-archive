@@ -1,7 +1,7 @@
-// Shipped offline copy of the People's Archive BSIP-19 directory slots and
+// Shipped offline copy of the People's Archive BSIP-19 forum sections and
 // Curator Pass (CPASS) BSIP-18 voting configuration.
 //
-// No central GitHub repository is required: slots work offline and resolve live
+// No central server or repository is required: sections work offline and resolve live
 // via BSIP-18 pubsub voting once CPASS is deployed, or from any user-added
 // BSIP-19 HTTPS source or Bitsocial community snapshot.
 import type { DirectoryDefaultsFile, DirectorySnapshot } from './format.ts';
@@ -23,66 +23,118 @@ export const CURATOR_PASS = {
   docsUrl: 'https://github.com/bitsocialnet/mintpass',
 } as const;
 
-const SHIPPED_AT = 1798329600; // 2026-12-27T00:00:00Z
+const SHIPPED_AT = 1798502400; // 2026-12-29T00:00:00Z
 
 export const shippedDefaults: DirectoryDefaultsFile = {
   schemaVersion: 1,
-  revision: 1,
-  title: 'People’s Archive Directory Defaults',
+  revision: 2,
+  title: 'People’s Archive Forum Sections',
   description:
-    'BSIP-19 directory slots for People’s Archive. Each slot merges book lists from its top three ranked communities while opening the #1 winner for discussions.',
+    'BSIP-19 sections for People’s Archive. Independent Bitsocial communities compete for each section without a global administrator; the top three feed Sources while the leading community anchors discussions.',
   createdAt: SHIPPED_AT,
   updatedAt: SHIPPED_AT,
   directories: {
     books: {
       directoryCode: 'books',
       title: '/books/ - Books & Literature',
-      description: 'General books, classic literature, public-domain editions, and multi-subject library catalogues.',
-      tags: ['books', 'literature', 'public-domain', 'ebooks'],
-      features: { uiType: 'books', safeForWork: true },
+      description: 'Books, textbooks, manuals, literature, edition notes, and public-domain catalogues.',
+      tags: ['books', 'literature', 'textbooks', 'ebooks'],
+      features: { group: 'media', kind: 'book', suggestedFlairs: ['Edition', 'Discussion', 'Source', 'Correction', 'Request'], safeForWork: true },
       rules: [
-        'Post signed peoples-archive/index/2 book lists or discussions linked to specific editions.',
+        'Share verified sources, reading discussions, and edition corrections linked to specific works when possible.',
         'Declare accurate publication years, language codes, and redistribution rights.',
-        'Respect withdrawals and report misdated or broken listings cleanly.',
+        'Report misdated, corrupted, or broken listings clearly.',
       ],
     },
-    textbooks: {
-      directoryCode: 'textbooks',
-      title: '/textbooks/ - Textbooks & Courses',
-      description: 'Open textbooks, university course materials, OpenStax editions, and educational collections.',
-      tags: ['textbooks', 'education', 'openstax', 'courses'],
-      features: { uiType: 'books', safeForWork: true },
-      rules: ['Focus on open-access textbooks, syllabi, and educational works.', 'Keep edition numbers and errata clearly noted in discussions.'],
-    },
-    papers: {
-      directoryCode: 'papers',
-      title: '/papers/ - Academic Papers & Preprints',
-      description: 'Open-access scholarly papers, arXiv preprints, OpenAlex open-access shards, and research archives.',
-      tags: ['papers', 'preprints', 'arxiv', 'openalex', 'science'],
-      features: { uiType: 'books', safeForWork: true },
+    research: {
+      directoryCode: 'research',
+      title: '/research/ - Papers & Research',
+      description: 'Scholarly papers, preprints, open-access journals, theses, and scientific datasets.',
+      tags: ['papers', 'preprints', 'research', 'science', 'doi'],
+      features: { group: 'media', kind: 'paper', suggestedFlairs: ['Paper', 'Preprint', 'Dataset', 'Correction', 'Request'], safeForWork: true },
       rules: ['Include DOIs or canonical preprint identifiers whenever available.', 'Distinguish preprints from peer-reviewed versions of record.'],
     },
-    comics: {
-      directoryCode: 'comics',
-      title: '/comics/ - Comics, Zines & Periodicals',
-      description: 'Public-domain comics, newspaper strips, independent zines, and illustrated periodicals in CBZ/CBR/PDF.',
-      tags: ['comics', 'zines', 'periodicals', 'illustrated'],
-      features: { uiType: 'books', safeForWork: true },
-      rules: ['List volume and issue numbers consistently so editions group cleanly.', 'State scan provenance and missing pages in edition discussions.'],
+    music: {
+      directoryCode: 'music',
+      title: '/music/ - Music & Audio',
+      description: 'Recordings, albums, concerts, oral history, lectures, and public-domain audiobooks.',
+      tags: ['music', 'audio', 'audiobooks', 'recordings'],
+      features: { group: 'media', kind: 'audio', suggestedFlairs: ['Recording', 'Audiobook', 'Oral history', 'Seed', 'Request'], safeForWork: true },
+      rules: ['Note recording dates, performers, and audio formats accurately.', 'Prefer lossless or well-documented open audio formats for long-term archiving.'],
     },
-    reference: {
-      directoryCode: 'reference',
-      title: '/reference/ - Reference & Manuals',
-      description: 'Dictionaries, encyclopedias, technical manuals, historical primary sources, and offline reference works.',
-      tags: ['reference', 'manuals', 'dictionaries', 'history'],
-      features: { uiType: 'books', safeForWork: true },
-      rules: ['Provide exact edition dates and language tags for reference volumes.', 'Prefer verifiable open formats (EPUB, PDF, plain text, DjVu).'],
+    film: {
+      directoryCode: 'film',
+      title: '/film/ - Film & Video',
+      description: 'Films, documentaries, newsreels, recorded lectures, and archival moving images.',
+      tags: ['film', 'video', 'documentaries', 'lectures'],
+      features: { group: 'media', kind: 'video', suggestedFlairs: ['Film', 'Documentary', 'Lecture', 'Seed', 'Request'], safeForWork: true },
+      rules: [
+        'State release year, language, and whether subtitles or transcripts are included.',
+        'Keep restoration and transfer notes clearly documented in edition discussions.',
+      ],
+    },
+    images: {
+      directoryCode: 'images',
+      title: '/images/ - Comics, Art & Images',
+      description: 'Comics, zines, periodicals, maps, historical scans, photography, and artwork.',
+      tags: ['comics', 'zines', 'art', 'maps', 'scans'],
+      features: { group: 'media', kind: 'image', suggestedFlairs: ['Comics', 'Zine', 'Scan', 'Map', 'Request'], safeForWork: true },
+      rules: ['List volume, issue, and page details consistently so series group cleanly.', 'Note scan provenance, resolution, or missing pages in thread discussions.'],
+    },
+    software: {
+      directoryCode: 'software',
+      title: '/software/ - Software & Data',
+      description: 'Historical software, open datasets, technical manuals, reference dumps, and tools.',
+      tags: ['software', 'datasets', 'manuals', 'reference'],
+      features: { group: 'media', kind: 'software', suggestedFlairs: ['Software', 'Dataset', 'Manual', 'Mirror', 'Request'], safeForWork: true },
+      rules: ['Include verifiable checksums, platform notes, and source code links where available.', 'Never bundle undisclosed executables or tampered installers.'],
+    },
+    sources: {
+      directoryCode: 'sources',
+      title: '/sources/ - Sources & Catalogues',
+      description: 'Announce new catalogues, release updates, static mirrors, and source handoffs.',
+      tags: ['sources', 'catalogues', 'mirrors', 'releases'],
+      features: { group: 'mission', suggestedFlairs: ['New source', 'Update', 'Mirror', 'Takeover', 'Question'], safeForWork: true },
+      rules: ['Publish signed catalogue announcements with accurate item counts and verifiable checksums.', 'Document mirror locations and update schedules clearly.'],
+    },
+    preservation: {
+      directoryCode: 'preservation',
+      title: '/preservation/ - Preservation & Seeding',
+      description: 'Coordinate backups, rescue endangered swarms, organize storage, and share archiving guides.',
+      tags: ['preservation', 'seeding', 'backups', 'bittorrent'],
+      features: { group: 'mission', suggestedFlairs: ['Endangered', 'Seeding', 'Backup', 'Guide', 'Storage'], safeForWork: true },
+      rules: [
+        'Share concrete torrent health, storage needs, and verification hashes so volunteers can act immediately.',
+        'Keep guides practical, reproducible, and free of paid-membership scams.',
+      ],
+    },
+    requests: {
+      directoryCode: 'requests',
+      title: '/requests/ - Requests & Bounties',
+      description: 'Ask for hard-to-find works, identify missing editions, and mark fulfilled finds.',
+      tags: ['requests', 'bounties', 'missing', 'editions'],
+      features: { group: 'mission', suggestedFlairs: ['Book', 'Paper', 'Media', 'Found', 'Bounty'], safeForWork: true },
+      rules: [
+        'Give exact title, author, year, language, and identifiers (ISBN, DOI, OCLC) when requesting a work.',
+        'Reply with verified links or Sources once a work is found.',
+      ],
+    },
+    meta: {
+      directoryCode: 'meta',
+      title: '/meta/ - Meta & Governance',
+      description: 'Discuss the People’s Archive app, forum sections, voting rules, and long-term direction.',
+      tags: ['meta', 'governance', 'client', 'roadmap'],
+      features: { group: 'mission', suggestedFlairs: ['Proposal', 'Section', 'Client', 'Bug', 'Idea'], safeForWork: true },
+      rules: [
+        'Keep proposals concrete and grounded in how readers and archivists actually use the software.',
+        'No global moderator speaks for everyone — argue on merits and let communities compete.',
+      ],
     },
   },
 };
 
 // Bootstrapping snapshots shipped with the app. Candidates are populated once the first
-// public communities are approved and listed in `bitsocialnet/lists` (or via a custom directory source).
+// public communities are approved and listed (or via a custom section source).
 export const shippedSnapshots: Record<string, DirectorySnapshot> = Object.fromEntries(
   Object.values(shippedDefaults.directories).map((def) => [
     def.directoryCode,
@@ -100,11 +152,11 @@ export const shippedSnapshots: Record<string, DirectorySnapshot> = Object.fromEn
   ]),
 );
 
-// Build the BSIP-18 voting criteria manifest for People's Archive directories given a deployed CPASS contract.
+// Build the BSIP-18 voting criteria manifest for People's Archive sections given a deployed CPASS contract.
 export function buildCriteriaManifest(contractAddress: string, chainId: number = CURATOR_PASS.chainId, testSuffix = false): CriteriaManifest {
   return {
     name: testSuffix ? "People's Archive directories vote (test)" : "People's Archive directories vote",
-    description: 'One BSIP-18 contest per People’s Archive directory slot, gated on the People’s Archive Curator Pass (CPASS) with one vote per holder.',
+    description: 'One BSIP-18 contest per People’s Archive forum section, gated on the People’s Archive Curator Pass (CPASS) with one vote per holder.',
     defaults: {
       voteSchema: { min: 1, max: 1 },
       maxVotesPerAddress: 1,
