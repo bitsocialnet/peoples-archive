@@ -287,7 +287,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     this.env.changed();
   }
 
-  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; suggestions: Suggestion[]; talk: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
+  view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; suggestions: Suggestion[]; talk: Message[]; topics: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
     const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct, local }): ListInfo => {
       const { ready = 0, kinds = [], complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;

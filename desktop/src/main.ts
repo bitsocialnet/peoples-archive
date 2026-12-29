@@ -100,13 +100,15 @@ async function askPeople(people: People, action: unknown, given: unknown): Promi
 }
 
 const draftIn = (given: unknown): Draft => {
-  const { community, about, title, text, parent } = (given ?? {}) as Record<string, unknown>;
+  const { community, about, title, text, flair, link, parent } = (given ?? {}) as Record<string, unknown>;
   const said = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, most) : '');
   return {
     community: said(community, 100),
-    about: said(about, 100),
+    ...(about !== undefined && { about: said(about, 100) }),
     title: said(title, 300),
     text: said(text, 8000),
+    ...(flair !== undefined && { flair: said(flair, 40) }),
+    ...(link !== undefined && { link: said(link, 500) }),
     ...(parent !== undefined && { parent: said(parent, 100) }),
   };
 };

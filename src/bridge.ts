@@ -65,8 +65,8 @@ export type IndexInfo = {
   post: string;
   available: number;
 };
-// What somebody wrote about a book. `about` has the IDs of the books. An edition
-// from a private trial is `gutenberg:` and its number.
+// What somebody wrote in a community. `about` has the IDs of cited archive files
+// (empty for general forum discussions). An edition from a private trial is `gutenberg:` and its number.
 export type Message = {
   cid: string;
   thread: string;
@@ -78,18 +78,30 @@ export type Message = {
   alias: string;
   title: string;
   text: string;
+  flair?: string;
+  link?: string;
   timestamp: number;
   // Written here, and what it still waits for.
   mine?: boolean;
   waiting?: 'community' | 'approval';
 };
-// A community where the reader reads and writes. `listed` is whether one of their lists comes from it.
+// A community where the reader reads and writes. `listed` is whether one of their sources comes from it.
 // `notes` are what to know before writing there. `at` is when it was last read, in seconds.
-export type RoomInfo = { key: string; title: string; listed: boolean; notes: string[]; rules: string[]; at: number };
+export type RoomInfo = {
+  key: string;
+  title: string;
+  description?: string;
+  flairs?: string[];
+  requireFlair?: boolean;
+  listed: boolean;
+  notes: string[];
+  rules: string[];
+  at: number;
+};
 // The name and key that the reader writes with. In a browser, `kept` is whether they have the file with their key.
 export type Me = { key: string; name: string; kept: boolean };
-// `about` is the ID of the book. With a `parent`, it is a reply to that message.
-export type Draft = { community: string; about: string; title: string; text: string; parent?: string };
+// `about` is the optional ID of a cited file. With a `parent`, it is a reply to that message.
+export type Draft = { community: string; about?: string; title: string; text: string; flair?: string; link?: string; parent?: string };
 // Communities may ask something before they take a message: a question, a picture with letters, or a page to open.
 export type Asked = { type: string; text: string };
 export type Said = { asked: Asked[] } | { cid: string; waiting: boolean } | { refused: string } | { reason: string };
@@ -158,6 +170,8 @@ export type View = {
   catalogue: CatalogueInfo | null;
   suggestions: Suggestion[];
   talk: Message[];
+  // All forum topics and replies across followed communities (both general and file-linked).
+  topics: Message[];
   // The books in the reader's lists that those messages are about.
   talked: PublicBook[];
   rooms: RoomInfo[];

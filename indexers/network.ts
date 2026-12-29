@@ -14,7 +14,7 @@ import { isProfile, toProfile } from '../profiles/profile.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Asked, Message } from '../src/bridge.ts';
 import type { Writer } from '../talk/key.ts';
-import { MAX_LETTERS, MAX_MESSAGES, messagesIn } from '../talk/messages.ts';
+import { MAX_LETTERS, MAX_MESSAGES, messagesIn, topicsIn } from '../talk/messages.ts';
 import type { Comment } from '../talk/messages.ts';
 import { isKey, isName } from './address.ts';
 import { fitOf, writingIn } from './fit.ts';
@@ -26,10 +26,22 @@ export { isKey, isName };
 
 export type Posted = { cid: string; author: string; timestamp: number; content: string };
 // `writing` is what somebody should know before they write a message here.
-export type Community = { key: string; title: string; posts: Posted[]; complete: boolean; fit: Fit; messages: Message[]; writing: string[] };
+export type Community = {
+  key: string;
+  title: string;
+  description?: string;
+  flairs?: string[];
+  requireFlair?: boolean;
+  posts: Posted[];
+  complete: boolean;
+  fit: Fit;
+  messages: Message[];
+  topics?: Message[];
+  writing: string[];
+};
 export type Standing = 'posted' | 'removed';
 // A post, or a reply when it has a `parent`. `thread` is the post that the reply belongs to.
-export type Post = { title?: string; text: string; link?: string; parent?: string; thread?: string };
+export type Post = { title?: string; text: string; link?: string; flairs?: { text: string }[]; parent?: string; thread?: string };
 // A community may ask something before it takes a post. `waiting` is for a moderator who looks at it first.
 export type Step = { asked: Asked[] } | { cid: string; author: string; timestamp: number; waiting: boolean } | { refused: string };
 
@@ -172,7 +184,9 @@ export class Network {
       let page = newest ? await fetchPage(newest) : Object.values(pages)[0];
       const found: Posted[] = [];
       const messages: Message[] = [];
+      const topics: Message[] = [];
       let letters = 0;
+      let topicLetters = 0;
       let seen = 0;
       let total = 0;
       for (; page && seen < MAX_PAGES; seen++) {
@@ -180,18 +194,54 @@ export class Network {
           const { cid, content, timestamp, author, removed, deleted } = post;
           if (removed || deleted) continue;
           total++;
+          const listCandidate = !!content && content.length <= MAX_POST && content.includes(`"${POST}"`);
+          if (listCandidate) found.push({ cid, author: author.publicKey, timestamp, content });
           if (messages.length < MAX_MESSAGES && letters < MAX_LETTERS)
             for (const message of messagesIn(post as Comment, key)) {
               messages.push(message);
               letters += message.text.length + message.title.length;
             }
-          if (!content || content.length > MAX_POST || !content.includes(`"${POST}"`)) continue;
-          found.push({ cid, author: author.publicKey, timestamp, content });
+          if ((!listCandidate || !isList(content)) && topics.length < MAX_MESSAGES && topicLetters < MAX_LETTERS)
+            for (const topic of topicsIn(post as Comment, key)) {
+              topics.push(topic);
+              topicLetters += topic.text.length + topic.title.length;
+            }
         }
         page = page.nextCid ? await fetchPage(page.nextCid) : undefined;
       }
       const fit = fitOf(community as Settings, total, found.filter((p) => isList(p.content)).length);
-      return { key, title: String(community.title ?? '').slice(0, 100), posts: found, complete: !page, fit, messages, writing: writingIn(community as Settings) };
+      const meta = community as {
+        description?: string;
+        features?: { postFlairs?: boolean; requirePostFlairs?: boolean };
+        flairs?: { post?: { text?: string }[] };
+      };
+      const flairs =
+        meta.features?.postFlairs && Array.isArray(meta.flairs?.post)
+          ? [
+              ...new Set(
+                meta.flairs.post
+                  .map((f) =>
+                    String(f?.text ?? '')
+                      .trim()
+                      .slice(0, 40),
+                  )
+                  .filter(Boolean),
+              ),
+            ].slice(0, 24)
+          : [];
+      return {
+        key,
+        title: String(community.title ?? '').slice(0, 100),
+        description: typeof meta.description === 'string' ? meta.description.trim().slice(0, 600) : '',
+        flairs,
+        requireFlair: meta.features?.requirePostFlairs === true && flairs.length > 0,
+        posts: found,
+        complete: !page,
+        fit,
+        messages,
+        topics,
+        writing: writingIn(community as Settings),
+      };
     } finally {
       stop(community);
     }
@@ -263,7 +313,7 @@ export class Network {
   private async signer(client: Client, { privateKey }: Pick<Writer, 'privateKey'>) {
     return client.createSigner({ type: 'ed25519', privateKey });
   }
-  async say(communityPublicKey: string, { title, text, link, parent, thread }: Post, by: Pick<Writer, 'name' | 'privateKey'>): Promise<Step> {
+  async say(communityPublicKey: string, { title, text, link, flairs, parent, thread }: Post, by: Pick<Writer, 'name' | 'privateKey'>): Promise<Step> {
     const client = await within(this.open());
     return this.send(
       await client.createComment({
@@ -273,6 +323,7 @@ export class Network {
         content: text,
         ...(title && { title }),
         ...(link && { link }),
+        ...(flairs?.length && { flairs }),
         ...(parent && { parentCid: parent, postCid: thread }),
       }),
     );

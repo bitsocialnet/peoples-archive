@@ -8,6 +8,7 @@ import { packFor } from '../catalogue/covers.ts';
 import { BUILT_IN, readManifest } from '../catalogue/format.ts';
 import type { Manifest, Pack } from '../catalogue/format.ts';
 import type { Listed } from '../catalogue/thread.ts';
+import type { Message } from '../src/bridge.ts';
 import type { Fit } from './fit.ts';
 import type { Asking, Community, Posted } from './network.ts';
 import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from './post.ts';
@@ -24,8 +25,20 @@ type Included = { manifest: string; base: string };
 export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
 // What the interface shows about a list that was found in a community.
 type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean };
-// `messages` is how many people wrote about a book there.
-export type Offer = { key: string; title: string; complete: boolean; fit: Fit; messages: number; lists: Found[] };
+// `messages` is how many people wrote about a file there; `topics` holds all forum posts & replies.
+export type Offer = {
+  key: string;
+  title: string;
+  description?: string;
+  flairs?: string[];
+  requireFlair?: boolean;
+  notes?: string[];
+  complete: boolean;
+  fit: Fit;
+  messages: number;
+  topics?: Message[];
+  lists: Found[];
+};
 export type Followed = {
   key: string;
   on: boolean;
@@ -244,9 +257,14 @@ export class Following {
     return {
       key: community.key,
       title: community.title,
+      description: community.description ?? '',
+      flairs: community.flairs ?? [],
+      requireFlair: community.requireFlair ?? false,
+      notes: [...(community.fit.kind === 'other' ? [community.fit.why] : []), ...community.writing],
       complete: community.complete,
       fit: community.fit,
       messages: community.messages.length,
+      topics: community.topics ?? community.messages,
       lists: candidates.map(({ key, author, timestamp, post: { name, about, created, count } }) => ({
         key,
         name,

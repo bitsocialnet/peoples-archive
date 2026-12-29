@@ -1,8 +1,8 @@
-// The communities where a reader reads and writes about books: those of their
-// lists, and those they added for this. Both apps hold one of these.
+// The communities where a reader reads and writes in the Forum and on archive items:
+// those of their Sources, and those they joined directly. Both apps hold one of these.
 //
 // A community only learns that somebody reads it. The app loads its newest posts
-// and picks out the ones about a book itself, so it never says which book.
+// and picks out item-linked messages locally, so it never leaks which item is open.
 import type { Asking, Community, Step } from '../indexers/network.ts';
 import type { Asked, Draft, Message, RoomInfo, Said } from '../src/bridge.ts';
 import { bookAt, linkOf } from './about.ts';
@@ -10,10 +10,20 @@ import type { Writer } from './key.ts';
 import { MAX_TEXT } from './messages.ts';
 
 type Room = { key: string; title: string };
-type Heard = { title: string; notes: string[]; rules: string[]; at: number; messages: Message[] };
+type Heard = {
+  title: string;
+  description?: string;
+  flairs?: string[];
+  requireFlair?: boolean;
+  notes: string[];
+  rules: string[];
+  at: number;
+  messages: Message[];
+  topics?: Message[];
+};
 type Saved = { rooms: Room[]; heard: Record<string, Heard>; mine: Message[] };
 type Env = {
-  // The communities that the reader's lists come from.
+  // The communities that the reader's sources come from.
   listed: () => Room[];
   me: () => Writer | undefined;
   // The Bitsocial connection stays open for as long as the work takes.
@@ -29,6 +39,13 @@ const SETTLED = 120;
 // Some communities check people on a page of their own, which needs to know who is asking.
 const forWhom = ({ type, text }: Asked, { key }: Writer): Asked => ({ type, text: type.startsWith('url/') ? text.replaceAll('{userAddress}', key) : text });
 const nothing = (): Saved => ({ rooms: [], heard: {}, mine: [] });
+
+function cleanHttpsLink(raw?: string): string | undefined {
+  const trimmed = (raw ?? '').trim().slice(0, 500);
+  if (!trimmed || !URL.canParse(trimmed)) return undefined;
+  const parsed = new URL(trimmed);
+  return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? trimmed : undefined;
+}
 
 export class Talk {
   private saved = nothing();
@@ -62,36 +79,67 @@ export class Talk {
     return this.saved.heard[key] ?? this.seen.get(key);
   }
 
-  view(): { rooms: RoomInfo[]; talk: Message[] } {
+  view(): { rooms: RoomInfo[]; talk: Message[]; topics: Message[] } {
     const { mine } = this.saved;
     const rooms = this.rooms.map(({ key, title, listed }): RoomInfo => {
-      const { title: now = title, notes = [], rules = [], at = 0 } = this.known(key) ?? {};
-      return { key, title: now, listed, notes, rules, at };
+      const { title: now = title, description = '', flairs = [], requireFlair = false, notes = [], rules = [], at = 0 } = this.known(key) ?? {};
+      return {
+        key,
+        title: now,
+        ...(description && { description }),
+        ...(flairs.length && { flairs }),
+        ...(requireFlair && { requireFlair }),
+        listed,
+        notes,
+        rules,
+        at,
+      };
     });
     const talk = new Map<string, Message>();
-    for (const { key } of rooms) for (const m of this.known(key)?.messages ?? []) talk.set(m.cid, m);
+    const topics = new Map<string, Message>();
+    for (const { key } of rooms) {
+      const heard = this.known(key);
+      for (const m of heard?.messages ?? []) talk.set(m.cid, m);
+      for (const t of heard?.topics ?? heard?.messages ?? []) topics.set(t.cid, t);
+    }
     for (const own of mine) {
       if (!rooms.some((room) => room.key === own.community)) continue;
       // Once the community shows it, its copy counts.
-      talk.set(own.cid, { ...(talk.get(own.cid) ?? own), mine: true });
+      if (own.about.length) talk.set(own.cid, { ...(talk.get(own.cid) ?? own), mine: true });
+      topics.set(own.cid, { ...(topics.get(own.cid) ?? own), mine: true });
     }
-    return { rooms, talk: [...talk.values()].sort((a, b) => a.timestamp - b.timestamp) };
+    return {
+      rooms,
+      talk: [...talk.values()].sort((a, b) => a.timestamp - b.timestamp),
+      topics: [...topics.values()].sort((a, b) => a.timestamp - b.timestamp),
+    };
   }
 
-  // Every time the app reads a community, for whatever reason, its messages come along.
-  hear({ key, title, messages, writing, fit }: Community): void {
+  // Every time the app reads a community, for whatever reason, its messages and forum topics come along.
+  hear({ key, title, description, flairs, requireFlair, messages, topics, writing, fit }: Community): void {
     const notes = [...(fit.kind === 'other' ? [fit.why] : []), ...writing];
-    const heard: Heard = { title, notes, rules: fit.rules, at: Math.floor(Date.now() / 1000), messages };
+    const allTopics = topics ?? messages;
+    const heard: Heard = {
+      title,
+      ...(description && { description }),
+      ...(flairs?.length && { flairs }),
+      ...(requireFlair && { requireFlair }),
+      notes,
+      rules: fit.rules,
+      at: Math.floor(Date.now() / 1000),
+      messages,
+      topics: allTopics,
+    };
     this.seen.set(key, heard);
     if (!this.rooms.some((room) => room.key === key)) return;
     this.commit({ heard: { ...this.saved.heard, [key]: heard } });
-    void this.settle(key, messages);
+    void this.settle(key, messages, allTopics);
   }
   // Something the reader wrote that the community doesn't show may be far down, or gone. Ask about that one.
-  private async settle(community: string, messages: readonly Message[]): Promise<void> {
+  private async settle(community: string, messages: readonly Message[], topics: readonly Message[]): Promise<void> {
     const old = Date.now() / 1000 - SETTLED;
     for (const { cid, timestamp, community: at } of this.saved.mine) {
-      if (at !== community || timestamp > old || messages.some((m) => m.cid === cid)) continue;
+      if (at !== community || timestamp > old || messages.some((m) => m.cid === cid) || topics.some((m) => m.cid === cid)) continue;
       const standing = await this.env.use((network) => network.standing(cid)).catch(() => undefined);
       if (standing === 'removed') this.commit({ mine: this.saved.mine.filter((m) => m.cid !== cid) });
       else if (standing === 'posted') this.commit({ mine: this.saved.mine.map((m) => (m.cid === cid ? { ...m, waiting: undefined } : m)) });
@@ -157,18 +205,45 @@ export class Talk {
     });
   }
   say(draft: Draft): Promise<Said> {
-    const { community, about, title, parent } = draft;
+    const { community, parent } = draft;
+    const about = (draft.about ?? '').trim();
+    const title = draft.title.trim().slice(0, 300);
     const text = draft.text.trim().slice(0, MAX_TEXT);
+    const flair = (draft.flair ?? '').trim().slice(0, 40);
     const by = this.env.me();
     const room = this.rooms.find(({ key }) => key === community);
-    const under = parent ? this.view().talk.find((m) => m.cid === parent && m.community === community) : undefined;
-    const link = linkOf(about);
-    if (!by || !room || !text || bookAt(link) !== about || (parent && !under)) return Promise.resolve({ reason: 'format' });
-    const post = under
-      ? { text, parent: under.cid, thread: under.thread }
-      : link.startsWith('https:')
-        ? { title: title.slice(0, 300), text, link }
-        : { title: title.slice(0, 300), text: `${text}\n\n${link}` };
+    const current = this.view();
+    const under = parent ? [...current.topics, ...current.talk].find((m) => m.cid === parent && m.community === community) : undefined;
+    if (!by || !room || !text || (parent && !under)) return Promise.resolve({ reason: 'format' });
+
+    const flairs = !under && flair ? [{ text: flair }] : undefined;
+    let post: { title?: string; text: string; link?: string; flairs?: { text: string }[]; parent?: string; thread?: string };
+    let aboutList: string[];
+    let attachedLink: string | undefined;
+
+    if (about) {
+      const link = linkOf(about);
+      if (bookAt(link) !== about) return Promise.resolve({ reason: 'format' });
+      aboutList = [about];
+      post = under
+        ? { text, parent: under.cid, thread: under.thread }
+        : link.startsWith('https:')
+          ? { title: draft.title.slice(0, 300), text, link, ...(flairs && { flairs }) }
+          : { title: draft.title.slice(0, 300), text: `${text}\n\n${link}`, ...(flairs && { flairs }) };
+      if (!under && link.startsWith('https:')) attachedLink = link;
+    } else if (under) {
+      aboutList = under.about;
+      post = { text, parent: under.cid, thread: under.thread };
+    } else {
+      if (!title) return Promise.resolve({ reason: 'format' });
+      const rawLink = (draft.link ?? '').trim();
+      const safeLink = cleanHttpsLink(rawLink);
+      if (rawLink && !safeLink) return Promise.resolve({ reason: 'format' });
+      aboutList = [];
+      attachedLink = safeLink;
+      post = { title, text, ...(safeLink && { link: safeLink }), ...(flairs && { flairs }) };
+    }
+
     return this.send(
       by,
       (network) => network.say(community, post, by),
@@ -178,11 +253,13 @@ export class Talk {
           thread: under?.thread ?? cid,
           ...(under && under.cid !== under.thread && { parent: under.cid }),
           community,
-          about: [about],
+          about: aboutList,
           author,
           alias: by.name,
-          title: under?.title ?? title,
+          title: under?.title ?? (about ? draft.title : title),
           text,
+          ...(!under && flair && { flair }),
+          ...(attachedLink && { link: attachedLink }),
           timestamp,
           waiting: waiting ? 'approval' : 'community',
         };
@@ -195,7 +272,8 @@ export class Talk {
   }
   takeBack(cid: string): Promise<Said> {
     const by = this.env.me();
-    const message = this.view().talk.find((m) => m.cid === cid);
+    const current = this.view();
+    const message = current.topics.find((m) => m.cid === cid) ?? current.talk.find((m) => m.cid === cid);
     if (!by || !message) return Promise.resolve({ reason: 'format' });
     const { community } = message;
     return this.send(
@@ -205,12 +283,21 @@ export class Talk {
         const heard = this.saved.heard[community];
         this.commit({
           mine: this.saved.mine.filter((m) => m.cid !== cid),
-          ...(heard && { heard: { ...this.saved.heard, [community]: { ...heard, messages: heard.messages.filter((m) => m.cid !== cid) } } }),
+          ...(heard && {
+            heard: {
+              ...this.saved.heard,
+              [community]: {
+                ...heard,
+                messages: heard.messages.filter((m) => m.cid !== cid),
+                ...(heard.topics && { topics: heard.topics.filter((m) => m.cid !== cid) }),
+              },
+            },
+          }),
         });
       },
     );
   }
-  // Publish an arbitrary signed post (used for indexer announcements, takeovers, and listing reports)
+  // Publish an arbitrary signed post (used for source announcements, takeovers, and listing reports)
   // through the same challenge/answer pipeline as messages.
   publishRaw(community: string, post: { title: string; text: string }, onDone?: (step: Extract<Step, { cid: string }>) => void): Promise<Said> {
     const by = this.env.me();

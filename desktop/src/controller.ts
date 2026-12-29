@@ -75,7 +75,7 @@ export class Controller {
   }
 
   view(): View {
-    const lists = this.shelf?.lists.view() ?? { lists: [], catalogue: null, suggestions: [], talk: [], talked: [], rooms: [] };
+    const lists = this.shelf?.lists.view() ?? { lists: [], catalogue: null, suggestions: [], talk: [], topics: [], talked: [], rooms: [] };
     return {
       trial: this.trial?.phase ?? 'hidden',
       status: this.status,

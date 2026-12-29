@@ -4,7 +4,7 @@ import type { Asking, Community, Step } from '../indexers/network.ts';
 import type { Draft } from '../src/bridge.ts';
 import { bookAt, linkOf, subjectOf } from './about.ts';
 import { keyFile, newPrivateKey, publicKeyOf, readKeyFile } from './key.ts';
-import { messagesIn } from './messages.ts';
+import { messagesIn, topicsIn } from './messages.ts';
 import type { Comment } from './messages.ts';
 import { Talk } from './talk.ts';
 
@@ -185,5 +185,67 @@ test('messages can be taken back, and those that a moderator removed go away', a
   await talk.takeBack('mine');
   assert.deepEqual(talk.view().talk, []);
   assert.equal(talk.leave('home'), true);
-  assert.deepEqual(talk.view(), { rooms: [], talk: [] });
+  assert.deepEqual(talk.view(), { rooms: [], talk: [], topics: [] });
+});
+
+test('general forum topics support flairs, links, replies, and take-back without touching file-linked talk', async () => {
+  const post = comment('t1', {
+    title: 'Seeding endangered science books',
+    content: 'Who has 500 GB free for the 2024 backup?',
+    flairs: [{ text: 'Seeding' }],
+    link: 'https://example.org/manifest',
+    replies: {
+      pages: {
+        new: {
+          comments: [comment('r1', { timestamp: 1100, content: 'Count me in.' })],
+        },
+      },
+    },
+  });
+  const parsed = topicsIn(post, 'home', 2000);
+  assert.deepEqual(
+    parsed.map((m) => [m.cid, m.thread, m.about, m.flair, m.link]),
+    [
+      ['t1', 't1', [], 'Seeding', 'https://example.org/manifest'],
+      ['r1', 't1', [], undefined, undefined],
+    ],
+  );
+  // General post does not appear in file-linked messagesIn.
+  assert.deepEqual(messagesIn(post, 'home', 2000), []);
+
+  const { talk, calls } = reader([
+    { cid: 'gen1', author: 'ada-key', timestamp: now, waiting: false },
+    { cid: 'gen2', author: 'ada-key', timestamp: now + 1, waiting: false },
+    { cid: 'gen1', author: 'ada-key', timestamp: now, waiting: false },
+  ]);
+  talk.hear({ ...community(), description: 'Archive discussions', flairs: ['Seeding', 'Request'] });
+  talk.join('home');
+  assert.deepEqual(await talk.say({ community: 'home', title: 'Help seed physics', text: 'Let us coordinate here.', flair: 'Seeding' }), {
+    cid: 'gen1',
+    author: 'ada-key',
+    timestamp: now,
+    waiting: false,
+  });
+  assert.equal(talk.view().talk.length, 0);
+  assert.equal(talk.view().topics.length, 1);
+  assert.equal(talk.view().topics[0].flair, 'Seeding');
+  assert.equal(talk.view().rooms[0].description, 'Archive discussions');
+  assert.deepEqual(talk.view().rooms[0].flairs, ['Seeding', 'Request']);
+
+  // Reply to the general topic without specifying `about`.
+  await talk.say({ community: 'home', title: '', text: 'I can pin 200 GB.', parent: 'gen1' });
+  assert.equal(talk.view().topics.length, 2);
+  assert.equal(talk.view().topics[1].thread, 'gen1');
+  assert.deepEqual(calls[0][2], { title: 'Help seed physics', text: 'Let us coordinate here.', flairs: [{ text: 'Seeding' }] });
+  assert.deepEqual(calls[1][2], { text: 'I can pin 200 GB.', parent: 'gen1', thread: 'gen1' });
+
+  // General topic requires a title and rejects unsafe links.
+  assert.deepEqual(await talk.say({ community: 'home', title: '  ', text: 'No title' }), { reason: 'format' });
+  assert.deepEqual(await talk.say({ community: 'home', title: 'Bad link', text: 'Body', link: 'javascript:alert(1)' }), { reason: 'format' });
+
+  await talk.takeBack('gen1');
+  assert.deepEqual(
+    talk.view().topics.map((m) => m.cid),
+    ['gen2'],
+  );
 });
