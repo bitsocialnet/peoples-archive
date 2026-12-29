@@ -332,16 +332,7 @@ export function Settings() {
   const open = useApp((s) => s.settings);
   const close = () => commit({ settings: false });
   return (
-    <Dialog
-      id='prefs'
-      aria-label='Settings'
-      open={open}
-      onClose={close}
-      // The dialog itself is only clicked outside its content.
-      onClick={({ target, currentTarget }) => {
-        if (target === currentTarget) close();
-      }}
-    >
+    <Dialog id='prefs' aria-label='Settings' open={open} onClose={close} onOutside={close}>
       <div id='prefs-content'>{open && <Preferences />}</div>
     </Dialog>
   );

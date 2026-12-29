@@ -5,6 +5,7 @@ import { getDetails, inbox, makeReport } from '../lib/bug-report';
 import { publishReport, spamOrigin, type Check, type Receipt } from '../lib/bug-report-publish';
 import { canonicalScreenshot, screenshotTypes, sitekey, uploadScreenshots, validScreenshots } from '../lib/bug-report-images';
 import { connectReporter } from '../lib/report-client';
+import { useOutside } from './dialogs.tsx';
 import './bug-report-base.css';
 import './bug-report.css';
 const labels = {
@@ -294,6 +295,8 @@ function Report({ dismiss }: { dismiss: () => void }) {
     el.showModal();
     return () => el.close();
   }, []);
+  // What was typed stays in `saved`. While it is being sent, only the button closes it.
+  const outside = useOutside(state.kind === 'edit' ? close : undefined);
   const update = (patch: Partial<Draft>) => {
     saved = { ...draft, ...patch, unconfirmed: false };
     setDraft(saved);
@@ -312,6 +315,7 @@ function Report({ dismiss }: { dismiss: () => void }) {
       ref={dialog}
       aria-labelledby='bug-title'
       className='bug-report'
+      {...outside}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation();
       }}

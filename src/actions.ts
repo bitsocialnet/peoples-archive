@@ -10,6 +10,7 @@ import { indexerFor, isBusy, isList, isPublic, kindAs, noChoices, savedCopy } fr
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
 import { app, bridge, commit, useApp, withoutCounts } from './store.ts';
 import type { AccountStep, App } from './store.ts';
+import { closeDialog } from './writing.ts';
 
 const $ = (id: string) => document.getElementById(id);
 // For steps that then move the focus or scroll in the changed page.
@@ -32,6 +33,7 @@ export function toTop(): void {
 export function go(route: Route, change: Partial<App> = {}): void {
   const { kind = '', person = '', forum = route === 'forum' ? defaultForum : app().forum } = change;
   const place = addressOf({ route, kind, person, ...(route === 'forum' && { forum }) });
+  const isElsewhere = place !== addressOf(app());
   if (!app().mac && addressOf(placeAt(location.hash)) !== place) history.pushState(null, '', place);
   toTop();
   commitNow({
@@ -45,6 +47,7 @@ export function go(route: Route, change: Partial<App> = {}): void {
     choices: noChoices,
     opened: false,
     query: '',
+    ...(isElsewhere && { kept: [] }),
     ...((route !== app().route || kind !== app().kind) && { found: withoutCounts() }),
     ...change,
   });
@@ -363,7 +366,7 @@ const actions = {
     if (!(await bridge.me.remove())) failure();
   },
   'ask-delete-profile': () => commit({ dialog: { kind: 'delete-profile' } }),
-  close: () => commit({ dialog: null }),
+  close: closeDialog,
   settings: () => commit({ settings: true }),
   'close-settings': () => commit({ settings: false }),
   'load-rest': () => {

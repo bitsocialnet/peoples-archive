@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentProps, FormEvent, ReactNode } from 'react';
+import type { ComponentProps, FormEvent, MouseEvent, ReactNode } from 'react';
 import { go } from '../actions.ts';
 import { bytes, number } from '../lib/format.ts';
 import { formatNames } from '../lib/formats.ts';
 import { isBusy, isPublic, savedCopy } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
-import { bridge, commit, useApp } from '../store.ts';
+import { bridge, finish, formKey, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
-import { giveUp } from '../writing.ts';
+import { closeDialog } from '../writing.ts';
 import { Account, DropEarlier, Forget, LogOut, accountTitle } from './account.tsx';
 import { Act } from './act.tsx';
 import { AddDirectorySourceDialog, ImportSnapshotDialog, VoteSlotDialog } from './directories.tsx';
@@ -18,8 +18,32 @@ import { DeleteProfile } from './people.tsx';
 import { ReportBook, ShareCollection, isAway } from './sharing.tsx';
 import { Questions, TakeBack } from './talk.tsx';
 
+// A click beside the dialog, and not one that only ends there after selecting some text.
+export function useOutside(close?: () => void): Pick<ComponentProps<'dialog'>, 'onPointerDown' | 'onClick'> {
+  const began = useRef(false);
+  const isOutside = ({ target, currentTarget, clientX: x, clientY: y }: MouseEvent<HTMLDialogElement>) => {
+    const { left, right, top, bottom } = currentTarget.getBoundingClientRect();
+    return target === currentTarget && (x < left || x > right || y < top || y > bottom);
+  };
+  return {
+    onPointerDown: (event) => {
+      began.current = isOutside(event);
+    },
+    onClick: (event) => {
+      if (began.current && isOutside(event)) close?.();
+      began.current = false;
+    },
+  };
+}
 // `page` tells one content from the next, which starts at the top.
-export function Dialog({ open, page, children, ...props }: { open: boolean; page?: string; children: ReactNode } & ComponentProps<'dialog'>) {
+export function Dialog({
+  open,
+  page,
+  onOutside,
+  children,
+  ...props
+}: { open: boolean; page?: string; onOutside?: () => void; children: ReactNode } & ComponentProps<'dialog'>) {
+  const outside = useOutside(onOutside);
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     if (open) dialog.current?.showModal();
@@ -29,7 +53,7 @@ export function Dialog({ open, page, children, ...props }: { open: boolean; page
     dialog.current?.scrollTo(0, 0);
   }, [open, page]);
   return (
-    <dialog ref={dialog} {...props}>
+    <dialog ref={dialog} {...outside} {...props}>
       {children}
     </dialog>
   );
@@ -163,7 +187,7 @@ function Connection({ library }: { library: Library }) {
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim();
     if (await bridge.desktop?.connect(value('directory'), value('rpc'))) {
-      commit({ dialog: null });
+      finish({ kind: 'connection' });
       go('browse');
     } else setRefused(true);
   };
@@ -247,33 +271,41 @@ function describe(content: Content, library: Library): { title: string; body: Re
     return { title: 'Couldn’t open this copy', body: <p>The browser didn’t open a new tab, or the saved file has changed. Save it as a file instead.</p> };
   return { title: 'Couldn’t open this copy', body: <p>The saved file is missing or has changed. Reopen the app and download it again.</p> };
 }
+// Leaving these by mistake would drop the message, or skip saving the key.
+const isEasyToClose = (content: Content) => content.kind !== 'asked' && !(content.kind === 'me' && content.step === 'saved');
+const idOf = (content: Content) => formKey(content) || content.kind;
 export function Modal() {
   const content = useApp((s) => s.dialog);
+  const kept = useApp((s) => s.kept);
   const library = useApp((s) => s.library);
-  const { title, body } = content && library ? describe(content, library) : {};
+  const isOpen = !!content && !!library;
+  const open = content ? idOf(content) : '';
+  // One that is opened again stays where it is, with what was typed in it.
+  const isKept = kept.some((k) => idOf(k) === open);
+  const all = content && !isKept ? [...kept, content] : kept.map((k) => (content && idOf(k) === open ? content : k));
   return (
     <Dialog
       id='modal'
-      open={!!title}
-      page={title}
-      onClose={() => {
-        if (content?.kind === 'asked') giveUp();
-        commit({ dialog: null });
-      }}
+      open={isOpen}
+      page={isOpen ? describe(content, library).title : undefined}
+      onClose={closeDialog}
+      onOutside={content && isEasyToClose(content) ? closeDialog : undefined}
     >
-      <div id='modal-content'>
-        {title && (
-          <>
-            <header>
-              <h2>{title}</h2>
-              <Act className='icon' aria-label='Close' on='close'>
-                <Icon name='close' />
-              </Act>
-            </header>
-            {body}
-          </>
-        )}
-      </div>
+      {library &&
+        all.map((one) => {
+          const { title, body } = describe(one, library);
+          return (
+            <div key={idOf(one)} className='modal-content' hidden={one !== content}>
+              <header>
+                <h2>{title}</h2>
+                <Act className='icon' aria-label='Close' on='close'>
+                  <Icon name='close' />
+                </Act>
+              </header>
+              {body}
+            </div>
+          );
+        })}
     </Dialog>
   );
 }

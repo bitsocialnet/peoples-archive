@@ -3382,7 +3382,7 @@ dialog h2 {
   margin: 10px 0 16px;
   overflow-wrap: anywhere;
 }
-#modal-content > p:last-child {
+#modal .modal-content > p:last-child {
   margin-bottom: 0;
 }
 #modal label {

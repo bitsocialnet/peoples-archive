@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import type { Draft, Said } from './bridge.ts';
 import { trackPostingFailure } from './lib/analytics/index.ts';
-import { app, bridge, commit } from './store.ts';
+import { app, bridge, commit, dismiss } from './store.ts';
 
 // By book, or by the message that a reply is for. Drafts last until the app is closed.
 type Writing = { drafts: Record<string, string>; room: string; sending: string; problem?: { key: string; text: string } };
@@ -77,9 +77,13 @@ export async function runSigned<T extends Said>(key: string, work: () => Promise
   return said;
 }
 // Closing the question means the message is not sent. It stays in its box.
-export function giveUp(): void {
+function giveUp(): void {
   if (!useWriting.getState().sending) return;
   trackPostingFailure('post_cancelled', { ...activeContext, reason: 'cancelled' });
   useWriting.setState({ sending: '' });
   void bridge.giveUp();
+}
+export function closeDialog(): void {
+  if (app().dialog?.kind === 'asked') giveUp();
+  dismiss();
 }

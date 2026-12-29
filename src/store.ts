@@ -1,4 +1,5 @@
 // The state of the interface, and the few steps between a choice and the page.
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { Format, Kind } from '../catalogue/format.ts';
 import { isFormat, kinds } from '../catalogue/format.ts';
@@ -52,6 +53,15 @@ export type Dialog =
   | { kind: 'proof'; book: Book; source: string }
   | { kind: 'share'; book: Book }
   | { kind: 'remove'; book: Book };
+// Dialogs with something to fill in. They keep it when somebody closes them, which happens by mistake.
+export function formKey(dialog: Dialog): string {
+  if (dialog.kind === 'add-collection') return `${dialog.kind} ${dialog.address}`;
+  if (dialog.kind === 'import-snapshot') return `${dialog.kind} ${dialog.sourceId}`;
+  if (dialog.kind === 'vote-slot') return `${dialog.kind} ${dialog.sourceId} ${dialog.code}`;
+  if (dialog.kind === 'share-collection') return `${dialog.kind} ${dialog.list.key}`;
+  if (dialog.kind === 'report-listing') return `${dialog.kind} ${dialog.book.id}`;
+  return ['me', 'add-community', 'directory-source', 'connections', 'connection'].includes(dialog.kind) ? dialog.kind : '';
+}
 // What the account dialog asks for. Without one, it goes on where the reader stopped.
 export type AccountStep = 'join' | 'login' | 'second' | 'key' | 'other' | 'saved';
 export type Reading = { book: Book; text: string; digest: string };
@@ -105,6 +115,8 @@ export type App = {
   dark: boolean;
   settings: boolean;
   dialog: Dialog | null;
+  // Closed before they were finished. They stay on the page, hidden, until the reader goes to another one.
+  kept: Dialog[];
   reading: Reading | null;
   finding: boolean;
 };
@@ -136,6 +148,7 @@ export const useApp = create<App>(() => ({
   dark: systemDark.matches,
   settings: false,
   dialog: null,
+  kept: [],
   reading: null,
   finding: false,
 }));
@@ -199,8 +212,38 @@ function show(state: App, scope: Scope): App {
   return { ...state, filter, selection, source, shown };
 }
 
+const without = (kept: Dialog[], dialog: Dialog) => kept.filter((k) => formKey(k) !== formKey(dialog));
+// The reader closed the dialog.
+export function dismiss(): void {
+  const { dialog, kept } = app();
+  if (!dialog) return;
+  const key = formKey(dialog);
+  commit({ dialog: null, kept: key && !finished.has(key) ? [...without(kept, dialog), dialog] : without(kept, dialog) });
+}
+// The form did what it was for, perhaps after the reader closed it.
+export function finish(form: Dialog): void {
+  const { dialog, kept } = app();
+  commit({ kept: without(kept, form), ...(dialog && formKey(dialog) === formKey(form) && { dialog: null }) });
+}
+// For a form that says it is done in its own dialog, and is empty the next time.
+const finished = new Set<string>();
+export function useFinished(form: Dialog, done: boolean): void {
+  const key = formKey(form);
+  useEffect(() => {
+    if (done) finished.add(key);
+    return () => void finished.delete(key);
+  }, [key, done]);
+}
+
+// A form that another dialog replaces is over, unless a community only asks something first.
+function keptAfter({ dialog: next, kept }: Partial<App>): Dialog[] {
+  const { dialog, kept: before } = app();
+  if (kept) return kept;
+  if (next === undefined || !dialog || !formKey(dialog) || (next && formKey(next) === formKey(dialog))) return before;
+  return next?.kind === 'asked' ? [...without(before, dialog), dialog] : without(before, dialog);
+}
 export function commit(patch: Partial<App>): void {
-  const state = { ...app(), ...patch };
+  const state = { ...app(), ...patch, kept: keptAfter(patch) };
   const { library, found } = state;
   if (!library) {
     useApp.setState(state);

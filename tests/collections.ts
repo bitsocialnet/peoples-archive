@@ -434,6 +434,37 @@ try {
   await press('Sign up or log in');
   await page.locator('#modal h2', { hasText: 'Sign up' }).waitFor();
   await plain('sign up');
+  // Closed by mistake, it keeps what was typed. Text selected past its edge doesn't close it.
+  const name = page.locator('#modal input[name=name]');
+  const beside = async () => {
+    await page.mouse.click(5, 400);
+    await page.locator('#modal').waitFor({ state: 'hidden' });
+  };
+  await name.fill('Closed by mistake');
+  await page.locator('#modal input[name=password]').fill('not a real one');
+  const box = await name.boundingBox();
+  assert(box);
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(5, 400);
+  await page.mouse.up();
+  assert(await page.locator('#modal').isVisible());
+  await beside();
+  await page.goto(baseUrl + '#profile');
+  await press('Sign up');
+  assert.equal(await name.inputValue(), '');
+  await name.fill('Ada');
+  await page.locator('#modal input[name=password]').fill('not a real one');
+  await beside();
+  await press('Sign up');
+  assert.equal(await name.inputValue(), 'Ada');
+  assert.equal(await page.locator('#modal input[name=password]').inputValue(), 'not a real one');
+  await beside();
+  await page.goto(baseUrl + '#sources');
+  await row('My old books').getByRole('button', { name: 'More about My old books' }).click();
+  await press('Share with others');
+  await press('Sign up or log in');
+  assert.equal(await name.inputValue(), '');
   await press('Continue without email');
   await page.locator('#modal input[name=name]').fill('Test Reader');
   const [keyDownload] = await Promise.all([page.waitForEvent('download'), press('Make my name and save the key')]);

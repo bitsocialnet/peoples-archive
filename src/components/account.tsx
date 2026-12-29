@@ -6,7 +6,7 @@ import { MAX_NAME } from '../../profiles/profile.ts';
 import type { Draft, Earlier, Me, Told } from '../bridge.ts';
 import type { Library } from '../lib/library.ts';
 import { checkPerson } from '../lib/person-check.ts';
-import { app, bridge, commit, useApp } from '../store.ts';
+import { app, bridge, commit, finish as finishForm, useApp } from '../store.ts';
 import type { AccountStep } from '../store.ts';
 import { send } from '../writing.ts';
 import { Act } from './act.tsx';
@@ -152,7 +152,7 @@ export function Account({ library: { me, service }, draft, step }: { library: Li
     commit({ dialog: { kind: 'me', draft, ...(next && { step: next }) } });
   };
   const finish = () => {
-    commit({ dialog: null });
+    finishForm({ kind: 'me' });
     if (draft) void send(draft);
   };
   // One thing at a time. A step that worked decides what comes next.
@@ -161,14 +161,15 @@ export function Account({ library: { me, service }, draft, step }: { library: Li
     setProblem('');
     const told = await work().catch(() => false);
     setBusy(false);
-    // The dialog may be gone by now.
-    if (app().dialog?.kind !== 'me') return;
+    // The reader may have closed the dialog by now. It doesn't open by itself.
+    const isOpen = app().dialog?.kind === 'me';
     if (told === false) return setProblem(`Your key couldn’t be saved ${place(mac)}.${mac ? '' : ' The browser may be out of space, or this may be a private window.'}`);
     if (typeof told === 'object' && 'problem' in told) {
-      if (told.problem === 'email_unverified') return show();
-      if (told.problem === 'mfa_required') return show('second');
+      if (told.problem === 'email_unverified') return isOpen && show();
+      if (told.problem === 'mfa_required') return isOpen && show('second');
       return setProblem(wentWrong(told.problem, at, mac));
     }
+    if (!isOpen) return finishForm({ kind: 'me' });
     if (typeof told === 'object' && 'replaces' in told) return show('other');
     return next();
   };

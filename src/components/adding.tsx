@@ -18,7 +18,7 @@ import { holds } from '../lib/library.ts';
 import type { Library, List } from '../lib/library.ts';
 import { defaults, isNode, isRouter, isTracker } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
-import { bridge, commit, useApp } from '../store.ts';
+import { bridge, finish, useApp, useFinished } from '../store.ts';
 import { Act } from './act.tsx';
 import { Badge, Icon } from './graphics.tsx';
 
@@ -360,6 +360,7 @@ export function AddCollection({ address, library }: { address: string; library: 
   const [busy, setBusy] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const suggested = added ? [] : library.suggestions;
+  useFinished({ kind: 'add-collection', address }, !!added);
 
   const work = async (find: () => Promise<Pending | { reason: keyof typeof problems } | undefined>) => {
     setBusy(true);
@@ -514,6 +515,7 @@ export function AddCommunity({ library }: { library: Library }) {
     setFound(await bridge.look(communityIn(typed) || typed).catch((): Looked => ({ reason: 'worker' })));
   };
   const joined = typeof found === 'object' && 'key' in found && library.rooms.some((room) => room.key === found.key);
+  useFinished({ kind: 'add-community' }, joined);
   return (
     <>
       <p>People write about files in communities that they run themselves. Paste the address of one that somebody gave you.</p>
@@ -581,7 +583,7 @@ function ConnectionForm({ now }: { now: Connections }) {
   const wrong = [...next.routers.filter((v) => !isRouter(v)), ...next.trackers.filter((v) => !isTracker(v)), ...(isNode(next.node) ? [] : [next.node])];
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!wrong.length && (await bridge.setConnections(next))) commit({ dialog: null });
+    if (!wrong.length && (await bridge.setConnections(next))) finish({ kind: 'connections' });
   };
   const field = (name: 'routers' | 'trackers') => ({
     name,

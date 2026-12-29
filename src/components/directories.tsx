@@ -9,7 +9,7 @@ import { isKey, isName } from '../../indexers/address.ts';
 import { plural, short } from '../lib/format.ts';
 import { topicName } from '../lib/library.ts';
 import type { Library } from '../lib/library.ts';
-import { bridge, commit } from '../store.ts';
+import { bridge, commit, finish, useFinished } from '../store.ts';
 import { Act } from './act.tsx';
 import { Icon } from './graphics.tsx';
 
@@ -397,7 +397,7 @@ export function AddDirectorySourceDialog() {
     setError('');
     const res = await bridge.directories.addSource({ name, namespace, baseUrl });
     setBusy(false);
-    if (res.ok) commit({ dialog: null });
+    if (res.ok) finish({ kind: 'directory-source' });
     else setError(res.reason);
   };
 
@@ -450,7 +450,7 @@ export function ImportSnapshotDialog({ sourceId }: { sourceId: string }) {
     event.preventDefault();
     setError('');
     const res = await bridge.directories.importSnapshot(sourceId, raw);
-    if (res.ok) commit({ dialog: null });
+    if (res.ok) finish({ kind: 'import-snapshot', sourceId });
     else setError(res.reason);
   };
 
@@ -493,6 +493,8 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useFinished({ kind: 'vote-slot', sourceId, code }, !!status);
 
   if (!slot) return <p>This topic is no longer here.</p>;
 

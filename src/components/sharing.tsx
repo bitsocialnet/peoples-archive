@@ -8,7 +8,7 @@ import { count as countOf } from '../lib/kinds.ts';
 import { holds } from '../lib/library.ts';
 import type { Library, List, PublicRow } from '../lib/library.ts';
 import { issues } from '../lib/project.ts';
-import { bridge, commit, useApp } from '../store.ts';
+import { bridge, commit, useApp, useFinished } from '../store.ts';
 import { runSigned } from '../writing.ts';
 import { Act } from './act.tsx';
 import { Icon } from './graphics.tsx';
@@ -55,6 +55,7 @@ export function ShareCollection({ list, library }: { list: List; library: Librar
   const [needsCopy, setNeedsCopy] = useState(false);
   const [done, setDone] = useState<{ cid: string; waiting: boolean }>();
   const back = isAway(list);
+  useFinished({ kind: 'share-collection', list }, !!done);
 
   if (!me?.kept) return <NeedName />;
   if (done)
@@ -178,6 +179,8 @@ export function ReportBook({ book, library }: { book: PublicRow; library: Librar
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+
+  useFinished({ kind: 'report-listing', book }, sent);
 
   const hasKey = !!library.me?.kept;
   const submit = async (event: FormEvent) => {
