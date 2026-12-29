@@ -247,15 +247,40 @@ try {
   // A phone with the top menu: every page can be reached, and settings stay on the first line.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => (document.documentElement.dataset.nav = 'top'));
+  const menu = async (name: string) => {
+    await page.locator('#settings:visible, #settings-top:visible').first().click();
+    await page.getByRole('radio', { name, exact: true }).check();
+    await press('Close settings');
+  };
+  await menu('Top bar');
   const line = async (id: string) => (await page.locator(id).boundingBox())!;
   const [brand, nav, settings] = [await line('#brand'), await line('#nav'), await line('#settings')];
   assert.ok(nav.x >= 0 && nav.x + nav.width <= 391, 'the pages are cut off');
   assert.ok(settings.y < brand.y + brand.height && nav.y >= brand.y + brand.height, 'the settings slipped to another line');
   await page.locator('#nav [data-value=community]').click();
   await page.getByRole('heading', { name: 'Community', exact: true }).waitFor();
-  await page.evaluate(() => (document.documentElement.dataset.nav = 'sidebar'));
+  await menu('Sidebar');
   if (wide) await page.setViewportSize(wide);
+  // The small menu opens into the big one with numbers, and back.
+  const count = page.locator('#nav [data-value=music] small');
+  assert.ok(!(await count.isVisible()));
+  await press('Bigger menu, with numbers');
+  assert.equal(await count.innerText(), '1');
+  await press('Smaller menu');
+  assert.ok(!(await count.isVisible()));
+  // The name is the only logo: large on the home page, and small everywhere else.
+  const names = page.locator('.wordmark:visible');
+  assert.equal(await names.count(), 1);
+  await press('People’s Archive, home');
+  await page.locator('.hero .wordmark').waitFor();
+  assert.equal(await names.count(), 1);
+  // A file that was opened looks like a visited link, until the app is opened again.
+  await page.locator('#nav [data-value=music]').click();
+  const rag = page.locator('#results .book', { hasText: 'Maple Leaf Rag' });
+  const colour = () => rag.locator('strong').evaluate((node) => getComputedStyle(node).color);
+  const before = await colour();
+  await rag.click();
+  assert.notEqual(await colour(), before);
   // None of it needs a name, and all of it survives a reload.
   await page.goto(baseUrl + '#collections');
   await page.reload();

@@ -160,7 +160,7 @@ async function make() {
     const notices = join(resources, 'notices');
     cpSync(join(root, 'licenses'), notices, { recursive: true });
     cpSync(join(home, 'LICENSE'), join(notices, 'GPL-3.0.txt'));
-    for (const font of ['Newsreader', 'InstrumentSans']) cpSync(join(home, 'src/fonts', font + '-OFL.txt'), join(notices, font + '-OFL.txt'));
+    cpSync(join(home, 'src/fonts/Archivo-OFL.txt'), join(notices, 'Archivo-OFL.txt'));
     const license = join(resources, 'native/python/lib/python3.11/LICENSE.txt');
     if (existsSync(license)) cpSync(license, join(notices, 'Python.txt'));
     writeFileSync(

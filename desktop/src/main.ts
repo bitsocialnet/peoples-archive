@@ -166,7 +166,7 @@ function openWindow(): void {
     height: 814,
     minWidth: 970,
     minHeight: 650,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#171012' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1420' : '#ffffff',
     show: false,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 22 },

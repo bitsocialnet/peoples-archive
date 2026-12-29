@@ -36,7 +36,7 @@ export async function tour(session: Session): Promise<void> {
   const button = buttons(page);
   const radio = (name: string) => page.getByRole('radio', { name, exact: true });
   const settings = () => menuSettings(client);
-  assert.deepEqual((await fonts(page)).sort(), ['Instrument Sans', 'Newsreader']);
+  assert.deepEqual(await fonts(page), ['Archivo']);
   assert.equal(await page.locator('#view').getAttribute('data-view'), 'covers');
   await capture('layout-covers');
 
@@ -116,7 +116,7 @@ export async function remembered({ client, page, capture }: Session): Promise<vo
   await page.getByRole('button', { name: 'Read book', exact: true }).click();
   await menuSettings(client);
   await page.getByRole('radio', { name: 'Stone', exact: true }).check();
-  assert.equal(await colour(page, 'band'), (await page.evaluate(() => document.documentElement.style.colorScheme === 'dark')) ? '#0b0b0a' : '#1a1a19');
+  assert.equal(await colour(page, 'band'), (await page.evaluate(() => document.documentElement.style.colorScheme === 'dark')) ? '#363635' : '#c8c9c7');
   await capture('reading-settings');
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#reader').isVisible());

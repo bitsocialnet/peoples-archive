@@ -184,6 +184,12 @@ function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of:
   );
 }
 
+// The name of a collection leads to its files.
+const Open = ({ value, name }: { value: string; name: string }) => (
+  <Act className='title' on='filter' value={value}>
+    {name}
+  </Act>
+);
 function Own({ list, selected, at, of }: { list: List; selected: boolean; at: number; of: number }) {
   const { key, name, status, available, count, ready, local, from } = list;
   const [facts, setFacts] = useState(false);
@@ -195,7 +201,7 @@ function Own({ list, selected, at, of }: { list: List; selected: boolean; at: nu
     <article className={available ? 'collection' : 'collection away'} data-key={key} data-selected={selected || undefined}>
       <Badge name={name} id={key} />
       <div>
-        <h2>{name}</h2>
+        <h2>{available > 0 ? <Open value={key} name={name} /> : name}</h2>
         {list.about && <p>{list.about}</p>}
         <p className='statusline'>
           {available > 0 ? (
@@ -242,7 +248,7 @@ const FromTrial = ({ indexer: i, selected }: { indexer: Trial; selected: boolean
   <article className={i.available ? 'collection' : 'collection away'} data-key={i.key} data-selected={selected || undefined}>
     <Badge name={i.name} id={i.key} />
     <div>
-      <h2>{i.name}</h2>
+      <h2>{i.available > 0 ? <Open value={i.key} name={i.name} /> : i.name}</h2>
       <p>{about[i.status]}</p>
       <p className='statusline'>
         {i.available > 0 ? (

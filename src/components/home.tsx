@@ -7,15 +7,25 @@ import { count, kindNames } from '../lib/kinds.ts';
 import { byline, heldBy, holdsAll, isPublic, kindAs, offeredBy, periodNames, publicRow, savedCopy } from '../lib/library.ts';
 import type { Book, Library, PublicRow } from '../lib/library.ts';
 import { classics as wellKnown } from '../lib/shelf.ts';
-import { bridge, commit, useApp } from '../store.ts';
+import { bridge, commit, useApp, useSeen } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
-import { Cover, Icon, Mark } from './graphics.tsx';
+import { Cover, Icon, Wordmark } from './graphics.tsx';
 import { Banner, Ways } from './keep.tsx';
 import { People, Tile } from './results.tsx';
 
 const CARDS = 8;
 
+const Card = ({ book }: { book: Book }) => (
+  <Act className='card' data-kind={kindAs(book)} data-seen={useSeen(book.id)} on='visit' value={book.id}>
+    <Cover book={book} />
+    <span>
+      <strong>{book.title}</strong>
+      <span>{byline(book)}</span>
+      {!isPublic(book) && <People count={book.sources.length} />}
+    </span>
+  </Act>
+);
 function Cards({ title, books }: { title: string; books: Book[] }) {
   if (!books.length) return null;
   return (
@@ -23,14 +33,7 @@ function Cards({ title, books }: { title: string; books: Book[] }) {
       <h2>{title}</h2>
       <div className='cards'>
         {books.map((book) => (
-          <Act key={book.id} className='card' data-kind={kindAs(book)} on='visit' value={book.id}>
-            <Cover book={book} />
-            <span>
-              <strong>{book.title}</strong>
-              <span>{byline(book)}</span>
-              {!isPublic(book) && <People count={book.sources.length} />}
-            </span>
-          </Act>
+          <Card key={book.id} book={book} />
         ))}
       </div>
     </section>
@@ -43,12 +46,10 @@ function Kinds({ library }: { library?: Library }) {
   return (
     <section>
       <h2>What are you looking for?</h2>
-      <div className='kind-cards'>
+      <div className='kind-links'>
         {kinds.map((kind, i) => (
-          <Act key={kind} className='kind-card' on='tab' value={kind}>
-            <Icon name={kindNames[kind].page} />
-            <strong>{kindNames[kind].tab}</strong>
-            <span>{held?.[i] ? count(held[i], kind) : 'None yet'}</span>
+          <Act key={kind} className='kind-link' on='tab' value={kind}>
+            <strong>{kindNames[kind].tab}</strong> <span>{`(${held?.[i] ? count(held[i], kind) : 'none yet'})`}</span>
           </Act>
         ))}
       </div>
@@ -230,42 +231,40 @@ export function Home({ shown }: { shown: Shown | null }) {
     <div className='home'>
       <Banner />
       <section className='hero'>
-        <Mark name='logo' />
-        <div>
-          <h1>An archive kept by the people who use it.</h1>
-          <p>Books, research, music, film, images and software. No company runs it. Find something, open it, and pass it on.</p>
-          {isEmpty ? (
-            <Start />
-          ) : (
-            <form
-              role='search'
-              onSubmit={(event) => {
-                event.preventDefault();
-                const query = String(new FormData(event.currentTarget).get('query') ?? '');
-                go('browse', { query });
-                if (query) search();
-              }}
-            >
-              <label className='search'>
-                <Icon name='search' />
-                <input
-                  type='search'
-                  id='home-query'
-                  name='query'
-                  aria-label='Search all files'
-                  autoComplete='off'
-                  spellCheck={false}
-                  maxLength={160}
-                  placeholder='Title, author or year'
-                />
-              </label>
-              <button type='submit' className='primary'>
-                Search
-              </button>
-            </form>
-          )}
-          {library && !isEmpty && <Size library={library} />}
-        </div>
+        <Wordmark />
+        <h1>An archive kept by the people who use it.</h1>
+        <p>Books, research, music, film, images and software. No company runs it. Find something, open it, and pass it on.</p>
+        {isEmpty ? (
+          <Start />
+        ) : (
+          <form
+            role='search'
+            onSubmit={(event) => {
+              event.preventDefault();
+              const query = String(new FormData(event.currentTarget).get('query') ?? '');
+              go('browse', { query });
+              if (query) search();
+            }}
+          >
+            <label className='search'>
+              <Icon name='search' />
+              <input
+                type='search'
+                id='home-query'
+                name='query'
+                aria-label='Search all files'
+                autoComplete='off'
+                spellCheck={false}
+                maxLength={160}
+                placeholder='Title, author or year'
+              />
+            </label>
+            <button type='submit' className='primary'>
+              Search
+            </button>
+          </form>
+        )}
+        {library && !isEmpty && <Size library={library} />}
       </section>
       {library && (
         <div className='ways'>

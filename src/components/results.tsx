@@ -9,7 +9,7 @@ import { count, kindNames, titled } from '../lib/kinds.ts';
 import { byline, described, heldBy, holdsAll, isList, isPublic, kindAs, labels, listedBy, messagesOn, restOf, savedCopy } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
 import type { LayoutName } from '../lib/look.ts';
-import { ROW_LIMIT, useApp } from '../store.ts';
+import { ROW_LIMIT, useApp, useSeen } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { kinds } from '../../catalogue/format.ts';
 import type { Kind } from '../../catalogue/format.ts';
@@ -56,6 +56,7 @@ export const Tile = memo(({ book, selected, copy, mixed, on = 'select' }: RowPro
   <Act
     className='tile book'
     data-kind={kindAs(book)}
+    data-seen={useSeen(book.id)}
     on={on}
     value={book.id}
     aria-pressed={selected}
@@ -74,7 +75,7 @@ export const Tile = memo(({ book, selected, copy, mixed, on = 'select' }: RowPro
 Tile.displayName = 'Tile';
 
 const Topic = memo(({ book, selected, copy, last, connected }: RowProps & { connected: boolean }) => (
-  <Act className='topic book' on='select' value={book.id} aria-pressed={selected}>
+  <Act className='topic book' on='select' value={book.id} aria-pressed={selected} data-seen={useSeen(book.id)}>
     <Cover book={book} />
     <span>
       <strong>{book.title}</strong>
@@ -109,7 +110,7 @@ const Result = memo(({ book, selected, copy, last }: RowProps) => (
     </span>
     <div>
       <small>{described(book, bytes)}</small>
-      <Act className='book' on='open' value={book.id} aria-pressed={selected}>
+      <Act className='book' on='open' value={book.id} aria-pressed={selected} data-seen={useSeen(book.id)}>
         {book.title}
       </Act>
       <p>{byline(book)}</p>
@@ -136,7 +137,7 @@ Result.displayName = 'Result';
 const Line = memo(({ book, selected, copy, messages }: RowProps & { messages: number }) => (
   <tr data-row={book.id}>
     <td>
-      <Act className='book' on='select' value={book.id} aria-pressed={selected}>
+      <Act className='book' on='select' value={book.id} aria-pressed={selected} data-seen={useSeen(book.id)}>
         {book.title}
       </Act>
     </td>

@@ -55,7 +55,8 @@ export function search(): void {
   field.select();
 }
 export function choose(id: string, focus = false): void {
-  commitNow({ selection: id, ...(id === app().selection ? {} : { source: '' }) });
+  const { selection, seen } = app();
+  commitNow({ selection: id, ...(id === selection ? {} : { source: '' }), ...(id && !seen.has(id) && { seen: new Set([...seen, id]) }) });
   $('detail')?.scrollTo(0, 0);
   const row = $('results')?.querySelector<HTMLElement>('[aria-pressed=true]');
   if (focus) row?.focus({ preventScroll: true });

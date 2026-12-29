@@ -82,6 +82,9 @@ export type App = {
   selection: string;
   source: string;
   opened: boolean;
+  // The files chosen since the app was opened. Their titles change colour, like visited links.
+  // Nothing keeps this list, because it says what somebody looked at.
+  seen: ReadonlySet<string>;
   // A book opened from the home page, which can be far down the list behind it.
   visited: Book | null;
   classics: PublicRow[];
@@ -113,6 +116,7 @@ export const useApp = create<App>(() => ({
   selection: '',
   source: '',
   opened: false,
+  seen: new Set<string>(),
   visited: null,
   classics: [],
   others: [],
@@ -127,6 +131,7 @@ export const useApp = create<App>(() => ({
   finding: false,
 }));
 export const app = useApp.getState;
+export const useSeen = (id: string): boolean => useApp((s) => s.seen.has(id));
 
 // Filled in once by start(), before anything can be asked.
 export let bridge: Bridge;

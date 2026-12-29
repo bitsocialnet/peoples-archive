@@ -3,6 +3,7 @@ import { isPublic, kindAs } from '../lib/library.ts';
 import type { Book } from '../lib/library.ts';
 
 const paths = {
+  menu: 'M4 6.500h16M4 12h16M4 17.500h16',
   home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   books: 'M4 4v16m4-16v16m4-16v16m3-15 4-1 3 15-4 1z',
   research: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6m-6 4h6',
@@ -64,6 +65,19 @@ export const Mark = ({ name = 'person' }: { name?: keyof typeof marks }) => (
   <svg className={name} aria-hidden='true' viewBox='0 0 100 100' fill='currentColor'>
     <path d={marks[name]} />
   </svg>
+);
+// The name, with the logo as its A. The logo never stands next to it: it would read as one more letter.
+export const Wordmark = () => (
+  <span className='wordmark' role='img' aria-label='People’s Archive'>
+    <span aria-hidden='true'>
+      People’s {/* The letter itself can't be seen. It is there for copying the name. */}
+      <i>A</i>
+      <svg viewBox='0 0 90 100' fill='currentColor'>
+        <path d='M30.500 0H59.500L90 100H64L58.340 69.250C56.750 60.630 52.470 54.880 45 54.880C37.530 54.880 33.250 60.630 31.660 69.250L26 100H0ZM33.500 35.880a11.500 11.500 0 1 0 23 0a11.500 11.500 0 1 0-23 0Z' />
+      </svg>
+      rchive
+    </span>
+  </span>
 );
 // A collection has a small cloth binding with its initial, and a person a round one.
 // The key picks the cloth, so two people with the same name still look different.

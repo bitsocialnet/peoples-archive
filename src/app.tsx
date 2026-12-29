@@ -10,7 +10,7 @@ import { Details } from './components/details.tsx';
 import { Modal } from './components/dialogs.tsx';
 import { TopicsPage } from './components/directories.tsx';
 import { Facets } from './components/facets.tsx';
-import { Dot, Icon, Mark } from './components/graphics.tsx';
+import { Dot, Icon, Wordmark } from './components/graphics.tsx';
 import type { IconName } from './components/graphics.tsx';
 import { Home } from './components/home.tsx';
 import { Keep } from './components/keep.tsx';
@@ -24,7 +24,7 @@ import { count, kindNames } from './lib/kinds.ts';
 import { issues, repository } from './lib/project.ts';
 import { heldBy, holdsAll, indexerFor, isBusy, isList, isPublic, kindAs, labels, matchedBooks, periodNames, restOf } from './lib/library.ts';
 import type { Choices, Library, Route, Sort } from './lib/library.ts';
-import { commit, more, useApp } from './store.ts';
+import { commit, more, restyle, useApp } from './store.ts';
 import type { Shown } from './store.ts';
 
 const isApple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -460,23 +460,32 @@ export function App() {
   const mac = useApp((s) => s.mac);
   const library = useApp((s) => s.library);
   const shown = useApp((s) => s.shown);
-  const top = useApp((s) => s.look.nav === 'top');
+  const nav = useApp((s) => s.look.nav);
+  const top = nav === 'top';
   const reading = useApp((s) => !!s.reading);
   // The web app shows its front page while the catalogue opens.
   const waiting = useApp((s) => !s.mac && s.route === 'home');
   const view = shown ? viewOf(shown) : waiting ? 'home' : 'blank';
   useMoreRows();
   const tools = <Tools library={library} />;
+  const brand = (
+    <Act id='brand' on='home' aria-label='People’s Archive, home'>
+      <Wordmark />
+    </Act>
+  );
+  const wide = nav === 'sidebar';
+  const resize = wide ? 'Smaller menu' : 'Bigger menu, with numbers';
   return (
     <>
       <div id='shell' inert={reading}>
         <aside id='bar'>
-          <Act id='brand' on='home' aria-label='People’s Archive, home'>
-            <span data-mark=''>
-              <Mark name='logo' />
-            </span>
-            <strong className='wordmark'>People’s Archive</strong>
-          </Act>
+          {top ? (
+            brand
+          ) : (
+            <button type='button' id='resize' aria-label={resize} title={resize} onClick={() => restyle({ nav: wide ? 'rail' : 'sidebar' })}>
+              <Icon name='menu' />
+            </button>
+          )}
           <nav id='nav' aria-label='Pages'>
             {library && <Navigation library={library} />}
           </nav>
@@ -497,7 +506,7 @@ export function App() {
         </aside>
         <div id='stage'>
           <header id='toolbar'>
-            <strong className='wordmark'>People’s Archive</strong>
+            {!top && brand}
             {!top && tools}
             {/* A phone has no room for this among the pages at the bottom. */}
             <Act className='icon' id='settings-top' on='settings' aria-label='Settings'>
