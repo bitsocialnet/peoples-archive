@@ -6,7 +6,7 @@ export type Receipt = { status: 'pending' } | { status: 'accepted'; cid: string 
 export type Check = { kind: 'text'; question: string } | { kind: 'spam'; url: string; session: string };
 export const spamOrigin = 'https://spamblocker.bitsocial.net';
 
-export function parseCheck(type: string, value: string): Check | undefined {
+function parseCheck(type: string, value: string): Check | undefined {
   if (type === 'text/plain' && value.trim() && value.length <= 4096) return { kind: 'text', question: value };
   const prefix = spamOrigin + '/api/v1/iframe/';
   if (type !== 'url/iframe' || value.length > 131072 || !value.startsWith(prefix) || location.origin === spamOrigin) return;

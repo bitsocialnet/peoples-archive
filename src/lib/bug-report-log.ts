@@ -8,7 +8,7 @@ const codes = new Set([
   'ERR_FAILED_TO_FETCH_COMMUNITY_FROM_GATEWAYS',
 ]);
 
-export const recordReportError = (source: 'app' | 'runtime' | 'promise', error: unknown) => {
+const recordReportError = (source: 'app' | 'runtime' | 'promise', error: unknown) => {
   let kind = 'Error';
   try {
     const code = (error as { code?: unknown } | null)?.code;

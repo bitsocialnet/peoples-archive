@@ -237,6 +237,7 @@ try {
     await small.getByText('That file has no key in it.').waitFor();
     await small.locator('#modal input[type=file]').setInputFiles(file);
     await small.locator('#name h2', { hasText: 'Ada' }).waitFor();
+    await small.evaluate(() => (location.hash = '#forum/communities'));
     await join_(small, community, /messages? about files/);
     await shot('phone-people', small);
     await openBook(small, 'A built-in book');
@@ -274,7 +275,10 @@ try {
         await mac.locator('#modal input[name=node]').fill(rpc);
         await press(mac, 'Save');
         await mac.locator('#modal').waitFor({ state: 'hidden' });
+        const tab = (name: string) => mac.locator('.forum-tabs button', { hasText: name }).click();
+        await tab('Communities');
         await join_(mac, community, /messages? about files/);
+        await tab('Your identity');
         await client.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
         }, file);
