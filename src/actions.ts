@@ -54,9 +54,10 @@ export function search(): void {
   field.focus();
   field.select();
 }
+// Titles that the reader has opened look different.
+const opening = (id: string): Partial<App> => (!id || app().seen.has(id) ? {} : { seen: new Set([...app().seen, id]) });
 export function choose(id: string, focus = false): void {
-  const { selection, seen } = app();
-  commitNow({ selection: id, ...(id === selection ? {} : { source: '' }), ...(id && !seen.has(id) && { seen: new Set([...seen, id]) }) });
+  commitNow({ selection: id, ...(id === app().selection ? {} : { source: '' }), ...opening(id) });
   $('detail')?.scrollTo(0, 0);
   const row = $('results')?.querySelector<HTMLElement>('[aria-pressed=true]');
   if (focus) row?.focus({ preventScroll: true });
@@ -90,7 +91,7 @@ async function read(book: Book, isWanted = () => true) {
   const { library } = app();
   const copy = library ? savedCopy(library, book.id) : undefined;
   const digest = isPublic(copy) ? copy.files?.text?.sha256 : copy?.sha256;
-  commitNow({ reading: { book, text, digest: digest ?? book.id }, finding: false });
+  commitNow({ reading: { book, text, digest: digest ?? book.id }, finding: false, ...opening(book.id) });
 }
 
 async function moveList(key: string, by: number) {
@@ -247,6 +248,11 @@ const actions = {
     search();
   },
   'search-all': () => go('browse', { query: app().query }),
+  // The same search, for every kind of file.
+  'all-kinds': () => {
+    const { query, filter, choices } = app();
+    go('browse', { query, filter, choices });
+  },
   connect: () => commit({ settings: false, dialog: { kind: 'connection' } }),
   // The reader's collections.
   'add-collection': (address) => commit({ dialog: { kind: 'add-collection', address } }),
@@ -353,7 +359,7 @@ export async function run(action: Action, value = ''): Promise<void> {
 
 // Up and down move by a whole row of covers. Covers of different kinds don't line up, so the nearest one is next.
 function besideRow(step: number): string | undefined {
-  const tiles = [...document.querySelectorAll<HTMLButtonElement>('#results .tiles .tile')].map((tile) => ({ id: tile.value, at: tile.getBoundingClientRect() }));
+  const tiles = [...document.querySelectorAll<HTMLButtonElement>('#results .tiles .tile')].map((tile) => ({ id: tile.dataset.value, at: tile.getBoundingClientRect() }));
   const now = tiles.find((t) => t.id === app().selection)?.at;
   if (!now) return undefined;
   const row = tiles.reduce<typeof tiles>((nearest, t) => {

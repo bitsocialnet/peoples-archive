@@ -388,6 +388,8 @@ code {
 [data-nav='sidebar'] #bar {
   width: 226px;
   padding: 46px 12px 12px;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 [data-nav='sidebar'] #resize {
   margin-bottom: 6px;

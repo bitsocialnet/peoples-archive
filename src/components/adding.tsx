@@ -141,14 +141,14 @@ const asName = (file: string) => {
   const name = file.replace(/[-_\s]+/g, ' ').trim();
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
-const slugOf = (text: string) =>
+const slugOf = (text: string, otherwise = 'file') =>
   text
     .normalize('NFD')
     .toLowerCase()
     .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, 40)
-    .replace(/^-|-$/g, '') || 'file';
+    .replace(/^-|-$/g, '') || otherwise;
 // The same link always becomes the same entry, whatever title it is given.
 const mark = (url: string) => [...url].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 function bookAt({ url, format, name }: Extract<Opened, { kind: 'file' }>, typed: (field: string) => string): Book | undefined {
@@ -157,7 +157,7 @@ function bookAt({ url, format, name }: Extract<Opened, { kind: 'file' }>, typed:
   const year = Number(typed('year'));
   const kind = typed('kind');
   const book: Book = {
-    id: `oa:${slugOf(name)}-${mark(url)}`,
+    id: `oa:${slugOf(name, 'book')}-${mark(url)}`,
     title,
     author: typed('author').slice(0, 200),
     volume: '',

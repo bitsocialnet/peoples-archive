@@ -82,8 +82,9 @@ export function byBook(talk: readonly Message[]): Messages {
 
 // A text from a private trial is always a book.
 export const kindAs = (book: Book): Kind => (isPublic(book) ? kindOf(book) : 'book');
-// What a list holds, as far as it has loaded. Nothing means several kinds, or that nobody can say yet.
-export const holds = ({ mixed, kinds: held }: Pick<ListInfo, 'mixed' | 'kinds'>): Kind | '' => (mixed ? onlyKind(held) : 'book');
+// What a list holds. Nothing means several kinds, or that nobody can say before all of it has loaded.
+type Loading = Pick<ListInfo, 'mixed' | 'kinds' | 'ready' | 'count'>;
+export const holds = ({ mixed, kinds: held, ready, count }: Loading): Kind | '' => (!mixed ? 'book' : ready < count ? '' : onlyKind(held));
 export const holdsAll = (library: Library): Kind | '' => {
   const held = new Set([...library.lists.filter((l) => l.on).map(holds), ...(library.rows.length ? ['book' as const] : [])]);
   return held.size === 1 ? [...held][0] : '';
@@ -94,9 +95,11 @@ export const heldBy = ({ lists, rows }: Library): number[] =>
 // The same with what has not loaded yet. Lists of nothing but books say how many there are.
 export const offeredBy = (library: Library): number[] =>
   library.lists.reduce((held, l) => (l.on && !l.mixed ? held.with(0, held[0] - (l.kinds[0] ?? 0) + l.count) : held), heldBy(library));
+// The lists that could still turn out to hold a kind, because some of their files have not loaded.
+export const unread = (lists: readonly ListInfo[], kind: Kind): ListInfo[] => lists.filter((l) => l.on && (l.mixed || kind === 'book') && l.ready < l.count);
 // What the web app would still fetch if the reader asks, unless none of it can be of this kind.
 export const restOf = ({ catalogue, lists }: Library, kind: Kind | ''): number | undefined =>
-  !kind || kind === 'book' || lists.some((l) => l.on && l.mixed && l.ready < l.count) ? catalogue?.rest : undefined;
+  !kind || kind === 'book' || unread(lists, kind).length ? catalogue?.rest : undefined;
 
 export const savedCopy = (library: Library, id: string): Book | undefined => library.saved.find((b) => b.id === id);
 export const indexerFor = (library: Library, key: string): Indexer | undefined => library.indexes.find((i) => i.key === key);

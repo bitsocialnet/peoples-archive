@@ -4,7 +4,7 @@ import type { ListInfo } from '../src/bridge.ts';
 import { people } from '../src/lib/format.ts';
 import { addressOf, placeAt } from '../src/lib/address.ts';
 import { count, onlyKind, sameKind } from '../src/lib/kinds.ts';
-import { heldBy, holds, holdsAll, offeredBy, restOf } from '../src/lib/library.ts';
+import { heldBy, holds, holdsAll, offeredBy, restOf, unread } from '../src/lib/library.ts';
 import type { Library } from '../src/lib/library.ts';
 
 test('each kind of file has an address of its own', () => {
@@ -33,4 +33,8 @@ test('counts what each collection holds, and what books are still to load', () =
   assert.deepEqual(offeredBy(library), [500, 2, 3, 0, 0, 0]);
   // Loading more books brings no more music.
   assert.deepEqual([restOf(library, 'book'), restOf(library, 'music')], [7, undefined]);
+  // Three recordings out of ten files don't say what the other seven are.
+  const partly = { ...mixed, kinds: [0, 0, 3, 0, 0, 0], ready: 3, count: 10 };
+  assert.deepEqual([holds(partly), holds({ ...partly, count: 3 })], ['', 'music']);
+  assert.deepEqual([unread([books, mixed, partly], 'film'), unread([books, mixed, partly], 'book')], [[partly], [books, partly]]);
 });

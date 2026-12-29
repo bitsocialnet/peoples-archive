@@ -285,6 +285,13 @@ async function story() {
   await one.page.reload();
   await one.page.locator('#nav [data-value=saved]').click();
   assert.equal(await one.page.locator('#count').innerText(), '1 book');
+  // Reading it marks its title as opened, also without choosing it in the list first.
+  const title = one.page.locator('#results .book');
+  assert.equal(await title.getAttribute('data-seen'), 'false');
+  await one.page.getByRole('button', { name: 'Read', exact: true }).click();
+  await one.page.locator('#pages', { hasText: 'Line 9000 of The long test book' }).waitFor();
+  await one.page.keyboard.press('Escape');
+  assert.equal(await title.getAttribute('data-seen'), 'true');
   const file = one.page.waitForEvent('download');
   await one.page.getByRole('button', { name: 'Save text file' }).click();
   const copy = await file;

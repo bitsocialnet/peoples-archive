@@ -84,7 +84,8 @@ function useOthers(library: Library | undefined): PublicRow[] {
     // The lists arrive as new objects with every change. Only other files ask again.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
-  return asked ? others : [];
+  // The last ones stay until new ones arrive, unless their collection is gone or turned off.
+  return asked ? others.filter((b) => b.sources.some(({ key }) => lists.some((l) => l.on && l.key === key))) : [];
 }
 function Mixed({ library, books }: { library: Library; books: Book[] }) {
   return (

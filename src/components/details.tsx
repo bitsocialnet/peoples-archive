@@ -140,7 +140,7 @@ function Open({ copy, mac }: { copy: PublicRow; mac: boolean }) {
   });
   return (
     <>
-      {media && <Media key={copy.id} copy={copy} />}
+      {media && <Media key={copy.id + ' ' + media} copy={copy} />}
       {buttons}
     </>
   );

@@ -36,6 +36,21 @@ for (const [file, data] of list) writeFileSync(join(out, 'catalogue', file), dat
 mkdirSync(join(out, 'catalogue/gutenberg'));
 const gutenberg = catalogueOf([item('moonstone00gut', 'The Moonstone', { before: 20, lines: 20, after: 20 }).book], [], 'Project Gutenberg');
 for (const [file, data] of gutenberg) writeFileSync(join(out, 'catalogue/gutenberg', file), data);
+// And one of every kind of file, whose only film is in a part that the web app doesn't load by itself.
+const made = (id: string, title: string) => item(id, title, { before: 20, lines: 20, after: 20 }).book;
+const everything = catalogueOf(
+  [
+    ...Array.from({ length: 18 }, (_, i) => made('volume000' + i, 'Volume ' + (i + 1))),
+    { ...made('moonfilm00', 'Moon Film'), kind: 'film', formats: ['mp4'] },
+    { ...made('moonsong00', 'Moon Song'), kind: 'music', formats: ['mp3'] },
+    made('moonbook00', 'Moon Book'),
+  ],
+  [],
+  'Everything',
+  3,
+);
+mkdirSync(join(out, 'catalogue/highlights'));
+for (const [file, data] of everything) writeFileSync(join(out, 'catalogue/highlights', file), data);
 
 const server = createServer(({ url = '/' }, response) => {
   const path = decodeURIComponent(normalize(new URL(url, 'http://localhost').pathname));
@@ -472,6 +487,49 @@ try {
   await press('Back to your collections');
   await page.getByRole('heading', { name: 'By topic' }).waitFor();
   console.log('Topics · empty ones hidden, a ranking, voting only with a pass, and another source');
+
+  // Somebody new, with a collection of every kind of file.
+  const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  fresh.on('pageerror', (err) => consoleErrors.push(err.message));
+  const click = (name: string | RegExp) => fresh.getByRole('button', { name }).click();
+  await fresh.goto(baseUrl + '#film');
+  await fresh.getByRole('heading', { name: 'No films yet' }).waitFor();
+  await click('Add “Everything” (21 files)');
+  // Its film has not loaded, so nobody can say that there is none.
+  await fresh.getByRole('heading', { name: 'No films so far' }).waitFor();
+  await click(/^Search all 22 files/);
+  await fresh.locator('#results .book', { hasText: 'Moon Film' }).waitFor();
+  // The arrows move between rows of covers.
+  await fresh.locator('#nav [data-value=book]').click();
+  await fresh.locator('#results .tile').nth(1).click();
+  const chosen = async () => (await fresh.locator('#results .tile[aria-pressed=true]').boundingBox())!;
+  const first = await chosen();
+  await fresh.keyboard.press('ArrowDown');
+  const below = await chosen();
+  assert.ok(below.y > first.y && Math.abs(below.x - first.x) < 2, 'the arrow didn’t go down a row');
+  await fresh.keyboard.press('ArrowUp');
+  assert.equal((await chosen()).x, first.x);
+  // A search in one collection and one kind of file leads to every kind, and stays in the collection.
+  await fresh.locator('#nav [data-value=collections]').click();
+  await fresh
+    .locator('.collection', { hasText: 'Everything' })
+    .getByRole('button', { name: /^See 21 files/ })
+    .click();
+  await fresh.locator('#query').fill('moon');
+  await fresh.locator('#results .book').nth(2).waitFor();
+  await fresh.setViewportSize({ width: 390, height: 844 });
+  await fresh.locator('.kinds [data-value=film]').click();
+  await click('See all 3 files');
+  await fresh.getByRole('heading', { name: 'Everything' }).waitFor();
+  await fresh.locator('#results .book').nth(2).waitFor();
+  assert.equal(await fresh.locator('#results .book').count(), 3);
+  // In a low window, the wide menu scrolls down to the settings.
+  await fresh.setViewportSize({ width: 900, height: 420 });
+  await click('Bigger menu, with numbers');
+  await fresh.locator('#nav').hover();
+  await fresh.mouse.wheel(0, 2000);
+  await fresh.waitForFunction(() => document.getElementById('settings')!.getBoundingClientRect().bottom <= innerHeight);
+  console.log('Every kind of file · found once it has loaded, with the arrows, and in a low window');
 
   assert.deepEqual(consoleErrors, [], 'No uncaught page errors');
   console.log('PASS · collections and topics');

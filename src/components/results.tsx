@@ -3,10 +3,10 @@
 import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { choose } from '../actions.ts';
-import type { CatalogueInfo, Message } from '../bridge.ts';
+import type { CatalogueInfo, ListInfo, Message } from '../bridge.ts';
 import { bytes, number, plural } from '../lib/format.ts';
 import { count, kindNames, titled } from '../lib/kinds.ts';
-import { byline, described, heldBy, holdsAll, isList, isPublic, kindAs, labels, listedBy, messagesOn, restOf, savedCopy } from '../lib/library.ts';
+import { byline, described, heldBy, holdsAll, isList, isPublic, kindAs, labels, listedBy, messagesOn, restOf, savedCopy, unread } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
 import type { LayoutName } from '../lib/look.ts';
 import { ROW_LIMIT, useApp, useSeen } from '../store.ts';
@@ -344,6 +344,35 @@ function NoneYet({ kind, library }: { kind: Kind; library: Library }) {
     </Blank>
   );
 }
+// The same page while some files have not loaded, so that nobody can say yet.
+function NoneSoFar({ kind, library, lists }: { kind: Kind; library: Library; lists: ListInfo[] }) {
+  const { page, many } = kindNames[kind];
+  const rest = restOf(library, kind) ? library.catalogue : null;
+  const isLoading = lists.some((l) => l.status === 'loading' || l.status === 'checking');
+  return (
+    <Blank
+      title={`No ${many} so far`}
+      icon={page}
+      action={
+        rest ? (
+          <LoadAll catalogue={rest} only={holdsAll(library)} />
+        ) : (
+          !isLoading && (
+            <Act className='secondary' on='route' value='collections'>
+              See your collections
+            </Act>
+          )
+        )
+      }
+    >
+      {rest
+        ? loadedSoFar(rest, holdsAll(library))
+        : isLoading
+          ? 'More files are still loading. This page fills in as they arrive.'
+          : 'Some of your files couldn’t be loaded, so there may be others.'}
+    </Blank>
+  );
+}
 function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
   const { library, searched, found, query, choices, route, filter, kind } = shown;
   const { catalogue } = library;
@@ -380,7 +409,10 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
       </Blank>
     );
   }
-  if (kind && route !== 'saved' && catalogue?.ready && !heldBy(library)[kinds.indexOf(kind)]) return <NoneYet kind={kind} library={library} />;
+  if (kind && route !== 'saved' && catalogue?.ready && !heldBy(library)[kinds.indexOf(kind)]) {
+    const lists = unread(library.lists, kind);
+    return lists.length ? <NoneSoFar kind={kind} library={library} lists={lists} /> : <NoneYet kind={kind} library={library} />;
+  }
   if (!mac && route !== 'saved')
     return (
       <Blank

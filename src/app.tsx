@@ -298,7 +298,7 @@ function Head({ shown }: { shown: Shown }) {
         {library.catalogue || route === 'saved' ? count(matches, kind || holdsAll(library)) : plural(matches, 'edition')}
       </span>
       {all > matches && (
-        <Act className='link' on='search-all'>
+        <Act className='link' on='all-kinds'>
           {`See all ${number(all)} files`}
         </Act>
       )}
