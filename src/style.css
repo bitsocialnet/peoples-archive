@@ -2978,6 +2978,61 @@ button.share:hover span {
     }
   }
 }
+.pass-buy {
+  display: grid;
+  gap: 14px;
+  max-width: 660px;
+  p {
+    overflow-wrap: anywhere;
+  }
+  > .primary {
+    justify-self: start;
+  }
+  legend + label {
+    border-top: 1px solid var(--line);
+  }
+  /* The same ruled lines as the table of facts below it. */
+  fieldset label {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto minmax(112px, auto);
+    gap: 2px 14px;
+    align-items: center;
+    min-height: 45px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--rule);
+    cursor: pointer;
+  }
+  fieldset input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  :is(strong, small) {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  fieldset small {
+    text-align: right;
+    color: var(--muted);
+  }
+  .fit {
+    padding: 10px 14px;
+    border-left: 2px solid var(--line);
+    &[data-kind='other'] {
+      border-color: var(--accent);
+    }
+  }
+  .inline-tools {
+    margin-top: 10px;
+  }
+}
+.pass-wallet {
+  display: grid;
+  gap: 2px;
+  > span:first-child {
+    font-weight: 600;
+  }
+}
 .pass-head {
   display: grid;
   grid-template-columns: minmax(0, 640px) minmax(220px, 290px);
