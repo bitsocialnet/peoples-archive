@@ -191,7 +191,7 @@ A file still needs someone to keep it. If nobody has a copy, the catalogue can s
 | Experiment | What was taken away | What still worked |
 | --- | --- | --- |
 | **[Desktop app](desktop/README.md#what-survived)** | All three publishers and every original seed | A second copy of the app, starting empty, found the signed catalogue and downloaded the 1831 *Frankenstein* from the first reader. [Recorded run](desktop/example/acceptance.txt) |
-| **[Discussion across apps](research/cross-app.md)** | Both original communities | Posts from Seedit and 5chan were still matched to the right editions, by this project’s reader and inside [Zhicang](research/zhicang.md), an independent library app. [Recorded run](cross-app/example/session.txt) |
+| **[Discussion across apps](research/cross-app.md)** | Both original communities | Posts from Seedit and 5chan were still matched to the right editions, by this project’s reader and by an independent library app. [Recorded run](cross-app/example/session.txt) |
 | **[New curator](research/handoff.md)** | The original publishers and their communities | A Mac and a fresh Linux virtual machine recovered the catalogue from a surviving peer. A new curator added the 1831 edition, and readers could accept or refuse it. [Recorded run](handoff/example/session.txt) |
 
 Every test ran on one physical Mac with temporary identities. In the desktop test the directory community, private DHT routers and two pinned catalogues stayed up. The tests show that recovery works, not that anyone outside this project is keeping copies yet.
@@ -284,7 +284,6 @@ The [desktop guide](desktop/README.md#rebuild-and-verify) lists the full tests, 
 - [Discussion that outlives its communities](research/cross-app.md)
 - [Recovery across Bitsocial, BitTorrent, IPFS and existing readers](research/handoff.md)
 - [What Soulseek, eMule, RetroShare and Direct Connect teach us](research/file-sharing-apps.md)
-- [What Zhicang can already do after its founder disappears](research/zhicang.md)
 - [Offline search, signed corrections and rollback, measured](research/experiment.md)
 
 **What comes next**
