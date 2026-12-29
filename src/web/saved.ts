@@ -2,7 +2,7 @@
 // apart from the books themselves, so opening it does not load every text.
 import { validBook } from '../../catalogue/format.ts';
 import type { Book, Format } from '../../catalogue/format.ts';
-import type { SavedFiles } from '../bridge.ts';
+import type { SavedFile, SavedFiles } from '../bridge.ts';
 import type { Contents } from './transfer.ts';
 
 // `lists` are the lists that had the book when it was saved.
@@ -38,24 +38,35 @@ async function change(steps: (store: (name: Name) => IDBObjectStore) => void): P
   await done;
 }
 
-// A private window may refuse to store anything. Then there are no saved books.
-export async function entries(): Promise<Entry[]> {
+// A private window may refuse to store anything. Then this gives nothing.
+export async function entries(): Promise<Entry[] | undefined> {
   try {
     const all = await finished((await database()).transaction('books').objectStore('books').getAll() as IDBRequest<Entry[]>);
     return all.filter(({ book, files }) => validBook(book) && Object.keys(files).length > 0);
   } catch {
-    return [];
+    return undefined;
   }
 }
 // Each file has its own place, so reading a text does not load a large scan.
 const placeOf = (id: string, format: Format) => `${id}/${format}`;
 export const contents = async (id: string, format: Format): Promise<Contents | undefined> =>
   finished((await database()).transaction('contents').objectStore('contents').get(placeOf(id, format)) as IDBRequest<Contents | undefined>);
-export const keep = (entry: Entry, format: Format, data: Contents): Promise<void> =>
-  change((store) => {
-    store('books').put(entry, entry.book.id);
-    store('contents').put(data, placeOf(entry.book.id, format));
+// Another tab may have saved or removed files of this book by now. So the new one joins what is saved,
+// not what this tab knew, and all of it is given back.
+export async function keep(entry: Omit<Entry, 'files'>, format: Format, file: SavedFile, data: Contents): Promise<Entry> {
+  const { id } = entry.book;
+  let next: Entry = { ...entry, files: { [format]: file } };
+  await change((store) => {
+    const books = store('books');
+    const reading = books.get(id) as IDBRequest<Entry | undefined>;
+    reading.addEventListener('success', () => {
+      next = { ...next, files: { ...reading.result?.files, ...next.files } };
+      books.put(next, id);
+      store('contents').put(data, placeOf(id, format));
+    });
   });
+  return next;
+}
 export const forget = (id: string): Promise<void> =>
   change((store) => {
     store('books').delete(id);
