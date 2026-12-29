@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { trackArchiveAction } from '../lib/analytics/index.ts';
 import { getDetails, inbox, makeReport } from '../lib/bug-report';
 import { publishReport, spamOrigin, type Check, type Receipt } from '../lib/bug-report-publish';
 import { canonicalScreenshot, screenshotTypes, sitekey, uploadScreenshots, validScreenshots } from '../lib/bug-report-images';
@@ -254,6 +255,7 @@ async function submit({ draft, details, slot, controller }: Attempt, show: (stat
       );
       if (!signal.aborted) {
         saved = empty();
+        trackArchiveAction('bug_report_outcome', { outcome: 'submitted' });
         show({ kind: 'done', receipt });
       }
     } finally {
@@ -265,6 +267,7 @@ async function submit({ draft, details, slot, controller }: Attempt, show: (stat
   } catch (e) {
     if (signal.aborted) return;
     const declined = e instanceof Error && e.message === 'declined';
+    trackArchiveAction('bug_report_outcome', { outcome: declined ? 'declined' : 'failed' });
     if (!declined) rememberDelivery();
     show({ kind: 'edit', error: t(declined ? 'bug_declined' : failure) });
   } finally {

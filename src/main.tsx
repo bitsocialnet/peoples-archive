@@ -3,11 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { listen } from './actions.ts';
 import { App } from './app.tsx';
 import type { Bridge } from './bridge.ts';
+import { captureInitialLandingUrl } from './lib/analytics/index.ts';
 import { applyLook } from './lib/look.ts';
 import { app, start } from './store.ts';
 import './style.css';
 
 if (import.meta.env.DEV) void import('./lib/dev-tools.ts');
+if (!window.archive) captureInitialLandingUrl();
 
 // The Mac app offers its own bridge. The web app answers from a worker, which
 // the Mac build leaves out.
