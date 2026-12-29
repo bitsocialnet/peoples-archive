@@ -2002,6 +2002,18 @@ tbody tr {
   }
 }
 @media (max-width: 400px) {
+  [data-view='table'] table {
+    table-layout: fixed;
+  }
+  [data-view='table'] :is(th, td) {
+    overflow-wrap: break-word;
+  }
+  th:nth-child(2) {
+    width: 38%;
+  }
+  th:nth-child(3) {
+    width: 48px;
+  }
   :is(th, td):nth-child(4) {
     display: none;
   }
