@@ -1,6 +1,6 @@
 // What the interface shows and what it can ask for. The Mac app answers from its
 // main process, the web app from a worker in the browser.
-import type { Format, ListedFile, Rights } from '../catalogue/format.ts';
+import type { Book, Format, ListedFile, Rights } from '../catalogue/format.ts';
 import type { Question } from '../catalogue/shelves.ts';
 import type { Facet, FacetName } from '../catalogue/store.ts';
 import type { DirectoriesView } from '../directories/registry.ts';
@@ -41,6 +41,8 @@ export type PublicBook = Listed & {
   // Only for torrents that archive.org did not make, or open-access direct works.
   listed?: ListedFile[];
   doi?: string;
+  // Only when it is something else than a book.
+  kind?: Book['kind'];
   n?: number;
   list?: string;
   lists?: string[];
@@ -100,6 +102,10 @@ export type ListInfo = {
   created: string;
   count: number;
   ready: number;
+  // How many of those are of each kind, in the order of `kinds`.
+  kinds: number[];
+  // Whether it can hold anything else than books.
+  mixed: boolean;
   on: boolean;
   status: ListStatus;
   rights: Rights | null;
@@ -109,7 +115,7 @@ export type ListInfo = {
   from?: { community: string; title: string; author: string; post: string; timestamp: number; sha256: string; at: string[] };
 };
 // A list that comes with the app, and that the reader doesn't use.
-export type Suggestion = Pick<ListInfo, 'key' | 'name' | 'about' | 'count'>;
+export type Suggestion = Pick<ListInfo, 'key' | 'name' | 'about' | 'count' | 'mixed'>;
 // All the lists that are on, taken together.
 export type CatalogueInfo = {
   count: number;
@@ -180,7 +186,7 @@ export type PeopleInfo = {
 // What the node uses. The traffic is since it started.
 export type Usage = { memory: number; disk: number; sent: number; received: number; peers: number; reach: 'public' | 'private' | 'unknown' };
 // The counts behind each filter. `list` counts every list's own books.
-export type Facets = Record<FacetName | 'list', Facet>;
+export type Facets = Partial<Record<FacetName | 'list', Facet>>;
 export type FoundBooks = { rows: PublicBook[]; total: number };
 export type Looked = Offer | { reason: 'address' | 'name' | 'unknown' | 'timeout' | 'worker' };
 
@@ -188,7 +194,8 @@ export type Looked = Offer | { reason: 'address' | 'name' | 'unknown' | 'timeout
 export type Library = {
   view: () => Promise<View>;
   search: (query: Question) => Promise<FoundBooks | false>;
-  facets: (query: Omit<Question, 'order' | 'offset'>) => Promise<Facets | false>;
+  // Every count, or only the one that is named.
+  facets: (query: Omit<Question, 'order' | 'offset'>, only?: FacetName) => Promise<Facets | false>;
   // Books by their ID, from the lists that are on.
   find: (ids: readonly string[]) => Promise<PublicBook[]>;
   onChange: (fn: (view: View) => void) => void;
@@ -280,6 +287,8 @@ export type Books = {
 // A browser keeps books where no other program can reach them, so it needs its own way to copy and delete them.
 export type Browser = {
   openItem: (item: string) => Promise<boolean>;
+  // A saved recording, film or picture, for the page to show.
+  file: (item: string, format: Format) => Promise<Blob | false>;
   exportItem: (item: string, format: Format) => Promise<boolean>;
   removeItem: (item: string) => Promise<boolean>;
   me: {

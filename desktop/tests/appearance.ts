@@ -36,7 +36,7 @@ export async function tour(session: Session): Promise<void> {
   const button = buttons(page);
   const radio = (name: string) => page.getByRole('radio', { name, exact: true });
   const settings = () => menuSettings(client);
-  assert.deepEqual((await fonts(page)).sort(), ['Instrument Sans', 'Newsreader']);
+  assert.deepEqual(await fonts(page), ['Archivo']);
   assert.equal(await page.locator('#view').getAttribute('data-view'), 'covers');
   await capture('layout-covers');
 
@@ -76,6 +76,8 @@ export async function tour(session: Session): Promise<void> {
   await page.locator('.layouts .pick', { hasText: 'Conversation' }).click();
   await button('Close settings').click();
   await page.locator('.topic', { hasText: '1818' }).click();
+  // Each community answers in its own time.
+  await page.locator('.talk .by b', { hasText: 'Trial reader 2' }).waitFor({ timeout: 60_000 });
   assert.deepEqual(await page.locator('.talk .by b').allInnerTexts(), ['Trial reader 1', 'Trial reader 2']);
   await button('Gutenberg #42324').click();
   assert.match(await page.locator('#detail header').innerText(), /1831/);
@@ -93,7 +95,7 @@ export async function tour(session: Session): Promise<void> {
   await button('New theme').click();
   await page.locator('#theme-name').fill('Harbour');
   await page.getByLabel('Navigation').fill('#0b3c49');
-  await page.getByLabel('Page').fill('#f4efe6');
+  await page.locator('.colour', { hasText: 'Page' }).locator('input').fill('#f4efe6');
   await page.getByLabel('Panels').fill('#e9e1d3');
   await page.locator('.colour', { hasText: 'Text' }).locator('input').fill('#efe9dd');
   assert.equal(await colour(page, 'band'), '#0b3c49');
@@ -114,7 +116,7 @@ export async function remembered({ client, page, capture }: Session): Promise<vo
   await page.getByRole('button', { name: 'Read book', exact: true }).click();
   await menuSettings(client);
   await page.getByRole('radio', { name: 'Stone', exact: true }).check();
-  assert.equal(await colour(page, 'band'), (await page.evaluate(() => document.documentElement.style.colorScheme === 'dark')) ? '#0b0b0a' : '#1a1a19');
+  assert.equal(await colour(page, 'band'), (await page.evaluate(() => document.documentElement.style.colorScheme === 'dark')) ? '#363635' : '#c8c9c7');
   await capture('reading-settings');
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#reader').isVisible());

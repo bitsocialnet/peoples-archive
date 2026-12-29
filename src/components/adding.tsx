@@ -1,8 +1,8 @@
 // Dialogs about the reader's collections: adding one, removing one, and whom the app asks for them.
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { endings, validBook } from '../../catalogue/format.ts';
-import type { Book } from '../../catalogue/format.ts';
+import { endings, formatsOf, isKind, kinds, validBook } from '../../catalogue/format.ts';
+import type { Book, Kind } from '../../catalogue/format.ts';
 import { title as cleanTitle } from '../../catalogue/text.ts';
 import { isKey, isName } from '../../indexers/address.ts';
 import { verdicts } from '../../indexers/fit.ts';
@@ -12,6 +12,8 @@ import type { Found, Opened } from '../../indexers/source.ts';
 import type { Looked } from '../bridge.ts';
 import { communityAt } from '../lib/address.ts';
 import { day, plural, short } from '../lib/format.ts';
+import { count as countOf, kindNames, nounOf, sameKind, titled } from '../lib/kinds.ts';
+import { holds } from '../lib/library.ts';
 import type { Library, List } from '../lib/library.ts';
 import { defaults, isNode, isRouter, isTracker } from '../lib/network.ts';
 import type { Connections } from '../lib/network.ts';
@@ -29,23 +31,23 @@ const problems: Record<
   Extract<Looked, { reason: string }>['reason'] | Extract<Opened, { reason: string }>['reason'] | 'full' | 'gone' | 'disk' | 'integrity' | 'network' | 'file' | 'files',
   string
 > = {
-  address: 'That isn’t a web link or a community address. A link looks like example.org/books.',
+  address: 'That isn’t a web link or a community address. A link looks like example.org/collection.',
   name: 'The servers that look up .bso names didn’t agree. Try again in a moment.',
   unknown: 'No community has that name.',
   timeout: 'This community didn’t answer. The person who runs it may be offline, so try again later.',
   worker: 'The app couldn’t connect. Check your internet connection and try again.',
   files: 'The app couldn’t open those. It has to read the files and, for a folder, save a small file next to it.',
-  magnet: 'Magnet links don’t say which books they hold. Get the .torrent file instead, and choose it here.',
+  magnet: 'Magnet links don’t say which files they hold. Get the .torrent file instead, and choose it here.',
   blocked: 'That site can’t be read from here. It may be down, or not let apps read it. Open the link yourself, save the file, then choose it here.',
   missing: 'There is nothing at that link.',
-  empty: 'No books were found there. It can be a list of books, a .torrent file, or a link to one book.',
+  empty: 'Nothing was found there that the app can open. It can be a collection, a .torrent file, or a link to one file.',
   size: 'That list is too large to read here.',
   full: 'You have 64 collections, which is the most the app can hold. Remove one first.',
   gone: 'That collection isn’t here any more. Choose another one, or start a new one.',
   disk: 'There was no room to save it. Free some space and try again.',
   integrity: 'What arrived isn’t what the link promised, so nothing was added.',
   network: 'That site stopped answering. Check your internet connection and try again.',
-  file: 'No books were found in that. It can be a .torrent file, or a list of books such as OPDS, CSV or JSON.',
+  file: 'Nothing was found in that. It can be a .torrent file, or a list such as OPDS, CSV or JSON.',
 };
 const Problem = ({ children }: { children: ReactNode }) => (
   <p className='error' role='alert'>
@@ -86,7 +88,7 @@ function Offers({ found, library, onAdded }: { found: Offered; library: Library;
             <div>
               <h4>{offer.name}</h4>
               {offer.about && <p>{offer.about}</p>}
-              <p className='hint'>{`${plural(offer.count, 'book')} · ${day(offer.timestamp)}`}</p>
+              <p className='hint'>{`${plural(offer.count, 'file')} · ${day(offer.timestamp)}`}</p>
             </div>
             {library.lists.some((l) => l.key === offer.key) ? (
               <span className='added'>
@@ -124,7 +126,10 @@ const Sample = ({ books, skipped }: Pick<Found, 'books' | 'skipped'>) => (
     </ul>
     {(books.length > SAMPLE || skipped > 0) && (
       <p className='hint'>
-        {[books.length > SAMPLE && `and ${plural(books.length - SAMPLE, 'more book')}`, skipped > 0 && `${skipped} left out, because the app can’t open them`]
+        {[
+          books.length > SAMPLE && `and ${plural(books.length - SAMPLE, 'more ' + nounOf(sameKind(books)))}`,
+          skipped > 0 && `${skipped} left out, because the app can’t open them`,
+        ]
           .filter(Boolean)
           .join(' · ')}
       </p>
@@ -136,22 +141,23 @@ const asName = (file: string) => {
   const name = file.replace(/[-_\s]+/g, ' ').trim();
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
-const slugOf = (text: string) =>
+const slugOf = (text: string, otherwise = 'file') =>
   text
     .normalize('NFD')
     .toLowerCase()
     .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, 40)
-    .replace(/^-|-$/g, '') || 'book';
-// The same link always becomes the same book, whatever title it is given.
+    .replace(/^-|-$/g, '') || otherwise;
+// The same link always becomes the same entry, whatever title it is given.
 const mark = (url: string) => [...url].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 function bookAt({ url, format, name }: Extract<Opened, { kind: 'file' }>, typed: (field: string) => string): Book | undefined {
   const title = cleanTitle(typed('title'));
   const slug = slugOf(title);
   const year = Number(typed('year'));
+  const kind = typed('kind');
   const book: Book = {
-    id: `oa:${slugOf(name)}-${mark(url)}`,
+    id: `oa:${slugOf(name, 'book')}-${mark(url)}`,
     title,
     author: typed('author').slice(0, 200),
     volume: '',
@@ -160,6 +166,7 @@ function bookAt({ url, format, name }: Extract<Opened, { kind: 'file' }>, typed:
     btih: '',
     formats: [format],
     files: [{ format, path: `oa/${slug}${endings[format]}`, bytes: 0, url }],
+    ...(isKind(kind) && kind !== 'book' && { kind }),
   };
   return validBook(book) ? book : undefined;
 }
@@ -221,6 +228,10 @@ function Confirm({ found, library, onAdded }: FoundProps) {
       return next;
     });
   const makesOne = found.kind === 'books' || found.kind === 'file';
+  // Several kinds can come in one format. A PDF is a book or a paper, and only the person adding it knows which.
+  const could = found.kind === 'file' ? kinds.filter((k) => formatsOf[k].includes(found.format)) : [];
+  const [asKind, setAsKind] = useState<Kind>(could[0] ?? 'book');
+  const kind = found.kind === 'books' ? sameKind(found.books) : found.kind === 'file' ? asKind : '';
   const count =
     found.kind === 'books'
       ? found.books.length
@@ -231,7 +242,7 @@ function Confirm({ found, library, onAdded }: FoundProps) {
           : 1;
   return (
     <form className='found' onSubmit={(event) => void submit(event)}>
-      <h3>{found.kind === 'collection' ? found.collection.name : found.kind === 'manifest' ? found.name : found.kind === 'file' ? 'One book' : plural(count, 'book')}</h3>
+      <h3>{found.kind === 'collection' ? found.collection.name : found.kind === 'manifest' ? found.name : found.kind === 'file' ? 'One file' : countOf(count, kind)}</h3>
       {found.kind === 'manifest' && found.about && <p>{found.about}</p>}
       {found.kind === 'collection' && found.collection.about && <p>{found.collection.about}</p>}
       {found.kind === 'books' && <Sample {...found} />}
@@ -242,7 +253,7 @@ function Confirm({ found, library, onAdded }: FoundProps) {
               <label>
                 <input type='checkbox' checked={picked.has(folder)} onChange={() => toggle(folder)} />
                 <span>{name}</span>
-                <small>{plural(books, 'book')}</small>
+                <small>{plural(books, 'file')}</small>
               </label>
             </li>
           ))}
@@ -254,9 +265,23 @@ function Confirm({ found, library, onAdded }: FoundProps) {
             Title
             <input name='title' required maxLength={200} defaultValue={found.name} autoComplete='off' />
           </label>
+          {could.length > 1 ? (
+            <label className='field'>
+              Kind
+              <select name='kind' value={asKind} onChange={({ target }) => setAsKind(could.find((k) => k === target.value) ?? 'book')}>
+                {could.map((k) => (
+                  <option key={k} value={k}>
+                    {titled(k)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <input type='hidden' name='kind' value={asKind} />
+          )}
           <div className='row-fields'>
             <label className='field'>
-              Author
+              {kindNames[asKind].by}
               <input name='author' maxLength={200} autoComplete='off' />
             </label>
             <label className='field'>
@@ -282,11 +307,11 @@ function Confirm({ found, library, onAdded }: FoundProps) {
       {makesOne && !into && (
         <label className='field'>
           Name of the collection
-          <input name='name' required maxLength={60} defaultValue={found.kind === 'file' ? 'My books' : asName(found.name)} autoComplete='off' />
+          <input name='name' required maxLength={60} defaultValue={found.kind === 'file' ? 'My files' : asName(found.name)} autoComplete='off' />
         </label>
       )}
       <button className='primary' disabled={busy || !count}>
-        {busy ? 'Adding…' : `Add ${plural(count, 'book')}`}
+        {busy ? 'Adding…' : `Add ${countOf(count, kind)}`}
       </button>
       {makesOne && <p className='hint'>It stays on this device. Nobody else sees it unless you share it.</p>}
       {problem && <Problem>{problems[problem]}</Problem>}
@@ -300,7 +325,7 @@ const Done = ({ added: { key, name, count, torrent, missed }, isLocal }: { added
       <Icon name='check' />
       {name} is added
     </h3>
-    <p>{`${plural(count, 'book')} ${count === 1 ? 'is' : 'are'} now part of your search.`}</p>
+    <p>{`${plural(count, 'file')} ${count === 1 ? 'is' : 'are'} now part of your search.`}</p>
     {!!missed?.length && <p className='error'>{`Not added: ${missed.join(', ')}. Add the link again to try once more.`}</p>}
     {torrent && (
       <p>
@@ -309,7 +334,7 @@ const Done = ({ added: { key, name, count, torrent, missed }, isLocal }: { added
     )}
     <div className='tools'>
       <Act className='primary' on='open-collection' value={key}>
-        See the books
+        See what’s in it
       </Act>
       {isLocal && (
         <Act className='secondary' on='share-collection' value={key}>
@@ -354,7 +379,7 @@ export function AddCollection({ address, library }: { address: string; library: 
           kind: 'books',
           books,
           skipped: found.reduce((n, f) => n + f.skipped, 0),
-          name: found.find((f) => f.books.length)?.name || 'My books',
+          name: found.find((f) => f.books.length)?.name || 'My files',
           torrent: found[0].torrent,
         }
       : { reason: 'file' };
@@ -372,13 +397,13 @@ export function AddCollection({ address, library }: { address: string; library: 
     <>
       {suggested.length > 0 && !pending && (
         <ul className='suggested'>
-          {suggested.map(({ key, name, about, count }) => (
+          {suggested.map(({ key, name, about, count, mixed }) => (
             <li key={key}>
               <Badge name={name} id={key} />
               <div>
                 <h3>{name}</h3>
                 <p>{about}</p>
-                <p className='hint'>{plural(count, 'book')}</p>
+                <p className='hint'>{countOf(count, mixed ? '' : 'book')}</p>
               </div>
               <button
                 type='button'
@@ -402,7 +427,7 @@ export function AddCollection({ address, library }: { address: string; library: 
           }}
         >
           <label>
-            {suggested.length ? 'Or paste a link to books' : 'A link to books'}
+            {suggested.length ? 'Or paste a link' : 'A link'}
             <input
               name='address'
               id='source-link'
@@ -411,7 +436,7 @@ export function AddCollection({ address, library }: { address: string; library: 
               autoCapitalize='none'
               autoComplete='off'
               maxLength={600}
-              placeholder='A website, a book, or a community'
+              placeholder='A website, a file, or a community'
               defaultValue={address}
             />
           </label>
@@ -430,7 +455,7 @@ export function AddCollection({ address, library }: { address: string; library: 
               </button>
               <button type='button' className='quiet' disabled={busy} onClick={() => void pickOnMac('folder')}>
                 <Icon name='folder' />
-                Choose a folder of books
+                Choose a folder
               </button>
             </>
           ) : (
@@ -444,7 +469,7 @@ export function AddCollection({ address, library }: { address: string; library: 
             type='file'
             multiple
             hidden
-            aria-label='A list of books or a torrent file'
+            aria-label='A list or a torrent file'
             accept='.torrent,.json,.ndjson,.jsonl,.xml,.atom,.opds,.csv,.tsv,.txt'
             onChange={({ target }) => {
               const chosen = [...(target.files ?? [])];
@@ -477,7 +502,7 @@ export function AddCommunity({ library }: { library: Library }) {
   const joined = typeof found === 'object' && 'key' in found && library.rooms.some((room) => room.key === found.key);
   return (
     <>
-      <p>Readers write about books in communities that they run themselves. Paste the address of one that somebody gave you.</p>
+      <p>People write about files in communities that they run themselves. Paste the address of one that somebody gave you.</p>
       <form className='look' onSubmit={(event) => void look(event)}>
         <label>
           Community address
@@ -494,7 +519,7 @@ export function AddCommunity({ library }: { library: Library }) {
       {typeof found === 'object' && 'key' in found && (
         <section className='found'>
           <h3>{found.title || short(found.key)}</h3>
-          <p>{found.messages ? `${plural(found.messages, 'message')} about books.` : 'No messages about books yet.'}</p>
+          <p>{found.messages ? `${plural(found.messages, 'message')} about files.` : 'No messages about files yet.'}</p>
           {found.fit.kind === 'other' && <p className='hint'>{`${verdicts.other}. ${found.fit.why}`}</p>}
           <Rules rules={found.fit.rules} />
           {joined ? (
@@ -522,9 +547,9 @@ export function AddCommunity({ library }: { library: Library }) {
 export const DropList = ({ list }: { list: List }) => (
   <>
     <p>
-      <b>{list.name}</b> and its {plural(list.count, 'book')} will no longer show up in your searches. Books you have saved stay.{' '}
+      <b>{list.name}</b> and its {countOf(list.count, holds(list))} will no longer show up in your searches. Files you have saved stay.{' '}
       {list.local
-        ? 'Nobody else has this collection, so it is gone unless you add the same books again.'
+        ? 'Nobody else has this collection, so it is gone unless you add the same files again.'
         : list.from
           ? 'You can add it again for as long as somebody shares it.'
           : 'You can add it again at any time.'}
@@ -562,7 +587,7 @@ function ConnectionForm({ now }: { now: Connections }) {
         routerofbitsocial.xyz. People outside it run the last two.
       </p>
       <label>
-        Servers that introduce readers to each other, one per line
+        Servers that introduce people to each other, one per line
         <textarea {...field('trackers')} />
       </label>
       <p className='hint'>

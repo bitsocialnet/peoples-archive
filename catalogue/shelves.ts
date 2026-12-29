@@ -4,6 +4,8 @@
 // Sorted by use, the books of the first list come first. When something was typed, the best matches
 // of every list come first, and the lists take turns, so that a small one is not buried by a large one.
 import { BEST, PAGE, RANKS, facetLimits } from './store.ts';
+import { kinds } from './format.ts';
+import type { Kind } from './format.ts';
 import type { Facet, FacetName, Filters, Order, Query, Store, StoredBook } from './store.ts';
 
 type Entry = { key: string; store: Store };
@@ -137,6 +139,7 @@ export class Shelves {
     }
     const result: Facet = [...sum()];
     if (name === 'language' || name === 'author') return result.sort((a, b) => b[1] - a[1]).slice(0, facetLimits[name]);
+    if (name === 'kind') return result.sort((a, b) => kinds.indexOf(a[0] as Kind) - kinds.indexOf(b[0] as Kind));
     return name === 'period' ? result.sort((a, b) => Number(a[0]) - Number(b[0])) : result;
   }
 

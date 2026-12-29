@@ -59,11 +59,19 @@ test('finds a book in somebody else’s torrent by the path in the list', async 
 test('notices a file that is not what its name says', () => {
   const zip = 'PK\u0003\u0004';
   const kindle = '\0'.repeat(60) + 'BOOKMOBI';
-  const starts = { epub: zip, pdf: '%PDF-1.7', text: 'Once', mobi: kindle, azw3: kindle, djvu: 'AT&TFORM', cbz: zip, cbr: 'Rar!\u001A\u0007', fb2: '<?xml', daisy: zip };
+  const [matroska, box] = ['\u001A\u0045\u00DF\u00A3', '1234ftyp'];
+  const starts = {
+    epub: zip, pdf: '%PDF-1.7', text: 'Once', mobi: kindle, azw3: kindle, djvu: 'AT&TFORM', cbz: zip, cbr: 'Rar!\u001A\u0007', fb2: '<?xml', daisy: zip,
+    mp3: 'ID3', flac: 'fLaC', ogg: 'OggS', m4a: box, wav: 'RIFF1234WAVE', mp4: box, webm: matroska, ogv: 'OggS', mkv: matroska, avi: 'RIFF1234AVI ',
+    jpg: '\u00FF\u00D8\u00FF', png: '\u0089PNG', tiff: 'II*\0', zip, targz: '\u001F\u008B', iso: '\0', bundle: '# v2 git bundle\n',
+  }; // prettier-ignore
   assert.deepEqual(Object.keys(starts).toSorted(), [...allFormats].toSorted());
   for (const [format, start] of Object.entries(starts)) {
     assert.ok(isFormat(format));
     assert.ok(looksRight(format, bytes(Buffer.from(start + ' and more', 'latin1'))), format);
-    assert.equal(looksRight(format, bytes(Buffer.from('\0' + start, 'latin1'))), format === 'pdf', format);
+    assert.equal(looksRight(format, bytes(Buffer.from('\0' + start, 'latin1'))), format === 'pdf' || format === 'iso', format);
   }
+  // An MP3 can also start with a frame of sound, after a little silence.
+  assert.deepEqual([looksRight('mp3', bytes(Buffer.from([0, 0, 0xff, 0xfb, 1]))), looksRight('mp3', bytes(Buffer.from('<html>')))], [true, false]);
+  assert.ok(looksRight('zip', bytes(Buffer.from('PK\u0005\u0006' + '\0'.repeat(18)))));
 });

@@ -2,6 +2,7 @@ export const bytes = (n: number): string => (n < 1024 ? n + ' B' : n < 1048576 ?
 export const short = (hash: string): string => hash.slice(0, 9) + '…' + hash.slice(-6);
 export const number = (n: number): string => n.toLocaleString('en-US');
 export const plural = (n: number, thing: string): string => number(n) + ' ' + thing + (n === 1 ? '' : 's');
+export const people = (n: number): string => number(n) + (n === 1 ? ' person' : ' people');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 export const brief = (n: number): string => compact.format(n);
 export const day = (seconds: number): string => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

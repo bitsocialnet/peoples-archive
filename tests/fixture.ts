@@ -2,9 +2,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { gzipSync } from 'node:zlib';
-import { SCHEMA, encodePart } from '../catalogue/format.ts';
+import { SCHEMA, SCHEMA_V4, encodePart, needsV4 } from '../catalogue/format.ts';
 import type { Book, Manifest } from '../catalogue/format.ts';
-import { bencode, booksIn, packsOf, torrentOf } from '../indexers/make.ts';
+import { booksIn } from '../indexers/files.ts';
+import { bencode, packsOf, torrentOf } from '../indexers/make.ts';
 import type { Value } from '../indexers/make.ts';
 import { openTorrent } from '../src/lib/torrent.ts';
 
@@ -24,7 +25,7 @@ const blankPdf = (noise: number) =>
 export async function folder(name: string, files: Record<string, Buffer>): Promise<{ books: Book[]; torrent: Buffer }> {
   const sizes = Object.entries(files).map(([path, data]) => ({ path, bytes: data.length }));
   const torrent = await torrentOf(name, sizes, Readable.from(Object.values(files)), []);
-  return { books: booksIn(await openTorrent(new Uint8Array(torrent)), new Map()).books, torrent };
+  return { books: booksIn(await openTorrent(new Uint8Array(torrent))).books, torrent };
 }
 
 export type Item = { book: Book; files: Map<string, Buffer>; torrent: Buffer; text: Buffer };
@@ -65,24 +66,28 @@ export function item(id: string, title: string, sizes: { before: number; lines: 
   return { book, files, torrent, text };
 }
 
-export function catalogueOf(books: Book[], covers: (Buffer | undefined)[] = [], name = 'Test books'): Map<string, Buffer> {
+// `each` is how many books a part holds. Without it, one part holds all of them.
+export function catalogueOf(books: Book[], covers: (Buffer | undefined)[] = [], name = 'Test books', each = books.length): Map<string, Buffer> {
   const { packs, files } = packsOf(covers);
-  const part = gzipSync(encodePart(books));
-  const sha256 = createHash('sha256').update(part).digest('hex');
+  const parts = Array.from({ length: Math.ceil(books.length / each) }, (_, i) => {
+    const some = books.slice(i * each, (i + 1) * each);
+    const data = gzipSync(encodePart(some));
+    return { data, sha256: createHash('sha256').update(data).digest('hex'), count: some.length };
+  });
   const manifest: Manifest = {
-    schema: SCHEMA,
+    schema: needsV4(books) ? SCHEMA_V4 : SCHEMA,
     name,
     about: '',
     created: '2026-12-27',
     rights: { basis: 'Made up for a test', country: 'US', publishedUpTo: 1930 },
     count: books.length,
-    parts: [{ sha256, bytes: part.length, count: books.length }],
+    parts: parts.map(({ data, sha256, count }) => ({ sha256, bytes: data.length, count })),
     covers: packs,
     withdrawn: [],
   };
   return new Map([
     ['manifest.json', Buffer.from(JSON.stringify(manifest))],
-    [sha256 + '.part', part],
+    ...parts.map(({ data, sha256 }) => [sha256 + '.part', data] as const),
     ...files.map((f) => [f.sha256 + '.covers', Buffer.from(f.data)] as const),
   ]);
 }

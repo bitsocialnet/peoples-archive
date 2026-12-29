@@ -1,19 +1,31 @@
-// The first page: what this is, a search, and a few ways into the books.
+// The first page: what this is, a search, and a few ways into the collections.
 import { useEffect } from 'react';
 import { go, search } from '../actions.ts';
+import { kinds } from '../../catalogue/format.ts';
 import { number, plural } from '../lib/format.ts';
-import { byline, isPublic, periodNames, publicRow } from '../lib/library.ts';
-import type { Book, Library } from '../lib/library.ts';
+import { count, kindNames } from '../lib/kinds.ts';
+import { byline, heldBy, holdsAll, isPublic, kindAs, offeredBy, periodNames, publicRow, savedCopy } from '../lib/library.ts';
+import type { Book, Library, PublicRow } from '../lib/library.ts';
 import { classics as wellKnown } from '../lib/shelf.ts';
-import { bridge, commit, useApp } from '../store.ts';
+import { bridge, commit, useApp, useSeen } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
-import { Cover, Icon, Mark } from './graphics.tsx';
+import { Cover, Icon, Wordmark } from './graphics.tsx';
 import { Banner, Ways } from './keep.tsx';
-import { People } from './results.tsx';
+import { People, Tile } from './results.tsx';
 
 const CARDS = 8;
 
+const Card = ({ book }: { book: Book }) => (
+  <Act className='card' data-kind={kindAs(book)} data-seen={useSeen(book.id)} on='visit' value={book.id}>
+    <Cover book={book} />
+    <span>
+      <strong>{book.title}</strong>
+      <span>{byline(book)}</span>
+      {!isPublic(book) && <People count={book.sources.length} />}
+    </span>
+  </Act>
+);
 function Cards({ title, books }: { title: string; books: Book[] }) {
   if (!books.length) return null;
   return (
@@ -21,14 +33,67 @@ function Cards({ title, books }: { title: string; books: Book[] }) {
       <h2>{title}</h2>
       <div className='cards'>
         {books.map((book) => (
-          <Act key={book.id} className='card' on='visit' value={book.id}>
-            <Cover book={book} />
-            <span>
-              <strong>{book.title}</strong>
-              <span>{byline(book)}</span>
-              {!isPublic(book) && <People count={book.sources.length} />}
-            </span>
+          <Card key={book.id} book={book} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// A page for each kind of file, whether or not the reader has any yet.
+function Kinds({ library }: { library?: Library }) {
+  const held = library && offeredBy(library);
+  return (
+    <section>
+      <h2>What are you looking for?</h2>
+      <div className='kind-links'>
+        {kinds.map((kind, i) => (
+          <Act key={kind} className='kind-link' on='tab' value={kind}>
+            <strong>{kindNames[kind].tab}</strong> <span>{`(${held?.[i] ? count(held[i], kind) : 'none yet'})`}</span>
           </Act>
+        ))}
+      </div>
+    </section>
+  );
+}
+// A few files of the kinds other than books, each in its own shape, with one book next to them.
+const EACH = 2;
+function useOthers(library: Library | undefined): PublicRow[] {
+  const others = useApp((s) => s.others);
+  const { lists = [] } = library ?? {};
+  const held = library ? heldBy(library) : [];
+  const present = kinds.filter((kind, i) => kind !== 'book' && held[i]);
+  const asked = present.map((kind) => kind + held[kinds.indexOf(kind)]).join(' ');
+  useEffect(() => {
+    if (!asked) return undefined;
+    let ended = false;
+    const first = async (kind: (typeof kinds)[number]) => {
+      const found = await bridge.search({ text: '', language: '', period: '', author: '', format: '', list: '', kind, order: 'used', offset: 0 });
+      return found ? found.rows.slice(0, EACH) : [];
+    };
+    void Promise.all(present.map(first))
+      .then((rows) => {
+        // One of each first, so that a narrow window shows every kind.
+        const inTurn = Array.from({ length: EACH }, (_, n) => rows.flatMap((some) => some[n] ?? [])).flat();
+        if (!ended) commit({ others: inTurn.map((book) => publicRow(book, lists)) });
+      })
+      .catch(() => {});
+    return () => {
+      ended = true;
+    };
+    // The lists arrive as new objects with every change. Only other files ask again.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+  // The last ones stay until new ones arrive, unless their collection is gone or turned off.
+  return asked ? others.filter((b) => b.sources.some(({ key }) => lists.some((l) => l.on && l.key === key))) : [];
+}
+function Mixed({ library, books }: { library: Library; books: Book[] }) {
+  return (
+    <section>
+      <h2>From your collections</h2>
+      <div className='tiles' data-kind='mixed'>
+        {books.map((book) => (
+          <Tile key={book.id} book={book} selected={false} copy={savedCopy(library, book.id)} mixed on='visit' />
         ))}
       </div>
     </section>
@@ -76,7 +141,7 @@ function Safety({ library: { rows } }: { library: Library }) {
   ];
   return (
     <>
-      <Bar title='How safe is the library?' parts={parts.filter(({ books }) => books)} />
+      <Bar title='How safe is the archive?' parts={parts.filter(({ books }) => books)} />
       <Cards title='Only in one collection' books={listed(1, 1).slice(0, 4)} />
     </>
   );
@@ -95,7 +160,7 @@ function Size({ library }: { library: Library }) {
           : '';
     return (
       <p className='hint'>
-        {`${plural(catalogue.count, 'book')}${what}. `}
+        {`${count(catalogue.count, holdsAll(library))}${what}. `}
         <Act className='link' on='add-collection'>
           Add more
         </Act>
@@ -105,7 +170,7 @@ function Size({ library }: { library: Library }) {
   if (rows.length) return <p className='hint'>{`${plural(rows.length, 'edition')} in ${plural(indexes.length, 'collection')}.`}</p>;
   return (
     <p className='hint'>
-      {lists.some((l) => l.on) ? 'No books could be loaded. Check your connection, then try again.' : 'You have no collection turned on. '}
+      {lists.some((l) => l.on) ? 'Nothing could be loaded. Check your connection, then try again.' : 'You have no collection turned on. '}
       {!lists.some((l) => l.on) && (
         <Act className='link' on={lists.length ? 'route' : 'add-collection'} {...(lists.length > 0 && { value: 'collections' })}>
           {lists.length ? 'Turn one on' : 'Add a collection'}
@@ -160,56 +225,59 @@ export function Home({ shown }: { shown: Shown | null }) {
   const isEmpty = mac && !catalogue && !rows.length;
   const periods = new Map(shown?.found.groups?.period);
   const classics = useClassics(library);
+  const others = useOthers(library);
+  const [first] = classics;
+  const hasBooks = !!library && heldBy(library)[0] > 0;
   return (
     <div className='home'>
       <Banner />
       <section className='hero'>
-        <Mark name='logo' />
-        <div>
-          <h1>A library kept by its readers.</h1>
-          <p>No company runs it. Find a book, read it here or download it, and pass it on to other readers.</p>
-          {isEmpty ? (
-            <Start />
-          ) : (
-            <form
-              role='search'
-              onSubmit={(event) => {
-                event.preventDefault();
-                const query = String(new FormData(event.currentTarget).get('query') ?? '');
-                go('browse', { query });
-                if (query) search();
-              }}
-            >
-              <label className='search'>
-                <Icon name='search' />
-                <input
-                  type='search'
-                  id='home-query'
-                  name='query'
-                  aria-label='Search books'
-                  autoComplete='off'
-                  spellCheck={false}
-                  maxLength={160}
-                  placeholder='Title, author or year'
-                />
-              </label>
-              <button type='submit' className='primary'>
-                Search
-              </button>
-            </form>
-          )}
-          {library && !isEmpty && <Size library={library} />}
-        </div>
+        <Wordmark />
+        <h1>An archive kept by the people who use it.</h1>
+        <p>Books, research, music, film, images and software. No company runs it. Find something, open it, and pass it on.</p>
+        {isEmpty ? (
+          <Start />
+        ) : (
+          <form
+            role='search'
+            onSubmit={(event) => {
+              event.preventDefault();
+              const query = String(new FormData(event.currentTarget).get('query') ?? '');
+              go('browse', { query });
+              if (query) search();
+            }}
+          >
+            <label className='search'>
+              <Icon name='search' />
+              <input
+                type='search'
+                id='home-query'
+                name='query'
+                aria-label='Search all files'
+                autoComplete='off'
+                spellCheck={false}
+                maxLength={160}
+                placeholder='Title, author or year'
+              />
+            </label>
+            <button type='submit' className='primary'>
+              Search
+            </button>
+          </form>
+        )}
+        {library && !isEmpty && <Size library={library} />}
       </section>
       {library && (
         <div className='ways'>
+          {!isEmpty && <Kinds library={library} />}
+          {others.length > 0 && <Mixed library={library} books={[...(first ? [first] : []), ...others]} />}
           <Cards title={mac ? 'On this Mac' : 'Saved in this browser'} books={saved.slice(0, 4)} />
-          <Cards title='What readers talk about' books={library.talked.slice(0, 4)} />
+          <Cards title='What people talk about' books={library.talked.slice(0, 4)} />
           <Safety library={library} />
-          {shown.searched && (
+          {shown.searched && hasBooks && (
             <>
               {classics.length > 3 ? <Cards title='Start with a classic' books={classics} /> : <Cards title='Most used' books={shown.found.rows.slice(0, CARDS)} />}
-              <Bar title='Browse by period' parts={periodNames.map((label, i) => ({ label, period: String(i), books: periods.get(i) }))} />
+              <Bar title='Browse books by period' parts={periodNames.map((label, i) => ({ label, period: String(i), books: periods.get(i) }))} />
             </>
           )}
           <Ways />

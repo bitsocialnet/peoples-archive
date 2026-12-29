@@ -14,7 +14,8 @@ Last reviewed December 28, 2026.
 | --- | --- | --- | --- |
 | Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | **Built.** [1,394,226 books](catalogue/README.md), included in both apps | |
 | Add a collection | One box that takes a link, a file or a community address. The books are in the search at once, with no name and no account | **Built** in both apps, for torrents, folders, single books, OPDS, OpenAlex, arXiv, DOAB and Gutenberg lists | |
-| A suggested collection | [Project Gutenberg](catalogue/README.md#project-gutenberg), one click away | **Built.** 30,570 books | |
+| Every kind of file | Pages for books, research, music, film, images and software. A collection can hold any of them, and a saved recording, film or picture opens in the app | **Built** in both apps | |
+| Suggested collections | [Project Gutenberg](catalogue/README.md#project-gutenberg) and a few [public-domain highlights](catalogue/README.md#public-domain-highlights) of every other kind, one click away | **Built.** 30,570 books and 36 other files | Larger public-domain collections of the other kinds |
 | Plain words | No protocol names, keys or hashes on screen until somebody opens the technical details. `test:collections` checks this | **Built** in both apps | |
 | Shared collections | Post one in any Bitsocial community, and add, order, turn off and remove those of others, including the built-in one | **Built** in both apps, with [a tool and a guide](indexers/README.md) for large ones. Tested on a private network | The first public community, which needs Tom's approval |
 | Whether a community fits | Say if it is made for something else, before anyone adds it or posts a list there | **Built** in both apps and the tool. It never blocks one | |

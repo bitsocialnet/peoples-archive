@@ -97,8 +97,8 @@ async function reader(archive: Archive, prepare?: () => void): Promise<{ page: P
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
     // Chrome reports each address that the stand-in refuses.
-    // This site doesn’t come with Project Gutenberg’s list either.
-    if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text()) && !message.location().url.endsWith('/gutenberg/manifest.json'))
+    // This site doesn’t come with the suggested lists either.
+    if (message.type() === 'error' && !/ERR_FAILED|WebSocket/.test(message.text()) && !/\/(?:gutenberg|highlights)\/manifest\.json$/.test(message.location().url))
       problems.push(message.text());
   });
   await page.goto(address + '#browse');
@@ -123,7 +123,7 @@ const origin = async (page: Page) => {
   return text;
 };
 const share = async (page: Page) => {
-  await page.getByRole('button', { name: 'Share book' }).click();
+  await page.getByRole('button', { name: 'Share this book' }).click();
   await page.getByRole('button', { name: 'Start sharing' }).click();
   await page.locator('.working', { hasText: 'Sharing with' }).waitFor();
 };
@@ -201,7 +201,7 @@ async function formats() {
   await saved(next.page);
   const from = await origin(next.page);
   assert.ok(from.includes(digest(epub)));
-  assert.match(from, /B from readers, 0 B from archive\.org/);
+  assert.match(from, /B from other people, 0 B from archive\.org/);
   console.log('Formats · EPUB and PDF from archive.org · EPUB from browser to browser');
 
   // This torrent has no SHA-1 for each file, so a browser needs whole pieces. The Mac app has them.
@@ -243,7 +243,7 @@ async function refused(archive: Archive, message: RegExp) {
   await get(page, lone);
   await page.getByRole('alert').filter({ hasText: message }).waitFor({ timeout: 45_000 });
   await page.locator('#nav [data-value=saved]').click();
-  await page.getByText('Your books live here').waitFor();
+  await page.getByText('What you save is kept here').waitFor();
   console.log(`Refused · archive.org ${archive} · nothing saved`);
 }
 // Covers are links to the archive's own pictures. Other books can have one in their list.
@@ -277,7 +277,7 @@ async function story() {
   await one.page.locator('#pages', { hasText: 'Line 9000 of The long test book' }).waitFor();
   await arrived(one.page);
   assert.deepEqual(one.asked, ['cors _archive.torrent', 'download _djvu.txt']);
-  assert.match(await origin(one.page), /\n0 B from readers, 6[\d.]+ KB from archive\.org/);
+  assert.match(await origin(one.page), /\n0 B from other people, 6[\d.]+ KB from archive\.org/);
   await one.page.screenshot({ path: join(screens, 'saved.png') });
   await one.page.getByRole('button', { name: 'Read', exact: true }).click();
   await one.page.locator('#pages', { hasText: 'Line 9000 of The long test book' }).waitFor();
@@ -285,6 +285,13 @@ async function story() {
   await one.page.reload();
   await one.page.locator('#nav [data-value=saved]').click();
   assert.equal(await one.page.locator('#count').innerText(), '1 book');
+  // Reading it marks its title as opened, also without choosing it in the list first.
+  const title = one.page.locator('#results .book');
+  assert.equal(await title.getAttribute('data-seen'), 'false');
+  await one.page.getByRole('button', { name: 'Read', exact: true }).click();
+  await one.page.locator('#pages', { hasText: 'Line 9000 of The long test book' }).waitFor();
+  await one.page.keyboard.press('Escape');
+  assert.equal(await title.getAttribute('data-seen'), 'true');
   const file = one.page.waitForEvent('download');
   await one.page.getByRole('button', { name: 'Save text file' }).click();
   const copy = await file;
@@ -301,7 +308,7 @@ async function story() {
   let started = performance.now();
   await get(two.page, long);
   await arrived(two.page);
-  assert.match(await origin(two.page), /B from readers, 0 B from archive\.org/);
+  assert.match(await origin(two.page), /B from other people, 0 B from archive\.org/);
   await one.page.locator('.working', { hasText: /[1-9][\d.]* KB sent/ }).waitFor();
   assert.equal(one.asked.length, 2);
   console.log('Browser to browser · archive.org offline ·', seconds(started));
@@ -327,7 +334,7 @@ async function story() {
   started = performance.now();
   await get(three.page, long);
   await arrived(three.page);
-  assert.match(await origin(three.page), /B from readers, 0 B from archive\.org/);
+  assert.match(await origin(three.page), /B from other people, 0 B from archive\.org/);
   console.log('Mac app to browser · archive.org offline ·', seconds(started));
   sharing.stop();
   assert.ok(((await sharing.until('complete')).uploaded ?? 0) > long.text.length);
@@ -344,14 +351,14 @@ async function story() {
 
   await three.page.getByRole('button', { name: 'Remove' }).click();
   await three.page.getByRole('button', { name: 'Remove book' }).click();
-  await three.page.getByText(/^Comes from other readers/).waitFor();
+  await three.page.getByText(/^Comes from other people/).waitFor();
   await three.page.reload();
   await three.page.locator('#nav [data-value=saved]').click();
-  await three.page.getByText('Your books live here').waitFor();
+  await three.page.getByText('What you save is kept here').waitFor();
   console.log('Removed · gone after a reload');
 
   // Stopping leaves nothing behind.
-  await three.page.locator('#nav [data-value=browse]').click();
+  await three.page.locator('#nav [data-value=book]').click();
   await get(three.page, lone);
   await three.page.getByRole('button', { name: 'Stop' }).click();
   await three.page.getByText('Transfer cancelled').waitFor();
@@ -384,7 +391,7 @@ async function altered() {
   console.log('Refused · altered text from a reader · then the right one from another');
 }
 try {
-  await Promise.all([story(), formats(), covered(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other readers/)]);
+  await Promise.all([story(), formats(), covered(), altered(), refused('altered', /has changed this file/), refused('offline', /Couldn’t get this from other people/)]);
   assert.deepEqual(problems, []);
   console.log('PASS · web downloads and sharing · nothing left this Mac');
 } catch (error) {

@@ -61,7 +61,8 @@ async function visitor(context: BrowserContext, address: string): Promise<Page> 
   return page;
 }
 async function openBook(page: Page, title: string): Promise<void> {
-  await page.locator('nav').getByRole('button', { name: 'Browse' }).click();
+  // A phone has one page for every kind of file.
+  await page.locator('#nav [data-value=book], #nav [data-value=browse]').filter({ visible: true }).click();
   await page.locator('#results .book', { hasText: title }).first().click();
   await page.locator('#detail h2', { hasText: title }).waitFor();
 }
@@ -116,7 +117,7 @@ try {
     await openBook(page, 'A built-in book');
     await page.getByText('Add one to see what they say, and to write here.').waitFor();
     await shot('none');
-    await join_(page, community, /1 message about books/);
+    await join_(page, community, /1 message about files/);
     await posts(page).filter({ hasText: 'Does the scan have every page?' }).waitFor();
     assert.match(await posts(page).innerText(), /Grace[\s\S]*The first one/);
     step(engine + ' read it, without a node');
@@ -194,7 +195,7 @@ try {
 
     // Books with messages are easy to find.
     await page.evaluate(() => (location.hash = ''));
-    const talked = page.locator('.home section', { hasText: 'What readers talk about' });
+    const talked = page.locator('.home section', { hasText: 'What people talk about' });
     await talked.locator('.card').waitFor();
     assert.equal(await talked.locator('.card').count(), 1);
     await shot('home');
@@ -236,7 +237,7 @@ try {
     await small.getByText('That file has no key in it.').waitFor();
     await small.locator('#modal input[type=file]').setInputFiles(file);
     await small.locator('#name h2', { hasText: 'Ada' }).waitFor();
-    await join_(small, community, /messages? about books/);
+    await join_(small, community, /messages? about files/);
     await shot('phone-people', small);
     await openBook(small, 'A built-in book');
     // A deleted post takes its thread along.
@@ -272,7 +273,7 @@ try {
         await mac.locator('#modal input[name=node]').fill(rpc);
         await press(mac, 'Save');
         await mac.locator('#modal').waitFor({ state: 'hidden' });
-        await join_(mac, community, /messages? about books/);
+        await join_(mac, community, /messages? about files/);
         await client.evaluate(({ dialog }, path) => {
           dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
         }, file);

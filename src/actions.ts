@@ -1,10 +1,10 @@
 // What the buttons and keys do.
 import { flushSync } from 'react-dom';
-import type { Format } from '../catalogue/format.ts';
+import type { Format, Kind } from '../catalogue/format.ts';
 import type { Browser, Desktop } from './bridge.ts';
-import { addressOf, communityAt, routeAt } from './lib/address.ts';
+import { addressOf, communityAt, placeAt } from './lib/address.ts';
 import { pickFormat } from './lib/formats.ts';
-import { indexerFor, isBusy, isList, isPublic, noChoices, savedCopy } from './lib/library.ts';
+import { indexerFor, isBusy, isList, isPublic, kindAs, noChoices, savedCopy } from './lib/library.ts';
 import type { Book, Choices, Route, Sort } from './lib/library.ts';
 import { app, bridge, commit, useApp, withoutCounts } from './store.ts';
 import type { App } from './store.ts';
@@ -28,17 +28,20 @@ export function toTop(): void {
   for (const id of ['results', 'detail', 'view']) $(id)?.scrollTo(0, 0);
 }
 export function go(route: Route, change: Partial<App> = {}): void {
-  if (!app().mac && routeAt(location.hash) !== route) history.pushState(null, '', addressOf(route));
+  const { kind = '' } = change;
+  const place = addressOf({ route, kind });
+  if (!app().mac && addressOf(placeAt(location.hash)) !== place) history.pushState(null, '', place);
   toTop();
   commitNow({
     route,
+    kind: '',
     filter: '',
     selection: '',
     source: '',
     choices: noChoices,
     opened: false,
     query: '',
-    ...(route !== app().route && { found: withoutCounts() }),
+    ...((route !== app().route || kind !== app().kind) && { found: withoutCounts() }),
     ...change,
   });
 }
@@ -51,8 +54,10 @@ export function search(): void {
   field.focus();
   field.select();
 }
+// Titles that the reader has opened look different.
+const opening = (id: string): Partial<App> => (!id || app().seen.has(id) ? {} : { seen: new Set([...app().seen, id]) });
 export function choose(id: string, focus = false): void {
-  commitNow({ selection: id, ...(id === app().selection ? {} : { source: '' }) });
+  commitNow({ selection: id, ...(id === app().selection ? {} : { source: '' }), ...opening(id) });
   $('detail')?.scrollTo(0, 0);
   const row = $('results')?.querySelector<HTMLElement>('[aria-pressed=true]');
   if (focus) row?.focus({ preventScroll: true });
@@ -86,7 +91,7 @@ async function read(book: Book, isWanted = () => true) {
   const { library } = app();
   const copy = library ? savedCopy(library, book.id) : undefined;
   const digest = isPublic(copy) ? copy.files?.text?.sha256 : copy?.sha256;
-  commitNow({ reading: { book, text, digest: digest ?? book.id }, finding: false });
+  commitNow({ reading: { book, text, digest: digest ?? book.id }, finding: false, ...opening(book.id) });
 }
 
 async function moveList(key: string, by: number) {
@@ -121,22 +126,30 @@ const hasText = (id: string): boolean => {
   return isPublic(copy) && !!copy.files?.text;
 };
 function visit(id: string): void {
-  const { library, found, classics } = app();
+  const { library, found, classics, others } = app();
   // A book that people talk about may be far down the list. Then those books are the list.
   const talk = !found.rows.some((b) => b.id === id) && !!library?.talked.some((b) => b.id === id);
-  const classic = classics.find((b) => b.id === id);
+  const pick = [...classics, ...others].find((b) => b.id === id);
   if (library && savedCopy(library, id)) go('saved', { selection: id, sort: 'grouped' });
-  else if (classic) go('browse', { selection: id, sort: 'grouped', visited: classic });
+  else if (pick) go('browse', { kind: kindAs(pick), selection: id, sort: 'grouped', visited: pick });
   else go('browse', { selection: id, sort: talk ? 'talk' : 'grouped', choices: { ...noChoices, talk } });
   showRecord(true);
 }
 const actions = {
   route: (value) => go(value as Route),
   browse: () => go('browse'),
+  // The page of one kind of file. In a search or among saved files, it only narrows those down.
+  kind: (value) => {
+    const { route, query, choices, filter } = app();
+    const kind = value as Kind | '';
+    if (route === 'saved') go('saved', { kind, query });
+    else go('browse', { kind, query, filter, choices: { ...noChoices, language: choices.language, period: choices.period, author: choices.author } });
+  },
+  tab: (kind) => go('browse', { kind: kind as Kind }),
   home: () => go('home'),
   // From the home page straight to one book, with the list it came from behind it.
   visit: (id) => visit(id),
-  period: (period) => go('browse', { choices: { ...noChoices, period } }),
+  period: (period) => go('browse', { kind: 'book', choices: { ...noChoices, period } }),
   unset: (name) => {
     const { choices } = app();
     toTop();
@@ -234,7 +247,12 @@ const actions = {
     commitNow({ query: '', choices: noChoices, opened: false });
     search();
   },
-  'search-all': () => commitNow({ filter: '', opened: false }),
+  'search-all': () => go('browse', { query: app().query }),
+  // The same search, for every kind of file.
+  'all-kinds': () => {
+    const { query, filter, choices } = app();
+    go('browse', { query, filter, choices });
+  },
   connect: () => commit({ settings: false, dialog: { kind: 'connection' } }),
   // The reader's collections.
   'add-collection': (address) => commit({ dialog: { kind: 'add-collection', address } }),
@@ -339,6 +357,20 @@ export async function run(action: Action, value = ''): Promise<void> {
   );
 }
 
+// Up and down move by a whole row of covers. Covers of different kinds don't line up, so the nearest one is next.
+function besideRow(step: number): string | undefined {
+  const tiles = [...document.querySelectorAll<HTMLButtonElement>('#results .tiles .tile')].map((tile) => ({ id: tile.dataset.value, at: tile.getBoundingClientRect() }));
+  const now = tiles.find((t) => t.id === app().selection)?.at;
+  if (!now) return undefined;
+  const row = tiles.reduce<typeof tiles>((nearest, t) => {
+    const by = step > 0 ? t.at.top - now.top : now.top - t.at.top;
+    if (by < 1) return nearest;
+    const best = nearest.length ? Math.abs(nearest[0].at.top - now.top) : Infinity;
+    return by > best + 1 ? nearest : by < best - 1 ? [t] : [...nearest, t];
+  }, []);
+  const middle = ({ left, width }: DOMRect) => left + width / 2;
+  return row.toSorted((a, b) => Math.abs(middle(a.at) - middle(now)) - Math.abs(middle(b.at) - middle(now)))[0]?.id;
+}
 function onKey(event: KeyboardEvent): void {
   const { dialog, settings, reading, finding, opened, query, shown, mac: onMac } = app();
   if (dialog || settings) return;
@@ -364,10 +396,8 @@ function onKey(event: KeyboardEvent): void {
   const step = steps[event.key];
   if (step && ids.length && !event.metaKey && !event.altKey) {
     event.preventDefault();
-    // In a grid of covers, up and down move by a whole row.
-    const tiles = [...document.querySelectorAll<HTMLElement>('#results .tiles .tile')];
-    const across = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length || 1;
-    const next = ids[ids.indexOf(app().selection) + step * (/Up|Down/.test(event.key) && !typing ? across : 1)];
+    const byRow = /Up|Down/.test(event.key) && !typing && !!document.querySelector('#results .tiles .tile');
+    const next = byRow ? besideRow(step) : ids[ids.indexOf(app().selection) + step];
     if (next) choose(next, !!$('results')?.contains(target));
   }
   if (event.key === 'Enter' && typing) $('results')?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
@@ -376,7 +406,10 @@ function onKey(event: KeyboardEvent): void {
 export function listen(): void {
   document.addEventListener('keydown', onKey);
   if (!app().mac) {
-    window.addEventListener('popstate', () => go(routeAt(location.hash)));
+    window.addEventListener('popstate', () => {
+      const { route, kind } = placeAt(location.hash);
+      go(route, { kind });
+    });
     // A link to a collection opens the dialog. Nobody is contacted before the reader agrees.
     const address = communityAt(location.hash);
     if (address) commit({ dialog: { kind: 'add-collection', address } });

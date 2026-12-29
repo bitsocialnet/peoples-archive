@@ -9,6 +9,7 @@ test('the best matches are looked up again once every book has loaded', () => {
     library: { lists: [] as ListInfo[], catalogue: { ready: complete ? 200 : 100, complete } } as unknown as Library,
     messages: new Map(),
     route: 'browse',
+    kind: '',
     filter: '',
     choices: noChoices,
     query,

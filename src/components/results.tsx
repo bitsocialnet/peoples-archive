@@ -3,22 +3,26 @@
 import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { choose } from '../actions.ts';
-import type { CatalogueInfo, Message } from '../bridge.ts';
+import type { CatalogueInfo, ListInfo, Message } from '../bridge.ts';
 import { bytes, number, plural } from '../lib/format.ts';
-import { byline, isList, isPublic, kindOf, labels, listedBy, messagesOn, savedCopy } from '../lib/library.ts';
-import type { Book } from '../lib/library.ts';
+import { count, kindNames, titled } from '../lib/kinds.ts';
+import { byline, described, heldBy, holdsAll, isList, isPublic, kindAs, labels, listedBy, messagesOn, restOf, savedCopy, unread } from '../lib/library.ts';
+import type { Book, Library } from '../lib/library.ts';
 import type { LayoutName } from '../lib/look.ts';
-import { ROW_LIMIT, useApp } from '../store.ts';
+import { ROW_LIMIT, useApp, useSeen } from '../store.ts';
 import type { Shown } from '../store.ts';
+import { kinds } from '../../catalogue/format.ts';
+import type { Kind } from '../../catalogue/format.ts';
 import { Act } from './act.tsx';
 import { Cover, Icon, Mark } from './graphics.tsx';
+import type { IconName } from './graphics.tsx';
 
 export const layoutNames: Record<LayoutName, [name: string, about: string]> = {
-  covers: ['Covers and details', 'Every cover, with the chosen book beside them'],
-  conversation: ['Conversation', 'What people say about each book'],
+  covers: ['Covers and details', 'Every cover, with the chosen one beside them'],
+  conversation: ['Conversation', 'What people say about each file'],
   list: ['List with filters', 'Search results you can narrow down'],
   table: ['Table', 'One line per edition, sorted by any column'],
-  shelves: ['Shelves', 'One large book, then a shelf per collection'],
+  shelves: ['Shelves', 'One large cover, then a shelf per collection'],
 };
 
 type RowProps = { book: Book; selected: boolean; copy?: Book; last?: Message };
@@ -47,19 +51,22 @@ const Kept = () => (
 export const writer = (m: Message): string => m.alias || 'Reader';
 export const summary = (m: Message) => (m.text || m.title).replaceAll('https://www.gutenberg.org/ebooks/', 'Gutenberg #');
 
-const Tile = memo(({ book, selected, copy }: RowProps) => (
+// `mixed` is whether files of other kinds stand next to it.
+export const Tile = memo(({ book, selected, copy, mixed, on = 'select' }: RowProps & { mixed?: boolean; on?: 'select' | 'visit' }) => (
   <Act
     className='tile book'
-    on='select'
+    data-kind={kindAs(book)}
+    data-seen={useSeen(book.id)}
+    on={on}
     value={book.id}
     aria-pressed={selected}
-    aria-label={[book.title, book.author, book.year, listedBy(book), copy && 'Saved'].filter(Boolean).join(', ')}
+    aria-label={[book.title, mixed && titled(kindAs(book)), book.author, book.year, listedBy(book), copy && 'Saved'].filter(Boolean).join(', ')}
   >
     <Cover book={book} />
     <strong>{book.title}</strong>
     <span>{book.author}</span>
     <small>
-      {book.year || null}
+      {[mixed && titled(kindAs(book)), book.year].filter(Boolean).join(', ')}
       {!isPublic(book) && <People count={book.sources.length} />}
       {copy && <Kept />}
     </small>
@@ -68,12 +75,12 @@ const Tile = memo(({ book, selected, copy }: RowProps) => (
 Tile.displayName = 'Tile';
 
 const Topic = memo(({ book, selected, copy, last, connected }: RowProps & { connected: boolean }) => (
-  <Act className='topic book' on='select' value={book.id} aria-pressed={selected}>
+  <Act className='topic book' on='select' value={book.id} aria-pressed={selected} data-seen={useSeen(book.id)}>
     <Cover book={book} />
     <span>
       <strong>{book.title}</strong>
       <span>{byline(book)}</span>
-      <small>{last ? `${writer(last)}: ${summary(last)}` : isPublic(book) ? kindOf(book, bytes) : connected ? 'No messages yet' : listedBy(book)}</small>
+      <small>{last ? `${writer(last)}: ${summary(last)}` : isPublic(book) ? described(book, bytes) : connected ? 'No messages yet' : listedBy(book)}</small>
     </span>
     {copy && <Kept />}
   </Act>
@@ -102,8 +109,8 @@ const Result = memo(({ book, selected, copy, last }: RowProps) => (
       <Cover book={book} />
     </span>
     <div>
-      <small>{kindOf(book, bytes)}</small>
-      <Act className='book' on='open' value={book.id} aria-pressed={selected}>
+      <small>{described(book, bytes)}</small>
+      <Act className='book' on='open' value={book.id} aria-pressed={selected} data-seen={useSeen(book.id)}>
         {book.title}
       </Act>
       <p>{byline(book)}</p>
@@ -130,7 +137,7 @@ Result.displayName = 'Result';
 const Line = memo(({ book, selected, copy, messages }: RowProps & { messages: number }) => (
   <tr data-row={book.id}>
     <td>
-      <Act className='book' on='select' value={book.id} aria-pressed={selected}>
+      <Act className='book' on='select' value={book.id} aria-pressed={selected} data-seen={useSeen(book.id)}>
         {book.title}
       </Act>
     </td>
@@ -148,11 +155,11 @@ const Line = memo(({ book, selected, copy, messages }: RowProps & { messages: nu
 Line.displayName = 'Line';
 
 function Table({ shown, mac }: { shown: Shown; mac: boolean }) {
-  const { sort, books } = shown;
+  const { sort, books, kind } = shown;
   const years = sort === 'old' || sort === 'new';
   const columns = [
     { key: 'title', label: 'Title' },
-    { key: 'author', label: 'Author' },
+    { key: 'author', label: kindNames[kind || 'book'].by },
     { key: sort === 'old' ? 'new' : 'old', label: 'Year', chosen: years },
     { key: 'size', label: 'Size' },
     { label: 'Collection' },
@@ -192,7 +199,13 @@ function Table({ shown, mac }: { shown: Shown; mac: boolean }) {
   );
 }
 
-const Tiles = ({ shown, books }: { shown: Shown; books: Book[] }) => books.map((book) => <Tile key={book.id} {...rowProps(shown, book)} />);
+const Tiles = ({ shown, books, mixed }: { shown: Shown; books: Book[]; mixed?: boolean }) =>
+  books.map((book) => <Tile key={book.id} {...rowProps(shown, book)} mixed={mixed} />);
+// The first page decides, so that nothing jumps while more rows arrive.
+function kindIn(books: readonly Book[]): Kind | 'mixed' {
+  const [first, ...others] = new Set(books.slice(0, 60).map(kindAs));
+  return others.length ? 'mixed' : first;
+}
 function Shelf({ name, note, shown, books }: { name: string; note: string; shown: Shown; books: Book[] }) {
   if (!books.length) return null;
   return (
@@ -200,7 +213,7 @@ function Shelf({ name, note, shown, books }: { name: string; note: string; shown
       <h2>{name}</h2>
       <p>{note}</p>
       <div>
-        <Tiles shown={shown} books={books} />
+        <Tiles shown={shown} books={books} mixed={kindIn(books) === 'mixed'} />
       </div>
     </section>
   );
@@ -209,8 +222,13 @@ function Shelves({ shown, mac }: { shown: Shown; mac: boolean }) {
   const { books, library, messages } = shown;
   return (
     <>
-      <Shelf name={mac ? 'On this Mac' : 'Saved'} note='Ready to read offline.' shown={shown} books={books.filter((b) => savedCopy(library, b.id))} />
-      <Shelf name='People are talking about' note='Books with messages from readers.' shown={shown} books={books.filter((b) => messagesOn(messages, b).length)} />
+      <Shelf name={mac ? 'On this Mac' : 'Saved'} note='Ready without a connection.' shown={shown} books={books.filter((b) => savedCopy(library, b.id))} />
+      <Shelf
+        name='People are talking about'
+        note='Files with messages from the communities you follow.'
+        shown={shown}
+        books={books.filter((b) => messagesOn(messages, b).length)}
+      />
       {library.indexes.map((i) => (
         <Shelf
           key={i.key}
@@ -230,32 +248,35 @@ function Layout({ shown, mac }: { shown: Shown; mac: boolean }) {
   if (layout === 'list') return books.map((book) => <Result key={book.id} {...rowProps(shown, book)} />);
   if (layout === 'table') return <Table shown={shown} mac={mac} />;
   if (layout === 'shelves' && shown.route !== 'saved' && !shown.filter && !shown.query) return <Shelves shown={shown} mac={mac} />;
+  const kind = kindIn(books);
   return (
-    <div className='tiles'>
-      <Tiles shown={shown} books={books} />
+    <div className='tiles' data-kind={kind}>
+      <Tiles shown={shown} books={books} mixed={kind === 'mixed'} />
     </div>
   );
 }
-// The web app starts with the most used books. Whoever searches should know that there are more.
-const LoadAll = ({ catalogue: { count, rest = 0 } }: { catalogue: CatalogueInfo }) => (
+// The web app starts with the most used files. Whoever searches should know that there are more.
+const LoadAll = ({ catalogue, only }: { catalogue: CatalogueInfo; only: Kind | '' }) => (
   <Act className='secondary' on='load-rest'>
-    {`Search all ${number(count)} books (${bytes(rest)})`}
+    {`Search all ${count(catalogue.count, only)} (${bytes(catalogue.rest ?? 0)})`}
   </Act>
 );
-function Ending({ shown: { searched, found, query, library } }: { shown: Shown }) {
-  const { catalogue } = library;
+const loadedSoFar = ({ ready }: CatalogueInfo, only: Kind | '') => `So far you’ve searched the ${number(ready)} most used ${only ? kindNames[only].many : 'files'}.`;
+function Ending({ shown: { searched, found, query, library, kind } }: { shown: Shown }) {
+  const catalogue = restOf(library, kind) ? library.catalogue : null;
+  const only = holdsAll(library);
   if (!searched) return null;
   if (found.total <= found.rows.length)
-    return query.trim() && catalogue?.rest ? (
+    return query.trim() && catalogue ? (
       <div className='ending'>
-        <p>{`Not here? So far you’ve searched the ${number(catalogue.ready)} most used books.`}</p>
-        <LoadAll catalogue={catalogue} />
+        <p>{'Not here? ' + loadedSoFar(catalogue, only)}</p>
+        <LoadAll catalogue={catalogue} only={only} />
       </div>
     ) : null;
   return (
     <p className='ending'>
       {found.rows.length >= ROW_LIMIT
-        ? `These are the first ${number(found.rows.length)} of ${plural(found.total, 'book')}. Search or filter to see others.`
+        ? `These are the first ${number(found.rows.length)} of ${count(found.total, kind || only)}. Search or filter to see others.`
         : 'Loading more…'}
     </p>
   );
@@ -289,7 +310,7 @@ function Starting({ trial }: { trial: string }) {
   );
 }
 
-type BlankProps = { title: string; icon?: 'book' | 'search' | 'mac' | 'layers'; children: ReactNode; action?: ReactNode };
+type BlankProps = { title: string; icon?: IconName; children: ReactNode; action?: ReactNode };
 const Blank = ({ title, icon = 'book', children, action }: BlankProps) => (
   <div className='blank'>
     <Icon name={icon} />
@@ -298,45 +319,104 @@ const Blank = ({ title, icon = 'book', children, action }: BlankProps) => (
     {action}
   </div>
 );
+// A page of a kind that no collection has yet. Some lists that come with the app wait to be added.
+function NoneYet({ kind, library }: { kind: Kind; library: Library }) {
+  const { page, many } = kindNames[kind];
+  const offered = library.suggestions.filter((s) => s.mixed);
+  return (
+    <Blank
+      title={`No ${many} yet`}
+      icon={page}
+      action={
+        <>
+          {offered.map(({ key, name, count: n }) => (
+            <Act key={key} className='primary' on='add-list' value={key}>
+              {`Add “${name}” (${count(n, '')})`}
+            </Act>
+          ))}
+          <Act className={offered.length ? 'link' : 'secondary'} on='add-collection'>
+            Add another collection
+          </Act>
+        </>
+      }
+    >
+      {`None of your collections has any ${many}. Add one that does, or make your own from a folder, a torrent or a link.`}
+    </Blank>
+  );
+}
+// The same page while some files have not loaded, so that nobody can say yet.
+function NoneSoFar({ kind, library, lists }: { kind: Kind; library: Library; lists: ListInfo[] }) {
+  const { page, many } = kindNames[kind];
+  const rest = restOf(library, kind) ? library.catalogue : null;
+  const isLoading = lists.some((l) => l.status === 'loading' || l.status === 'checking');
+  return (
+    <Blank
+      title={`No ${many} so far`}
+      icon={page}
+      action={
+        rest ? (
+          <LoadAll catalogue={rest} only={holdsAll(library)} />
+        ) : (
+          !isLoading && (
+            <Act className='secondary' on='route' value='collections'>
+              See your collections
+            </Act>
+          )
+        )
+      }
+    >
+      {rest
+        ? loadedSoFar(rest, holdsAll(library))
+        : isLoading
+          ? 'More files are still loading. This page fills in as they arrive.'
+          : 'Some of your files couldn’t be loaded, so there may be others.'}
+    </Blank>
+  );
+}
 function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
-  const { library, searched, found, query, choices, route, filter } = shown;
+  const { library, searched, found, query, choices, route, filter, kind } = shown;
   const { catalogue } = library;
-  if (searched && (!catalogue?.ready || !found.key)) return <Blank title='Opening the library'>The first books appear in a moment.</Blank>;
+  const only = holdsAll(library);
+  if (searched && (!catalogue?.ready || !found.key)) return <Blank title='Opening your collections'>The first files appear in a moment.</Blank>;
   if (searched && found.failed) return <Blank title='Search stopped'>{mac ? 'Quit the app and open it again.' : 'Reload the page to try again.'}</Blank>;
   if (query || Object.values(choices).some(Boolean)) {
-    const rest = searched && catalogue?.rest ? catalogue : undefined;
+    const rest = searched && restOf(library, kind) && catalogue ? catalogue : undefined;
     return (
       <Blank
         title='No matches'
         icon='search'
         action={
           <>
-            {rest && <LoadAll catalogue={rest} />}
-            {query && filter && (
+            {rest && <LoadAll catalogue={rest} only={only} />}
+            {query && (filter || kind) && route !== 'saved' && (
               <Act className='secondary' on='search-all'>
-                Search all your books
+                {kind && !filter ? 'Search every kind of file' : 'Search all your collections'}
               </Act>
             )}
-            <Act className={rest || (query && filter) ? 'link' : 'secondary'} on='clear'>
+            <Act className={rest || (query && (filter || kind)) ? 'link' : 'secondary'} on='clear'>
               Clear search and filters
             </Act>
           </>
         }
       >
         {rest
-          ? `So far you’ve searched the ${number(rest.ready)} most used books.`
+          ? loadedSoFar(rest, only)
           : searched && !catalogue?.complete
-            ? 'More books are still loading. This page fills in as they arrive.'
+            ? 'More files are still loading. This page fills in as they arrive.'
             : catalogue
               ? 'Try fewer words, or only a title or an author.'
               : 'Try fewer words, a year or a Gutenberg number.'}
       </Blank>
     );
   }
+  if (kind && route !== 'saved' && catalogue?.ready && !heldBy(library)[kinds.indexOf(kind)]) {
+    const lists = unread(library.lists, kind);
+    return lists.length ? <NoneSoFar kind={kind} library={library} lists={lists} /> : <NoneYet kind={kind} library={library} />;
+  }
   if (!mac && route !== 'saved')
     return (
       <Blank
-        title='No books here yet'
+        title='Nothing here yet'
         icon='layers'
         action={
           <Act className='secondary' on='route' value='collections'>
@@ -346,21 +426,21 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
       >
         {library.lists.some((l) => l.on)
           ? 'Your collections couldn’t be loaded. Check your connection, then reload the page.'
-          : 'Turn on a collection, or add one, to have books to search.'}
+          : 'Turn on a collection, or add one, to have something to search.'}
       </Blank>
     );
   if (route === 'saved')
     return (
       <Blank
-        title='Your books live here'
-        icon={mac ? 'mac' : 'book'}
+        title='What you save is kept here'
+        icon={mac ? 'mac' : 'saved'}
         action={
           <Act className='secondary' on='browse'>
-            {mac ? 'Browse editions' : 'Browse books'}
+            {mac && !catalogue ? 'Browse editions' : 'Browse files'}
           </Act>
         }
       >
-        {mac ? 'Download an edition to read it offline.' : 'Download a book to read it here. It stays in this browser.'}
+        {mac ? 'Download something to open it without a connection.' : 'Download something to open it here. It stays in this browser.'}
       </Blank>
     );
   if (library.status === 'syncing')
@@ -373,8 +453,8 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     return (
       <div className='blank welcome'>
         <Mark name='logo' />
-        <h2>A library kept by its readers</h2>
-        <p>Add a collection to have books to search. Or see how one survives: three start on this Mac, and the first goes offline.</p>
+        <h2>An archive kept by the people who use it</h2>
+        <p>Add a collection to have something to search. Or see how one survives: three start on this Mac, and the first goes offline.</p>
         <Act className='primary' on='add-collection'>
           Add a collection
         </Act>
@@ -397,7 +477,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     </Blank>
   ) : (
     <Blank
-      title='No books here yet'
+      title='Nothing here yet'
       icon='layers'
       action={
         <Act className='secondary' on='add-collection'>
@@ -405,7 +485,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
         </Act>
       }
     >
-      Add a collection to have books to search.
+      Add a collection to have something to search.
     </Blank>
   );
 }

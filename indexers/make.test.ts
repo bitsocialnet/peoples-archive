@@ -5,7 +5,8 @@ import { decodePart, readManifest } from '../catalogue/format.ts';
 import type { Book } from '../catalogue/format.ts';
 import { gunzipSync } from 'node:zlib';
 import { openTorrent, readTorrent } from '../src/lib/torrent.ts';
-import { archiveBook, bencode, booksIn, guess, listOf, packsOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
+import { booksIn, guess, shareable, stemOf } from './files.ts';
+import { archiveBook, bencode, listOf, packsOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
 
 const data = (size: number, fill: number) => Buffer.alloc(size, fill);
 async function* inTurn(blocks: Buffer[]) {
@@ -110,4 +111,68 @@ test('covers travel in packs, and only as pictures', async () => {
 test('a nearly white page is not a cover', () => {
   const page = (light: number) => Uint8ClampedArray.from(Array.from({ length: 400 }, (_, i) => (i < light * 4 ? 250 : 40)));
   assert.deepEqual([isWhitePage(page(90)), isWhitePage(page(60))], [true, false]);
+});
+
+test('knows music, films, pictures and programs by their names', async () => {
+  const mixed = [
+    { path: 'Scott Joplin - Piano Rags (1902)/01 - The Entertainer.mp3', bytes: 9 },
+    { path: 'Scott Joplin - Piano Rags (1902)/01 - The Entertainer.flac', bytes: 9 },
+    { path: 'Scott Joplin - Piano Rags (1902)/02. Elite Syncopations.mp3', bytes: 9 },
+    { path: 'Scott Joplin - Piano Rags (1902)/cover.jpg', bytes: 9 },
+    { path: 'Scott Joplin - Piano Rags (1902)/lyrics.txt', bytes: 9 },
+    { path: 'books/Emma.epub', bytes: 9 },
+    { path: 'books/Emma.jpg', bytes: 9 },
+    { path: 'books/Walden.txt', bytes: 9 },
+    { path: 'films/Georges Méliès - A Trip to the Moon (1902).mp4', bytes: 9 },
+    { path: 'pictures/Earthrise.jpeg', bytes: 9 },
+    { path: 'code/engine.tar.gz', bytes: 9 },
+    { path: 'code/README.txt', bytes: 9 },
+    { path: 'code/engine.sha1', bytes: 9 },
+  ];
+  const sent = shareable(mixed);
+  assert.deepEqual(
+    mixed.filter((f) => !sent.includes(f)).map((f) => f.path.split('/')[1]),
+    ['cover.jpg', 'lyrics.txt', 'Emma.jpg', 'README.txt', 'engine.sha1'],
+  );
+  // Nothing hidden may leave the reader's computer, however deep it is.
+  const hidden = ['.private/backup.zip', 'Books/.git/history.bundle', 'Books/.Emma.epub'].map((path) => ({ path, bytes: 5 }));
+  assert.deepEqual(shareable([...hidden, ...mixed]), sent);
+  const torrent = await openTorrent(new Uint8Array(await torrentOf('Mine', mixed, inTurn(mixed.map((f) => data(f.bytes, 1))), [])));
+  const { books, details, skipped } = booksIn(torrent);
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(
+    books.map((b) => [b.kind ?? 'book', b.title, b.author, b.year, b.volume, b.formats.join(' ')]),
+    [
+      ['music', 'The Entertainer', 'Scott Joplin', 1902, 'Piano Rags', 'mp3 flac'],
+      ['music', 'Elite Syncopations', 'Scott Joplin', 1902, 'Piano Rags', 'mp3'],
+      ['book', 'Emma', '', 0, '', 'epub'],
+      ['book', 'Walden', '', 0, '', 'text'],
+      ['software', 'engine', '', 0, '', 'targz'],
+      ['film', 'A Trip to the Moon', 'Georges Méliès', 1902, '', 'mp4'],
+      ['image', 'Earthrise', '', 0, '', 'jpg'],
+    ],
+  );
+  // Only the publisher can say that a PDF is a paper, or that a recording is a book.
+  const said = new Map(readCsv(writeCsv(details.map((d) => (d.title === 'Emma' ? { ...d, kind: 'paper' } : d)))).map((row) => [row.file, row]));
+  assert.equal(booksIn(torrent, said).books[2].kind, 'paper');
+  assert.deepEqual([guess('1812 Overture', 'music').title, guess('12 Songs', 'music').title, guess('7. Finale', 'music').title], ['1812 Overture', '12 Songs', 'Finale']);
+  assert.deepEqual([guess('0123 Song', 'music').title, guess('01 Song', 'music').title], ['0123 Song', 'Song']);
+});
+test('takes other works from archive.org too', async () => {
+  const packedAs = async (names: string[]) => {
+    const info = { name: 'item00', files: names.map((name, i) => ({ length: 10 + i, path: name.split('/') })), 'piece length': 16384, pieces: data(20, 7) };
+    return openTorrent(new Uint8Array(bencode({ info })));
+  };
+  const film = await packedAs(['item00.mpeg', 'item00.mp4', 'item00_512kb.mp4', 'item00.ogv', 'item00.thumbs/item00_000001.jpg', '__ia_thumb.jpg']);
+  const about = { title: 'Le voyage dans la lune', creator: 'Georges Méliès', date: '1902', mediatype: 'movies' };
+  const { kind, formats, year } = archiveBook(film, about);
+  assert.deepEqual([kind, formats, year], ['film', ['mp4', 'ogv'], 1902]);
+  const picture = await packedAs(['Item00.jpeg', '__ia_thumb.jpg', 'Item00_thumb.jpg']);
+  assert.deepEqual(archiveBook(picture, { ...about, mediatype: 'image' }).formats, ['jpg']);
+  const small = await packedAs(['image00.jpg', 'image00_itemimage.jpg']);
+  assert.deepEqual(archiveBook(small, { ...about, mediatype: 'image' }).formats, ['jpg']);
+  assert.equal(archiveBook(await packedAs(['item00.pdf']), { ...about, mediatype: 'texts', collection: ['jstor_ejc', 'journals'] }).kind, 'paper');
+  assert.throws(() => archiveBook(film, { ...about, mediatype: 'web' }), /kind of item/);
+  const album = await packedAs(['01 One.mp3', '01 One_64kb.mp3', '02 Two.mp3']);
+  assert.throws(() => archiveBook(album, { ...about, mediatype: 'audio' }), /several works/);
 });

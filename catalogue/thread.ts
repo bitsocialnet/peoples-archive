@@ -7,7 +7,8 @@ export type Question = { id: number; method: string; args: unknown[] };
 export type Answer = { id: number; result?: unknown; reason?: string };
 export type Searching = Pick<Shelves, 'search' | 'facet' | 'counts' | 'get' | 'find' | 'rows'>;
 // `rest` is what is still to fetch, in bytes, when that waits for the reader.
-type Progress = { event: 'progress'; list: string; ready: number; complete: boolean; rest?: number };
+// `kinds` says how many of the rows are of each kind.
+type Progress = { event: 'progress'; list: string; ready: number; kinds: number[]; complete: boolean; rest?: number };
 // A list that was found in a community. Whoever runs the thread gets its parts one by one.
 type Need = { event: 'need'; list: string; part: number };
 type Broken = { event: 'broken'; list: string };

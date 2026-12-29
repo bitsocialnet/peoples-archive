@@ -74,9 +74,9 @@ async function signSlotBallot(params: {
     weight: 1,
   });
   if (broadcast?.ok) {
-    return `Your vote for ${targetName ?? short(targetKey)} went to ${plural(broadcast.recipientCount, 'other reader')}.`;
+    return `Your vote for ${targetName ?? short(targetKey)} went to ${plural(broadcast.recipientCount, 'other device')}.`;
   }
-  return `Your vote for ${targetName ?? short(targetKey)} is saved on this device. No other reader could be reached yet.`;
+  return `Your vote for ${targetName ?? short(targetKey)} is saved on this device. No other device could be reached yet.`;
 }
 
 function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport: (id: string) => void }) {
@@ -95,7 +95,7 @@ function SourceBar({ sources, onImport }: { sources: DirectorySource[]; onImport
             <div>
               <strong>{src.name}</strong>
               <code>{src.namespace}</code>
-              <span className='hint'>{src.baseUrl || 'Comes with the app. Votes arrive from other readers.'}</span>
+              <span className='hint'>{src.baseUrl || 'Comes with the app. Votes arrive from other people.'}</span>
             </div>
             <div className='inline-tools'>
               <button type='button' className='quiet' onClick={() => onImport(src.id)}>
@@ -139,7 +139,7 @@ function WinnerNotices({ slots }: { slots: DirectorySlotView[] }) {
         return (
           <div key={key} className='fit' data-kind='other'>
             <p>
-              <strong>{`Readers chose a new favourite for ${topicName(n.title)}.`}</strong> {n.newWinner.address} now comes first. You follow {n.currentAddress}. Nothing
+              <strong>{`People chose a new favourite for ${topicName(n.title)}.`}</strong> {n.newWinner.address} now comes first. You follow {n.currentAddress}. Nothing
               changes unless you switch.
             </p>
             <div className='inline-tools'>
@@ -193,7 +193,7 @@ function SlotCard({ slot, hasPass }: { slot: DirectorySlotView; hasPass: boolean
     setFeedback('');
     const res = await bridge.directories.syncContest(slot.sourceId, slot.code).catch(() => ({ ok: false as const, reason: 'No other voter could be reached.' }));
     setSyncing(false);
-    setFeedback(res.ok ? `Got votes for ${plural(res.ranking.length, 'community')} from ${plural(res.peers, 'other reader')}.` : res.reason);
+    setFeedback(res.ok ? `Got votes for ${plural(res.ranking.length, 'community')} from ${plural(res.peers, 'other device')}.` : res.reason);
   };
 
   const tallyByKey = new Map(slot.tally.map((t) => [t.publicKey, t]));
@@ -336,9 +336,7 @@ export function TopicsPage({ library }: { library: Library }) {
     <div className='page topics-page'>
       <header>
         <h1>Topics</h1>
-        <p>
-          {filled.length ? 'The best collections on each topic, as readers voted.' : 'Readers will vote here for the best collections on each topic. Nobody has yet.'}
-        </p>
+        <p>{filled.length ? 'The best collections on each topic, as people voted.' : 'People will vote here for the best collections on each topic. Nobody has yet.'}</p>
         <div className='tools'>
           {filled.length > 0 && (
             <button type='button' className='secondary' disabled={checking} onClick={() => void bridge.directories.refresh(true)}>

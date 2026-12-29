@@ -1,6 +1,6 @@
 // What a reader can add: a link, an address or a file, and the books in it.
 // Nobody should have to know which kind of thing they have, so the app finds out.
-import { MAX_MANIFEST, endings, formatNames, isOpenUrl, readManifest, validBook } from '../catalogue/format.ts';
+import { MAX_MANIFEST, formatOf, isOpenUrl, readManifest } from '../catalogue/format.ts';
 import type { Book, Format } from '../catalogue/format.ts';
 import { MAX_COLLECTION, readCollection } from '../catalogue/collection.ts';
 import type { CollectionManifest } from '../catalogue/collection.ts';
@@ -9,8 +9,8 @@ import { importGutenbergCsv } from '../catalogue/importers/gutenberg.ts';
 import { importArxivAtom, importOpenAlex } from '../catalogue/importers/openalex.ts';
 import { importOpds } from '../catalogue/importers/opds.ts';
 import { title as cleanTitle } from '../catalogue/text.ts';
-import { openTorrent, pathIn } from '../src/lib/torrent.ts';
-import type { Torrent } from '../src/lib/torrent.ts';
+import { openTorrent } from '../src/lib/torrent.ts';
+import { booksIn } from './files.ts';
 import { sha256 } from './post.ts';
 
 // `torrent` names the file that the Mac app made for a folder of the reader's own books.
@@ -35,7 +35,6 @@ const decoded = (path: string) => {
     return path;
   }
 };
-const formatOf = (path: string): Format | undefined => formatNames.find((f) => path.toLowerCase().endsWith(f === 'daisy' ? '_daisy.zip' : endings[f]));
 const nameOf = (path: string) =>
   path
     .replace(/\/+$/, '')
@@ -46,36 +45,6 @@ const nameOf = (path: string) =>
     .trim()
     .slice(0, MAX_NAME);
 
-function booksInTorrent(torrent: Torrent): Book[] {
-  const editions = new Map<string, { format: Format; path: string; bytes: number }[]>();
-  for (const file of torrent.files) {
-    const path = pathIn(torrent, file);
-    const format = formatOf(path);
-    if (!format) continue;
-    const stem = path.slice(0, -endings[format].length);
-    const listed = editions.get(stem) ?? [];
-    if (!listed.some((f) => f.format === format)) editions.set(stem, [...listed, { format, path, bytes: file.bytes }]);
-  }
-  const books: Book[] = [];
-  for (const [stem, files] of [...editions].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const leaf = (stem.split('/').at(-1) ?? stem).replaceAll('_', ' ');
-    const [, before, year = ''] = /^(.*?)\s*[([](1[4-9]\d\d|20\d\d)[)\]]\s*$/.exec(leaf) ?? [undefined, leaf];
-    const [by, ...rest] = before.split(/\s+[-–—]\s+/);
-    const book: Book = {
-      id: editions.size > 1 ? `${torrent.btih}.${books.length + 1}` : torrent.btih,
-      title: cleanTitle(rest.join(' - ') || by),
-      author: rest.length ? by.trim().slice(0, 200) : '',
-      volume: '',
-      year: Number(year) || 0,
-      language: '',
-      btih: torrent.btih,
-      formats: files.map((f) => f.format),
-      files,
-    };
-    if (validBook(book)) books.push(book);
-  }
-  return books;
-}
 // The kinds of list that libraries publish: OPDS, OpenAlex, arXiv, DOAB, and Gutenberg's own.
 // The links in one can start from its own address.
 function booksInText(text: string, baseUrl?: string): { books: Book[]; skipped: number } {
@@ -94,7 +63,9 @@ export async function booksInFile(path: string, data: Uint8Array<ArrayBuffer>, b
     // Every torrent starts with a dictionary. No list of books starts like this.
     if (/^d\d+:/.test(new TextDecoder('latin1').decode(data.subarray(0, 8)))) {
       const torrent = await openTorrent(data);
-      return torrent.closed ? nothing : { books: booksInTorrent(torrent), skipped: 0, name: torrent.name.replaceAll('_', ' ').slice(0, MAX_NAME) };
+      if (torrent.closed) return nothing;
+      const { books, skipped } = booksIn(torrent);
+      return { books, skipped: skipped.length, name: torrent.name.replaceAll('_', ' ').slice(0, MAX_NAME).trim() };
     }
     return { ...booksInText(new TextDecoder().decode(data), baseUrl), name: nameOf(path) };
   } catch {

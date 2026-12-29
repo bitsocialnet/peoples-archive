@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { bookOnly, endings, isDirectBook, isFormat, validBook } from '../../catalogue/format.ts';
+import { bookOnly, endingOf, isDirectBook, isFormat, validBook } from '../../catalogue/format.ts';
 import type { Book, Format } from '../../catalogue/format.ts';
 import type { SavedFile, SavedFiles } from '../../src/bridge.ts';
 import { MAX_TORRENT, readTorrent } from '../../src/lib/torrent.ts';
@@ -48,12 +48,7 @@ export function safePath(book: Book, format: Format, path: unknown): path is str
   // The list’s own paths were checked when it was read.
   if (book.files) return path === listedPath(book, format);
   const parts = path.split('/');
-  return (
-    parts.length >= 2 &&
-    parts[0] === book.id &&
-    parts.every((p) => p && p !== '.' && p !== '..' && !/[\\\p{Cc}]/u.test(p)) &&
-    path.toLowerCase().endsWith(endings[format])
-  );
+  return parts.length >= 2 && parts[0] === book.id && parts.every((p) => p && p !== '.' && p !== '..' && !/[\\\p{Cc}]/u.test(p)) && !!endingOf(format, path);
 }
 function checkFile(folder: string, book: Book, format: Format, file: SavedFile) {
   if (!safePath(book, format, file.path) || !count(file.bytes) || !/^[a-f0-9]{64}$/.test(file.sha256)) throw Error('integrity');
