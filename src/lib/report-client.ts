@@ -1,7 +1,7 @@
-import { routeAt } from './address.ts';
+import { placeAt } from './address.ts';
 
 export function pageKind(): string {
-  return routeAt(location.hash);
+  return placeAt(location.hash).kind || placeAt(location.hash).route;
 }
 
 export async function connectReporter(signal: AbortSignal) {

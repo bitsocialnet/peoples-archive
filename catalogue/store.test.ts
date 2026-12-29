@@ -9,7 +9,7 @@ import type { TestContext } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { safePath } from '../desktop/src/items.ts';
 import { FileStore } from './file-store.ts';
-import { SCHEMA, encodePart } from './format.ts';
+import { SCHEMA, SCHEMA_V4, encodePart, needsV4 } from './format.ts';
 import type { Book, Manifest } from './format.ts';
 import type { Found } from './store.ts';
 
@@ -154,4 +154,37 @@ test('upgrades a pre-v4 SQLite cache in place without discarding indexed parts',
   upgraded.add(packed[1]);
   assert.equal(upgraded.complete, true);
   upgraded.close();
+});
+
+test('a list can hold every kind of file, and each kind can be searched alone', (t) => {
+  const rows: Book[] = [
+    { ...make(1, 'The Entertainer', 'Scott Joplin', 1902), kind: 'music', formats: ['mp3', 'flac'] },
+    make(2, 'A Trip to the Moon', 'Jules Verne', 1865),
+    { ...make(3, 'A Trip to the Moon', 'Georges Méliès', 1902), kind: 'film', formats: ['mp4'] },
+    { ...make(4, 'Moon photographs', 'Lick Observatory', 1895), kind: 'image', formats: ['jpg', 'tiff'] },
+  ];
+  const listed = (books: Book[]) => {
+    const data = gzipSync(encodePart(books));
+    const parts = [{ sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length, count: books.length }];
+    const text = JSON.stringify({ schema: needsV4(books) ? SCHEMA_V4 : SCHEMA, name: 'Mixed', about: '', created: '2026-12-28', rights: null, count: books.length, parts, covers: [], withdrawn: [] }); // prettier-ignore
+    const store = new FileStore(join(folder(t), 'a.sqlite'), text);
+    store.add(data);
+    return store;
+  };
+  const store = listed(rows);
+  assert.equal(needsV4(rows), true);
+  assert.deepEqual(ids(store.search({ kind: 'film' })), ['item3']);
+  assert.deepEqual(ids(store.search({ kind: 'book', text: 'moon' })), ['item2']);
+  assert.deepEqual([store.search({ text: 'moon' }).total, store.search({ kind: 'software' }).total], [3, 0]);
+  assert.deepEqual([store.get(1)?.kind, store.get(2)?.kind, store.get(1)?.formats], ['music', undefined, ['mp3', 'flac']]);
+  // The number behind each tab ignores the tab that is open, and nothing else.
+  assert.deepEqual(new Map(store.facet('kind', { kind: 'film' })), new Map<string | number, number>([['book', 1], ['music', 1], ['film', 1], ['image', 1]])); // prettier-ignore
+  assert.deepEqual(new Map(store.facet('kind', { text: 'joplin' })), new Map([['music', 1]]));
+  assert.deepEqual(new Map(store.facet('format', { kind: 'image' })), new Map<string | number, number>([['jpg', 1], ['tiff', 1]])); // prettier-ignore
+  // A list of books only needs no look at each row.
+  const books = listed(first);
+  assert.deepEqual([books.search({ kind: 'book' }).total, books.search({ kind: 'music' }).total], [3, 0]);
+  assert.deepEqual(books.facet('kind', { text: 'hamlet', kind: 'music' }), [['book', 1]]);
+  assert.throws(() => encodePart([{ ...rows[0], kind: 'game' as 'music' }]), /book/);
+  assert.throws(() => encodePart([{ ...rows[0], kind: 'book' as 'music' }]), /book/);
 });

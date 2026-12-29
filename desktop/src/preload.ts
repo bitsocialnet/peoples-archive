@@ -5,7 +5,7 @@ const call = (...args: unknown[]) => ipcRenderer.invoke('archive:action', ...arg
 const library: Library = {
   view: () => call('view'),
   search: (query) => call('search', query),
-  facets: (query) => call('facets', query),
+  facets: (query, only) => call('facets', query, only),
   cover: (list, n) => call('cover', list, n),
   person: (address) => call('person', address),
   find: (ids) => call('find', ids),

@@ -3,10 +3,12 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { author, language, title } from '../catalogue/text.ts';
 import { encodePack } from '../catalogue/covers.ts';
-import { PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, endings, formatNames, isListedFile, needsV4, readManifest, validBook } from '../catalogue/format.ts';
-import type { Book, Format, ListedFile, Manifest, Pack, Part } from '../catalogue/format.ts';
-import { fileOf, pathIn } from '../src/lib/torrent.ts';
+import { PART_ROWS, SCHEMA, SCHEMA_V4, encodePart, formatsOf, needsV4, readManifest, validBook } from '../catalogue/format.ts';
+import type { Book, Format, Kind, Manifest, Pack, Part } from '../catalogue/format.ts';
+import { fileOf } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
+import { DETAILS, itemsIn } from './files.ts';
+import type { Details } from './files.ts';
 import { MAX_POST, POST, agree, manifestOf, readPost } from './post.ts';
 
 const digest = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
@@ -61,68 +63,30 @@ export function readCsv(text: string): Record<string, string>[] {
   const [names = [], ...values] = rows.filter((row) => row.some(Boolean));
   return values.map((row) => Object.fromEntries(names.map((name, i) => [name.trim().toLowerCase(), row[i] ?? ''])));
 }
-const DETAILS = ['file', 'title', 'author', 'year', 'language', 'volume'] as const;
-export type Details = Record<(typeof DETAILS)[number], string>;
 export function writeCsv(rows: readonly Details[]): string {
   const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
   return [DETAILS.join(','), ...rows.map((row) => DETAILS.map((name) => cell(row[name])).join(','))].join('\n') + '\n';
 }
 
-// "Jane Austen - Emma (1816).epub" says who, what and when. Other names become the title.
-export function guess(file: string): Details {
-  const name = (file.split('/').at(-1) ?? file).replaceAll('_', ' ');
-  const [, before, year = ''] = /^(.*?)\s*[([](1[4-9]\d\d|20\d\d)[)\]]\s*$/.exec(name) ?? [undefined, name];
-  const [by, ...rest] = before.split(/\s+[-–—]\s+/);
-  return { file, title: rest.join(' - ') || by, author: rest.length ? by : '', year, language: '', volume: '' };
-}
-
-const formatOf = (path: string): Format | undefined =>
-  formatNames.find((f) => f !== 'daisy' && path.toLowerCase().endsWith(endings[f])) ?? (path.toLowerCase().endsWith('_daisy.zip') ? 'daisy' : undefined);
-export type Kept = { books: Book[]; details: Details[]; skipped: string[] };
-// The books in a torrent that archive.org did not make. Files that differ only
-// in their ending are one book in several formats.
-export function booksIn(torrent: Torrent, known: ReadonlyMap<string, Details>): Kept {
-  const { btih, files } = torrent;
-  const editions = new Map<string, ListedFile[]>();
-  const skipped: string[] = [];
-  for (const file of files) {
-    const path = pathIn(torrent, file);
-    const format = formatOf(path);
-    if (!format) continue;
-    const listed = { format, path, bytes: file.bytes };
-    const stem = path.slice(0, -endings[format].length);
-    const others = editions.get(stem) ?? [];
-    if (!isListedFile(listed) || others.some((f) => f.format === format)) skipped.push(path);
-    else editions.set(stem, [...others, listed]);
-  }
-  const books: Book[] = [];
-  const details: Details[] = [];
-  for (const [stem, listed] of [...editions].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const said = known.get(stem) ?? guess(stem);
-    listed.sort((a, b) => formatNames.indexOf(a.format) - formatNames.indexOf(b.format));
-    const book: Book = {
-      id: editions.size > 1 ? `${btih}.${books.length + 1}` : btih,
-      title: title(said.title),
-      // The reader sees the name as the publisher wrote it.
-      author: said.author.normalize('NFC').trim().slice(0, 200),
-      volume: said.volume.trim().slice(0, 40),
-      year: Number(said.year) || 0,
-      language: language(said.language),
-      btih,
-      formats: listed.map((f) => f.format),
-      files: listed,
-    };
-    details.push(said);
-    if (validBook(book)) books.push(book);
-    else skipped.push(stem);
-  }
-  return { books, details, skipped };
-}
-
 type Field = string | number | (string | number)[];
-export type ArchiveItem = Partial<Record<'title' | 'creator' | 'volume' | 'year' | 'date' | 'language' | 'access-restricted-item', Field>>;
-// A scanned book at archive.org, with the formats that its torrent really holds.
+export type ArchiveItem = Partial<
+  Record<'title' | 'creator' | 'volume' | 'year' | 'date' | 'language' | 'access-restricted-item' | 'mediatype' | 'collection' | 'licenseurl', Field>
+>;
+const mediatypes: Record<string, Kind> = { texts: 'book', audio: 'music', etree: 'music', movies: 'film', image: 'image', software: 'software' };
+// Collections of articles, which the archive counts as texts.
+const isPaper = (collections: readonly string[]) => collections.some((c) => /^(?:jstor_|arxiv|pubmed)/.test(c));
+// One work at archive.org, with the formats that its torrent really holds.
 export function archiveBook(torrent: Torrent, item: ArchiveItem): Book {
+  const all = (v: Field | undefined) => [v ?? ''].flat().map(String);
+  const first = (v: Field | undefined) => all(v)[0];
+  const known = mediatypes[first(item.mediatype) || 'texts'];
+  if (!known) throw Error('The app doesn’t know this kind of item.');
+  const kind = known === 'book' && isPaper(all(item.collection)) ? 'paper' : known;
+  // The archive adds smaller copies of its own, which end like this.
+  const works = itemsIn(torrent.files.filter((f) => !/_(?:\d+kb|vbr|thumb|itemimage|spectrogram)\.\w+$/i.test(f.path) && !f.path.includes('.thumbs/'))).items.filter(
+    (i) => i.kind === kind,
+  );
+  if ((kind === 'music' || kind === 'image') && works.length > 1) throw Error('It holds several works. Add its .torrent file, so that each one is listed.');
   const has = (format: Format) => {
     try {
       return !!fileOf(torrent, { id: torrent.name, btih: torrent.btih }, format);
@@ -130,24 +94,21 @@ export function archiveBook(torrent: Torrent, item: ArchiveItem): Book {
       return false;
     }
   };
-  const first = (v: Field | undefined) => String([v ?? ''].flat()[0]);
-  const formats = formatNames.filter(has);
+  const formats = formatsOf[kind].filter(has);
   const book: Book = {
     id: torrent.name,
     title: title(item.title),
     author: author(item.creator),
-    volume: first(item.volume).trim().slice(0, 40),
+    volume: first(item.volume).trim().slice(0, 40).trim(),
     year: Number(/\d{4}/.exec(first(item.year ?? item.date))?.[0] ?? 0),
     language: language(item.language),
     btih: torrent.btih,
     formats,
+    ...(kind !== 'book' && { kind }),
   };
   if (!validBook(book)) throw Error(formats.length ? 'Its record has no title, or a date that can’t be right.' : 'It has none of the formats that the app knows.');
   return book;
 }
-
-// The name that a book's files share. A picture with the same name is its cover.
-export const stemOf = ({ format, path }: ListedFile): string => path.slice(0, -endings[format].length);
 
 export type Packed = { sha256: string; data: Uint8Array };
 const PER_PACK = 60;

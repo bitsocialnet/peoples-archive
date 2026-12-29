@@ -36,6 +36,21 @@ for (const [file, data] of list) writeFileSync(join(out, 'catalogue', file), dat
 mkdirSync(join(out, 'catalogue/gutenberg'));
 const gutenberg = catalogueOf([item('moonstone00gut', 'The Moonstone', { before: 20, lines: 20, after: 20 }).book], [], 'Project Gutenberg');
 for (const [file, data] of gutenberg) writeFileSync(join(out, 'catalogue/gutenberg', file), data);
+// And one of every kind of file, whose only film is in a part that the web app doesn't load by itself.
+const made = (id: string, title: string) => item(id, title, { before: 20, lines: 20, after: 20 }).book;
+const everything = catalogueOf(
+  [
+    ...Array.from({ length: 18 }, (_, i) => made('volume000' + i, 'Volume ' + (i + 1))),
+    { ...made('moonfilm00', 'Moon Film'), kind: 'film', formats: ['mp4'] },
+    { ...made('moonsong00', 'Moon Song'), kind: 'music', formats: ['mp3'] },
+    made('moonbook00', 'Moon Book'),
+  ],
+  [],
+  'Everything',
+  3,
+);
+mkdirSync(join(out, 'catalogue/highlights'));
+for (const [file, data] of everything) writeFileSync(join(out, 'catalogue/highlights', file), data);
 
 const server = createServer(({ url = '/' }, response) => {
   const path = decodeURIComponent(normalize(new URL(url, 'http://localhost').pathname));
@@ -164,7 +179,7 @@ try {
   }
   await other.getByRole('button', { name: 'People’s Archive, home' }).click();
   await other.locator('.home').getByRole('button', { name: 'Add a collection', exact: true }).click();
-  assert.equal(await other.getByLabel('A link to books').inputValue(), '');
+  assert.equal(await other.getByLabel(/a link$/i).inputValue(), '');
   await alone.close();
 
   // Two tabs at once. Each shows what the other did, and neither undoes it. In the second round they
@@ -271,17 +286,17 @@ try {
   await page.locator('#nav [data-value=collections]').click();
   await press('Add a collection');
   await plain('add a collection');
-  await page.getByLabel('A link to books').fill(open + 'nothing.json');
+  await page.getByLabel(/a link$/i).fill(open + 'nothing.json');
   await press('Look');
   await page.getByRole('alert').filter({ hasText: 'There is nothing at that link.' }).waitFor();
-  await page.getByLabel('A link to books').fill(open + 'papers/');
+  await page.getByLabel(/a link$/i).fill(open + 'papers/');
   await press('Look');
   await page.getByRole('heading', { name: 'Open Papers' }).waitFor();
   assert.equal(await page.locator('.choices input:checked').count(), 2);
   await shot('found');
-  await press('Add 2 books');
-  await page.getByText('2 books are now part of your search.').waitFor();
-  await press('See the books');
+  await press('Add 2 files');
+  await page.getByText('2 files are now part of your search.').waitFor();
+  await press('See what’s in it');
   await page.locator('#results .book').first().waitFor();
   await finds('10.48550/arXiv.2501.00001', 'Distributed Open Libraries');
   await reported('Distributed Open Libraries', 'at books.example');
@@ -289,22 +304,22 @@ try {
   // A list of books on somebody’s site, one book from a link, and a file.
   await page.locator('#nav [data-value=collections]').click();
   await press('Add a collection');
-  await page.getByLabel('A link to books').fill('books.example/feed.json');
+  await page.getByLabel(/a link$/i).fill('books.example/feed.json');
   await press('Look');
   await page.getByText('Calculus Volume 1').waitFor();
   await page.getByLabel('Name of the collection').fill('Textbooks');
   await press('Add 1 book');
-  await page.getByText('1 book is now part of your search.').waitFor();
+  await page.getByText('1 file is now part of your search.').waitFor();
   await close();
   await press('Add a collection');
-  await page.getByLabel('A link to books').fill(open + 'The_Time-Machine.epub');
+  await page.getByLabel(/a link$/i).fill(open + 'The_Time-Machine.epub');
   await press('Look');
   assert.equal(await page.getByLabel('Title').inputValue(), 'The Time Machine');
   await page.getByLabel('Author').fill('H. G. Wells');
   await page.getByLabel('Year').fill('1895');
   assert.equal(await page.getByLabel('Put it in').locator('option:checked').innerText(), 'Textbooks');
   await press('Add 1 book');
-  await page.getByText('1 book is now part of your search.').waitFor();
+  await page.getByText('1 file is now part of your search.').waitFor();
   await close();
   await press('Add a collection');
   await page
@@ -315,18 +330,74 @@ try {
   await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
   assert.equal(await page.getByLabel('Name of the collection').inputValue(), 'My old books');
   await press('Add 1 book');
-  await page.getByText('1 book is now part of your search.').waitFor();
-  await press('See the books');
+  await page.getByText('1 file is now part of your search.').waitFor();
+  await press('See what’s in it');
   await reported('Algebra Volume 1', 'which only you have');
   // Inside one collection the search says so, and leads out of it.
   await page.getByPlaceholder('Search in My old books').fill('time machine wells');
-  await press('Search all your books');
+  await press('Search all your collections');
   await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
+  // A recording has a page of its own, away from the books.
+  await page.locator('#nav [data-value=collections]').click();
+  await press('Add a collection');
+  await page.getByLabel(/a link$/i).fill(open + 'Maple_Leaf_Rag.mp3');
+  await press('Look');
+  await page.getByLabel('Artist').fill('Scott Joplin');
+  await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
+  await page.getByLabel('Name of the collection').fill('Rags');
+  await press('Add 1 recording');
+  await close();
+  await page.locator('#nav [data-value=film]').click();
+  await page.getByRole('heading', { name: 'No films yet' }).waitFor();
+  await page.locator('#nav [data-value=music]').click();
+  await page.locator('#results .book', { hasText: 'Maple Leaf Rag' }).waitFor();
+  assert.equal(await page.locator('#results .book').count(), 1);
+  await page.locator('#nav [data-value=book]').click();
+  await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
+  assert.equal(await page.locator('#results .book', { hasText: 'Maple Leaf Rag' }).count(), 0);
+  // A phone with the top menu: every page can be reached, and settings stay on the first line.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = async (name: string) => {
+    await page.locator('#settings:visible, #settings-top:visible').first().click();
+    await page.getByRole('radio', { name, exact: true }).check();
+    await press('Close settings');
+  };
+  await menu('Top bar');
+  const line = async (id: string) => (await page.locator(id).boundingBox())!;
+  const [brand, nav, settings] = [await line('#brand'), await line('#nav'), await line('#settings')];
+  assert.ok(nav.x >= 0 && nav.x + nav.width <= 391, 'the pages are cut off');
+  assert.ok(settings.y < brand.y + brand.height && nav.y >= brand.y + brand.height, 'the settings slipped to another line');
+  await page.locator('#nav [data-value=community]').click();
+  await page.getByRole('heading', { name: 'Community', exact: true }).waitFor();
+  await menu('Sidebar');
+  if (wide) await page.setViewportSize(wide);
+  // The small menu opens into the big one with numbers, and back.
+  const count = page.locator('#nav [data-value=music] small');
+  assert.ok(!(await count.isVisible()));
+  await press('Bigger menu, with numbers');
+  assert.equal(await count.innerText(), '1');
+  await press('Smaller menu');
+  assert.ok(!(await count.isVisible()));
+  // The name is the only logo: large on the home page, and small everywhere else.
+  const names = page.locator('.wordmark:visible');
+  assert.equal(await names.count(), 1);
+  await press('People’s Archive, home');
+  await page.locator('.hero .wordmark').waitFor();
+  assert.equal(await names.count(), 1);
+  // A file that was opened looks like a visited link, until the app is opened again.
+  await page.locator('#nav [data-value=music]').click();
+  const rag = page.locator('#results .book', { hasText: 'Maple Leaf Rag' });
+  const colour = () => rag.locator('strong').evaluate((node) => getComputedStyle(node).color);
+  const before = await colour();
+  await rag.click();
+  assert.notEqual(await colour(), before);
   // None of it needs a name, and all of it survives a reload.
   await page.goto(baseUrl + '#collections');
   await page.reload();
   await row('My old books').getByText('1 book', { exact: true }).waitFor();
   await row('Textbooks').getByText('2 books', { exact: true }).waitFor();
+  await row('Rags').getByText('1 recording', { exact: true }).waitFor();
   await shot('page');
   await plain('collections with more in them');
   console.log('Added a suggestion, a folder, a list, one book and a file · all kept after a reload');
@@ -416,6 +487,49 @@ try {
   await press('Back to your collections');
   await page.getByRole('heading', { name: 'By topic' }).waitFor();
   console.log('Topics · empty ones hidden, a ranking, voting only with a pass, and another source');
+
+  // Somebody new, with a collection of every kind of file.
+  const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  fresh.on('pageerror', (err) => consoleErrors.push(err.message));
+  const click = (name: string | RegExp) => fresh.getByRole('button', { name }).click();
+  await fresh.goto(baseUrl + '#film');
+  await fresh.getByRole('heading', { name: 'No films yet' }).waitFor();
+  await click('Add “Everything” (21 files)');
+  // Its film has not loaded, so nobody can say that there is none.
+  await fresh.getByRole('heading', { name: 'No films so far' }).waitFor();
+  await click(/^Search all 22 files/);
+  await fresh.locator('#results .book', { hasText: 'Moon Film' }).waitFor();
+  // The arrows move between rows of covers.
+  await fresh.locator('#nav [data-value=book]').click();
+  await fresh.locator('#results .tile').nth(1).click();
+  const chosen = async () => (await fresh.locator('#results .tile[aria-pressed=true]').boundingBox())!;
+  const first = await chosen();
+  await fresh.keyboard.press('ArrowDown');
+  const below = await chosen();
+  assert.ok(below.y > first.y && Math.abs(below.x - first.x) < 2, 'the arrow didn’t go down a row');
+  await fresh.keyboard.press('ArrowUp');
+  assert.equal((await chosen()).x, first.x);
+  // A search in one collection and one kind of file leads to every kind, and stays in the collection.
+  await fresh.locator('#nav [data-value=collections]').click();
+  await fresh
+    .locator('.collection', { hasText: 'Everything' })
+    .getByRole('button', { name: /^See 21 files/ })
+    .click();
+  await fresh.locator('#query').fill('moon');
+  await fresh.locator('#results .book').nth(2).waitFor();
+  await fresh.setViewportSize({ width: 390, height: 844 });
+  await fresh.locator('.kinds [data-value=film]').click();
+  await click('See all 3 files');
+  await fresh.getByRole('heading', { name: 'Everything' }).waitFor();
+  await fresh.locator('#results .book').nth(2).waitFor();
+  assert.equal(await fresh.locator('#results .book').count(), 3);
+  // In a low window, the wide menu scrolls down to the settings.
+  await fresh.setViewportSize({ width: 900, height: 420 });
+  await click('Bigger menu, with numbers');
+  await fresh.locator('#nav').hover();
+  await fresh.mouse.wheel(0, 2000);
+  await fresh.waitForFunction(() => document.getElementById('settings')!.getBoundingClientRect().bottom <= innerHeight);
+  console.log('Every kind of file · found once it has loaded, with the arrows, and in a low window');
 
   assert.deepEqual(consoleErrors, [], 'No uncaught page errors');
   console.log('PASS · collections and topics');

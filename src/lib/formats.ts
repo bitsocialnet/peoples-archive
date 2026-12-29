@@ -14,6 +14,37 @@ export const formatNames: Record<Format, [short: string, long: string]> = {
   cbr: ['CBR', 'Comic (CBR)'],
   fb2: ['FB2', 'E-book (FB2)'],
   daisy: ['DAISY', 'For screen readers (DAISY)'],
+  mp3: ['MP3', 'Sound (MP3)'],
+  flac: ['FLAC', 'Lossless sound (FLAC)'],
+  ogg: ['Ogg', 'Sound (Ogg)'],
+  m4a: ['M4A', 'Sound (M4A)'],
+  wav: ['WAV', 'Lossless sound (WAV)'],
+  mp4: ['MP4', 'Video (MP4)'],
+  webm: ['WebM', 'Video (WebM)'],
+  ogv: ['OGV', 'Video (Ogg)'],
+  mkv: ['MKV', 'Video (MKV)'],
+  avi: ['AVI', 'Video (AVI)'],
+  jpg: ['JPEG', 'Picture (JPEG)'],
+  png: ['PNG', 'Picture (PNG)'],
+  tiff: ['TIFF', 'Lossless picture (TIFF)'],
+  zip: ['ZIP', 'Files (ZIP)'],
+  targz: ['TAR.GZ', 'Files (TAR.GZ)'],
+  iso: ['ISO', 'Disc image (ISO)'],
+  bundle: ['Git bundle', 'Source code (Git bundle)'],
+};
+
+// What a browser may be able to play or show in the page.
+export const mediaTypes: Partial<Record<Format, string>> = {
+  mp3: 'audio/mpeg',
+  flac: 'audio/flac',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  jpg: 'image/jpeg',
+  png: 'image/png',
 };
 
 // A web page keeps the whole file in memory while it checks it.
@@ -24,6 +55,7 @@ export const WEB_LIMIT = 256 * 1024 * 1024;
 const latin = new TextDecoder('latin1');
 export function looksRight(format: Format, data: Bytes): boolean {
   const start = latin.decode(data.subarray(0, 4096));
+  const begins = (...bytes: number[]) => bytes.every((byte, i) => data[i] === byte);
   const isZip = start.startsWith('PK\u0003\u0004');
   if (format === 'pdf') return start.slice(0, 1024).includes('%PDF-');
   if (format === 'epub' || format === 'cbz' || format === 'daisy') return isZip;
@@ -31,6 +63,26 @@ export function looksRight(format: Format, data: Bytes): boolean {
   if (format === 'cbr') return isZip || start.startsWith('Rar!\u001A\u0007');
   if (format === 'mobi' || format === 'azw3') return start.slice(60, 68) === 'BOOKMOBI';
   if (format === 'djvu') return start.startsWith('AT&TFORM');
+  if (format === 'mp3') {
+    // Some start with a little silence. Then comes a frame, which begins with eleven ones.
+    const at = data.findIndex((byte) => byte !== 0);
+    return start.startsWith('ID3') || (data[at] === 0xff && (data[at + 1] & 0xe0) === 0xe0);
+  }
+  if (format === 'flac') return start.startsWith('fLaC') || start.startsWith('ID3');
+  if (format === 'ogg' || format === 'ogv') return start.startsWith('OggS');
+  if (format === 'wav') return start.startsWith('RIFF') && start.slice(8, 12) === 'WAVE';
+  if (format === 'avi') return start.startsWith('RIFF') && start.slice(8, 12) === 'AVI ';
+  if (format === 'm4a' || format === 'mp4') return ['ftyp', 'moov', 'mdat', 'free', 'skip', 'wide'].includes(start.slice(4, 8));
+  if (format === 'webm' || format === 'mkv') return begins(0x1a, 0x45, 0xdf, 0xa3);
+  if (format === 'jpg') return begins(0xff, 0xd8, 0xff);
+  if (format === 'png') return begins(0x89, 0x50, 0x4e, 0x47);
+  if (format === 'tiff') return begins(0x49, 0x49, 0x2a, 0) || begins(0x4d, 0x4d, 0, 0x2a);
+  // An empty one has only its end.
+  if (format === 'zip') return isZip || start.startsWith('PK\u0005\u0006');
+  if (format === 'targz') return begins(0x1f, 0x8b);
+  // A disc image starts with 32 KB that can hold anything.
+  if (format === 'iso') return true;
+  if (format === 'bundle') return /^# v\d git bundle\n/.test(start);
   return !start.includes('\0');
 }
 

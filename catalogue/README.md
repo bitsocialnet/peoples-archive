@@ -36,9 +36,17 @@ The app suggests a second collection of 30,570 books from [Project Gutenberg](ht
 
 It goes to `local/catalogue/gutenberg`, and both builds include it if it is there. The reader decides whether to add it.
 
+## Public domain highlights
+
+```sh
+corepack yarn catalogue:highlights   # Fetch and build it. A few seconds.
+```
+
+A third collection, also only suggested, puts something on every page of the app: 8 papers, 9 recordings, 8 films, 8 pictures and 3 programs from the Internet Archive. [`highlights.ts`](highlights.ts) names each one, and why it is in the public domain in the United States. They were chosen and checked by hand. It goes to `local/catalogue/highlights`.
+
 ## Format
 
-`peoples-archive/catalogue/3` and `peoples-archive/catalogue/4` suit a list of three books or of millions. The built-in catalogue uses `catalogue/3`, and every list that an [indexer](../indexers/README.md) posts uses `catalogue/3` (for BitTorrent-backed items) or `catalogue/4` (adding open-access HTTPS file locators, optional file SHA-256 digests, and DOIs). `peoples-archive/index/1`, which the private trial uses, is older and stops at 256.
+`peoples-archive/catalogue/3` and `peoples-archive/catalogue/4` suit a list of three books or of millions. The built-in catalogue uses `catalogue/3`, and every list that an [indexer](../indexers/README.md) posts uses `catalogue/3` (for BitTorrent-backed items) or `catalogue/4` (adding open-access HTTPS file locators, optional file SHA-256 digests, DOIs, and kinds of file other than books). `peoples-archive/index/1`, which the private trial uses, is older and stops at 256.
 
 ## Open-access importers and sharded collections
 
@@ -59,13 +67,13 @@ Use `--shard-by size|language|year` and `--shard-size <n>` to split large datase
 | Field | Meaning |
 | --- | --- |
 | `schema`, `name`, `about`, `created` | What the list is, in the publisher's words |
-| `rights` | Why these books may be shared, in which country, and up to which year. Empty when the publisher says nothing |
-| `count` | Total books in all parts |
+| `rights` | Why these works may be shared, in which country, and up to which year. Empty when the publisher says nothing |
+| `count` | Total rows in all parts |
 | `parts` | `sha256`, `bytes` and `count` of each part, in order, and an IPFS address if it has one |
 | `covers` | Packs of small covers for books from other torrents, if the publisher adds any. The built-in list has none |
 | `withdrawn` | Torrent IDs the publisher has taken back. A reader hides them |
 
-**A part** is a gzip file of up to 20,000 books, stored as one array per column: `id`, `title`, `author`, `volume`, `year`, `language`, `btih` and `files`. The torrent ID is base64url, and a year of 0 is unknown. For a book at archive.org, `files` holds the formats, because the archive names every file after its item. For any other torrent it holds the format, path and size of each file. Books are in the publisher's order, so the first part can be searched while the others load.
+**A part** is a gzip file of up to 20,000 books, stored as one array per column: `id`, `title`, `author`, `volume`, `year`, `language`, `btih` and `files`. The torrent ID is base64url, and a year of 0 is unknown. For a book at archive.org, `files` holds the formats, because the archive names every file after its item. For any other torrent it holds the format, path and size of each file. In `catalogue/4`, `doi` and `kind` are there if any row needs them. A `kind` is `paper`, `music`, `film`, `image` or `software`, and without one it is a book. Rows are in the publisher's order, so the first part can be searched while the others load.
 
 Each part is named by its own digest. It can come from anyone, and a reader can keep every part that a new manifest reuses. [`format.ts`](format.ts) runs in Node and in browsers and refuses anything outside this description.
 

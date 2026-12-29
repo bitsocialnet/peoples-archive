@@ -108,7 +108,7 @@ async function browse(session: Session) {
   await page.locator('#nav [data-value=collections]').click();
   await page.getByRole('button', { name: 'More about Internet Archive' }).click();
   await page.getByRole('button', { name: 'Technical details' }).click();
-  await page.getByText(/books up to 1930/).waitFor();
+  await page.getByText(/works up to 1930/).waitFor();
   await capture('library-source');
   // The app carries the website, and puts it together for whoever wants to host it.
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -123,9 +123,10 @@ async function browse(session: Session) {
   const site = join(profile, 'peoples-archive');
   const { files } = JSON.parse(readFileSync(join(site, 'files.json'), 'utf8')) as { files: string[] };
   const listed = [...manifest.parts.map((p) => p.sha256 + '.part'), 'manifest.json'];
-  const gutenberg = join(app, 'Contents/Resources/catalogue/gutenberg/manifest.json');
-  const parts = existsSync(gutenberg) ? readManifest(readFileSync(gutenberg, 'utf8')).parts : [];
-  const suggested = parts.length ? ['gutenberg', 'gutenberg/manifest.json', ...parts.map((p) => `gutenberg/${p.sha256}.part`)] : [];
+  const suggested = ['gutenberg', 'highlights'].flatMap((name) => {
+    const file = join(app, 'Contents/Resources/catalogue', name, 'manifest.json');
+    return existsSync(file) ? [name, `${name}/manifest.json`, ...readManifest(readFileSync(file, 'utf8')).parts.map((p) => `${name}/${p.sha256}.part`)] : [];
+  });
   assert.deepEqual(readdirSync(join(site, 'catalogue'), { recursive: true }).toSorted(), [...listed, ...suggested].toSorted());
   for (const file of files) assert.ok(readFileSync(join(site, file)).length, file);
   console.log('Saved the website ·', files.length, 'files and the list of books');
@@ -139,13 +140,13 @@ async function browse(session: Session) {
   }, shelf);
   await page.locator('#nav [data-value=collections]').click();
   await page.getByRole('button', { name: 'Add a collection' }).first().click();
-  await page.getByRole('button', { name: 'Choose a folder of books' }).click();
+  await page.getByRole('button', { name: 'Choose a folder' }).click();
   await page.getByRole('button', { name: 'Add 2 books' }).click();
   await page.getByText('open “My shelf 2.torrent” in a BitTorrent app').waitFor();
   assert.equal(readFileSync(shelf + '.torrent', 'utf8'), 'somebody else’s');
   assert.ok(readFileSync(shelf + ' 2.torrent').includes('Emma'));
   await capture('library-folder');
-  await page.getByRole('button', { name: 'See the books' }).click();
+  await page.getByRole('button', { name: 'See what’s in it' }).click();
   await settled('2 books');
   console.log('Added a folder of books, and kept the file next to it');
   // The home page leads to one period, and to one book.
@@ -162,7 +163,7 @@ async function browse(session: Session) {
   await name.click();
   assert.equal(await page.locator('#detail h2').innerText(), title);
   await page.getByRole('button', { name: 'Back to results' }).click();
-  await page.locator('#nav [data-value=browse]').click();
+  await page.locator('#nav [data-value=book]').click();
 }
 
 async function download({ page, capture }: Session) {
@@ -203,7 +204,7 @@ async function download({ page, capture }: Session) {
   await button('Technical details').click();
   await page.getByText(btih).waitFor();
   await button('Close').click();
-  await button('Share book').click();
+  await button('Share this book').click();
   await page
     .getByText(/They can see your IP address/)
     .last()

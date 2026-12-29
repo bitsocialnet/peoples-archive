@@ -1,24 +1,28 @@
 // The chosen book: what it is, who has it, how to get it and what people say.
 import { useEffect, useState } from 'react';
+import { formatsOf } from '../../catalogue/format.ts';
 import type { Format } from '../../catalogue/format.ts';
 import { placeOf } from '../actions.ts';
 import type { Edition, Job } from '../bridge.ts';
-import { bytes, languageName, plural } from '../lib/format.ts';
+import { bytes, languageName, people } from '../lib/format.ts';
 import { WEB_LIMIT, formatNames, pickFormat } from '../lib/formats.ts';
 import type { Sizes } from '../lib/formats.ts';
-import { byline, isBusy, isPublic, listedBy, savedCopy } from '../lib/library.ts';
+import { kindNames, nounOf, titled } from '../lib/kinds.ts';
+import { byline, isBusy, isPublic, kindAs, listedBy, savedCopy } from '../lib/library.ts';
 import type { Book, PublicRow } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Cover, Dot, Icon, Mark } from './graphics.tsx';
 import { People } from './results.tsx';
+import { Media, playable } from './media.tsx';
 import { Conversation } from './talk.tsx';
 
-// About what archive.org sends a web page per second, except for plain text.
+// The least that archive.org usually sends a web page per second, except for plain text. It can be much more.
 const WEB_SPEED = 110_000;
 
 function Heading({ book, opened }: { book: Book; opened: boolean }) {
+  const kind = kindAs(book);
   const { length } = book.title;
   return (
     <>
@@ -33,7 +37,7 @@ function Heading({ book, opened }: { book: Book; opened: boolean }) {
       </div>
       <header>
         <h2 className={length < 15 ? 'brief' : length > 34 ? 'long' : ''}>{book.title}</h2>
-        <p>{byline(book)}</p>
+        <p>{[kind !== 'book' && titled(kind), byline(book)].filter(Boolean).join(', ')}</p>
       </header>
     </>
   );
@@ -105,13 +109,15 @@ function useSizes(book: PublicRow, copy?: PublicRow): Sizes | undefined {
 }
 const savedFormats = (copy?: PublicRow): Format[] => copy?.formats.filter((f) => copy.files?.[f]) ?? [];
 
-// One button for each file. The text opens here, and the rest in another program.
+// One button for each file. Texts, sound, films and pictures open here, and the rest in another program.
 function Open({ copy, mac }: { copy: PublicRow; mac: boolean }) {
-  const formats = savedFormats(copy);
+  // Nobody should start a program by accident, so those are only shown in their folder.
+  const formats = savedFormats(copy).filter((f) => !mac || !formatsOf.software.includes(f));
+  const media = mac ? undefined : playable(copy);
   // The text first: it needs no other program.
   formats.sort((a, b) => Number(b === 'text') - Number(a === 'text'));
-  return formats.map((format, i) => {
-    const className = i ? 'secondary' : 'primary';
+  const buttons = formats.map((format, i) => {
+    const className = i || media ? 'secondary' : 'primary';
     const [short] = formatNames[format];
     if (format === 'text')
       return (
@@ -122,7 +128,7 @@ function Open({ copy, mac }: { copy: PublicRow; mac: boolean }) {
       );
     return mac || format === 'pdf' ? (
       <Act key={format} className={className} on='open-file' value={format}>
-        <Icon name='book' />
+        <Icon name={kindAs(copy) === 'book' ? 'book' : kindNames[kindAs(copy)].page} />
         {'Open ' + short}
       </Act>
     ) : (
@@ -132,8 +138,14 @@ function Open({ copy, mac }: { copy: PublicRow; mac: boolean }) {
       </Act>
     );
   });
+  return (
+    <>
+      {media && <Media key={copy.id + ' ' + media} copy={copy} />}
+      {buttons}
+    </>
+  );
 }
-// The browser keeps the book out of reach of other programs, so it can be copied out or deleted here.
+// The browser keeps the file out of reach of other programs, so it can be copied out or deleted here.
 const Keep = ({ copy, disabled }: { copy: PublicRow; disabled: boolean }) => (
   <>
     {savedFormats(copy)
@@ -151,45 +163,45 @@ const Keep = ({ copy, disabled }: { copy: PublicRow; disabled: boolean }) => (
   </>
 );
 const failures: Record<string, string> = {
-  timeout: 'Nobody is sharing this book right now, and archive.org didn’t answer. Try again later.',
-  network: 'Couldn’t reach other readers or archive.org. Check your internet connection.',
-  gone: 'archive.org no longer offers this file, and no reader is sharing it right now.',
+  timeout: 'Nobody is sharing this right now, and archive.org didn’t answer. Try again later.',
+  network: 'Couldn’t reach other people or archive.org. Check your internet connection.',
+  gone: 'archive.org no longer offers this file, and nobody is sharing it right now.',
   changed: 'archive.org has changed this file since the collection was made. Nothing was saved.',
-  format: 'This book doesn’t come in that format after all. Try another one.',
+  format: 'This doesn’t come in that format after all. Try another one.',
   size: 'This file is too large for the app.',
-  disk: 'The book couldn’t be written to this Mac. Check that there is enough free space.',
+  disk: 'The file couldn’t be written to this Mac. Check that there is enough free space.',
   integrity: 'What arrived isn’t the right file. Nothing was saved.',
   worker: 'The transfer stopped unexpectedly. Try again.',
 };
 // A page cannot tell a file that is gone from a connection that is down.
 const webFailures: Record<string, string> = {
   ...failures,
-  network: 'Couldn’t get this from other readers or archive.org. Check your internet connection. The archive may also have stopped offering it.',
-  size: 'This file is too large for a browser.',
-  disk: 'The browser didn’t save the book. It may be out of space, or this may be a private window.',
-  browser: 'This browser can’t connect to other readers.',
+  network: 'Couldn’t get this from other people or archive.org. Check your internet connection. The archive may also have stopped offering it.',
+  size: 'This file is too large for a browser. Another format may be smaller.',
+  disk: 'The browser didn’t save the file. It may be out of space, or this may be a private window.',
+  browser: 'This browser can’t connect to other people.',
 };
-// Books that archive.org doesn’t have.
+// Files that archive.org doesn’t have.
 const listedFailures: Record<string, string> = {
-  timeout: 'Nobody is sharing this book right now. Try again later.',
-  network: 'Couldn’t reach other readers. Check your internet connection.',
+  timeout: 'Nobody is sharing this right now. Try again later.',
+  network: 'Couldn’t reach other people. Check your internet connection.',
 };
 function PublicTransfer({ job }: { job: Job }) {
   const { action, phase, done = 0, total = 0, readers = 0, uploaded = 0 } = job;
   const received = Math.min(done, total);
-  const from = readers ? ' · ' + plural(readers, 'reader') : '';
+  const from = readers ? ' · ' + people(readers) : '';
   return (
     <>
       <Working stopping={phase === 'stopping'}>
         {phase === 'stopping'
           ? 'Stopping…'
           : phase === 'seeding'
-            ? `Sharing with ${plural(readers, 'reader')} · ${bytes(uploaded)} sent`
+            ? `Sharing with ${people(readers)} · ${bytes(uploaded)} sent`
             : phase === 'receiving'
               ? bytes(received) + ' of ' + bytes(total) + from
               : action === 'seed'
                 ? 'Checking your copy…'
-                : 'Finding the book…'}
+                : 'Finding the file…'}
       </Working>
       {action === 'download' && <progress aria-label='Download' {...(phase === 'receiving' ? { max: total, value: received } : {})} />}
     </>
@@ -204,7 +216,10 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
   // Plain text opens right here. The other formats are files for a reading app.
   const canRead = missing.includes('text');
   const offered = missing.filter((f) => f !== 'text');
-  const format = pickFormat(offered, preferred);
+  // A browser can only take in files up to a size, so another format may be the better first choice.
+  const fits = offered.filter((f) => mac || (sizes?.[f]?.bytes ?? 0) <= WEB_LIMIT);
+  const [picked, setPicked] = useState<Format>();
+  const format = offered.some((f) => f === picked) ? picked : pickFormat(fits.length ? fits : offered, preferred);
   if (!format && !canRead) return null;
   const file = format && sizes?.[format];
   const isTooLarge = !mac && !!file && file.bytes > WEB_LIMIT;
@@ -212,14 +227,11 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
   const choose = (chosen: Format) => {
     localStorage.setItem('format', chosen);
     commit({ format: chosen });
+    setPicked(chosen);
   };
   const isDirect = !book.btih && !!book.listed?.every((f) => !!f.url);
   const directUrl = isDirect ? book.listed?.find((f) => f.format === (format ?? 'text'))?.url : undefined;
-  const from = isDirect
-    ? 'Comes from the site that publishes it'
-    : book.listed
-      ? 'Comes from other readers'
-      : `Comes from other readers ${mac ? 'and' : 'or'} archive.org`;
+  const from = isDirect ? 'Comes from the site that publishes it' : book.listed ? 'Comes from other people' : `Comes from other people ${mac ? 'and' : 'or'} archive.org`;
   return (
     <>
       {canRead && (
@@ -260,14 +272,14 @@ function GetPublic({ book, copy, sizes, disabled }: { book: PublicRow; copy?: Pu
             {from + (mac ? '. ' : ', and stays in this browser. ')}
             {isDirect
               ? 'If that site doesn’t let the app read it, open the original instead.'
-              : 'They can see your IP address, and readers can get pieces from you while it downloads.'}
+              : 'They can see your IP address, and other people can get pieces from you while it downloads.'}
             {!mac && book.listed && !isDirect && ' A browser can only reach some of them. The Mac app reaches more.'}
           </p>
         )
       )}
       {wait > 20 && file && (
         <p className='hint'>
-          {isTooLarge ? 'You can also ' : `If no reader has it, this takes ${minutes(wait)} in a browser. You can also `}
+          {isTooLarge ? 'You can also ' : `If nobody else has it, this can take ${minutes(wait)} in a browser. You can also `}
           <a href={`https://archive.org/download/${[book.item, ...file.path.split('/')].map(encodeURIComponent).join('/')}`} target='_blank' rel='noopener noreferrer'>
             get it straight from archive.org
           </a>
@@ -289,12 +301,12 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
   const isDirect = !book.btih && !!book.listed?.every((f) => !!f.url);
   const facts = [
     ['Language', book.language && languageName(book.language)],
-    ['Volume', book.volume],
+    [book.kind === 'music' ? 'Album' : book.kind && book.kind !== 'paper' ? 'Part of' : 'Volume', book.volume],
     ['DOI', book.doi],
     ['Saved', copy && `${bytes(copy.bytes ?? 0)}, ${has.join(', ')}`],
   ].filter(([, value]) => value);
   return (
-    <div className='record'>
+    <div className='record' data-kind={kindAs(book)}>
       <Heading book={book} opened={opened} />
       <aside>
         <dl className='facts'>
@@ -309,7 +321,7 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
       <section className='get'>
         {copy && <Receipt>{isDirect ? 'From the site that publishes it' : 'Checked: exactly the file it should be'}</Receipt>}
         {copy && <Open copy={copy} mac={mac} />}
-        {job && busy ? <PublicTransfer job={job} /> : <GetPublic book={book} copy={copy} sizes={sizes} disabled={busy || library.status === 'syncing'} />}
+        {job && busy ? <PublicTransfer job={job} /> : <GetPublic key={book.id} book={book} copy={copy} sizes={sizes} disabled={busy || library.status === 'syncing'} />}
         <Outcome job={job} failure={{ ...(mac ? failures : webFailures), ...(book.listed && !isDirect && listedFailures) }[job?.reason ?? 'worker']} />
         {copy && !(job && busy) && (
           <div className='tools'>
@@ -317,7 +329,7 @@ function PublicDetail({ book, shown }: { book: PublicRow; shown: Shown }) {
             {copy.canSeed !== false && (
               <Act className='quiet' on='seed' disabled={busy}>
                 <Icon name='upload' />
-                Share book
+                {'Share this ' + nounOf(kindAs(book))}
               </Act>
             )}
             {!mac && <Keep copy={copy} disabled={busy} />}
@@ -353,7 +365,7 @@ function EditionTransfer({ job }: { job: Job }) {
             : action === 'seed'
               ? 'Checking your copy…'
               : candidates
-                ? 'Asking ' + plural(candidates, 'reader') + '…'
+                ? 'Asking ' + people(candidates) + '…'
                 : 'Finding the book…'}
       </Working>
       {peer && (

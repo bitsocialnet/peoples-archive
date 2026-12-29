@@ -314,7 +314,7 @@ const switches: { name: Option; title: string; about: string }[] = [
   {
     name: 'background',
     title: 'Keep running when the window is closed',
-    about: 'Your profile, the ones you follow and a book you share stay available. An icon in the menu bar shows it. Your Mac can still sleep.',
+    about: 'Your profile, the ones you follow and a file you share stay available. An icon in the menu bar shows it. Your Mac can still sleep.',
   },
   { name: 'login', title: 'Open at login', about: 'It starts in the background, without a window.' },
   { name: 'port', title: 'Ask your router for an open port', about: 'More people can then connect straight to this Mac. Not every router agrees.' },
@@ -386,7 +386,7 @@ export function CommunityPage({ library }: { library: Library }) {
     <div className='page community-page'>
       <header>
         <h1>Community</h1>
-        <p>What readers say about books.</p>
+        <p>What people say about files.</p>
       </header>
       <Latest library={library} />
       <Rooms library={library} />

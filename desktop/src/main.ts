@@ -4,10 +4,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pictureAt } from '../../catalogue/covers.ts';
-import { isFormat, isOpenUrl } from '../../catalogue/format.ts';
+import { isFormat, isOpenUrl, formatsOf } from '../../catalogue/format.ts';
 import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import type { SignedVoteBundle, VoteEntry } from '../../directories/voting.ts';
-import { booksIn, torrentOf } from '../../indexers/make.ts';
+import { booksIn, shareable } from '../../indexers/files.ts';
+import { torrentOf } from '../../indexers/make.ts';
 import type { AddBooksRequest, ContinueRequest, ReportListingRequest } from '../../indexers/lists.ts';
 import { booksInFile } from '../../indexers/source.ts';
 import type { Found } from '../../indexers/source.ts';
@@ -121,10 +122,10 @@ function saveBeside(root: string, raw: Buffer): string {
   }
 }
 
-// The reader chooses a folder of books, or files that list some.
+// The reader chooses a folder of their own files, or files that list some.
 async function pickBooks(parent: BrowserWindow, folder: boolean): Promise<Found | false> {
   const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
-    message: folder ? 'Choose a folder of books.' : 'Choose a list of books, or a torrent.',
+    message: folder ? 'Choose a folder.' : 'Choose a list of files, or a torrent.',
     properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'],
     ...(!folder && { filters: [{ name: 'Lists and torrents', extensions: ['torrent', 'json', 'ndjson', 'jsonl', 'xml', 'atom', 'csv'] }] }),
   });
@@ -134,21 +135,21 @@ async function pickBooks(parent: BrowserWindow, folder: boolean): Promise<Found 
     return { books: found.flatMap((f) => f.books), skipped: found.reduce((n, f) => n + f.skipped, 0), name: (found.find((f) => f.books.length) ?? found[0]).name };
   }
   const [root] = filePaths;
-  const isBook = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
-  const files = readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile() && isBook.test(f.name) && !f.name.startsWith('.'))
+  const all = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
     .map((f) => relative(root, join(f.parentPath, f.name)).split(sep).join('/'))
     .sort()
     .map((path) => ({ path, bytes: statSync(join(root, path)).size }));
+  const files = shareable(all);
   if (!files.length) return { books: [], skipped: 0, name: basename(root) };
   async function* blocks() {
     for (const { path } of files) yield* createReadStream(join(root, path)) as AsyncIterable<Uint8Array>;
   }
   const raw = await torrentOf(basename(root), files, blocks(), readerTrackers);
-  if (raw.length > MAX_TORRENT) throw Error('too many books for one torrent');
-  // Next to the folder, so the reader can share the books from any BitTorrent app.
+  if (raw.length > MAX_TORRENT) throw Error('too many files for one torrent');
+  // Next to the folder, so the reader can share the files from any BitTorrent app.
   const torrent = saveBeside(root, raw);
-  const { books, skipped } = booksIn(await openTorrent(new Uint8Array(raw)), new Map());
+  const { books, skipped } = booksIn(await openTorrent(new Uint8Array(raw)));
   return { books, skipped: skipped.length, name: basename(root).slice(0, 60), torrent };
 }
 
@@ -165,7 +166,7 @@ function openWindow(): void {
     height: 814,
     minWidth: 970,
     minHeight: 650,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#171012' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1420' : '#ffffff',
     show: false,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 22 },
@@ -222,7 +223,8 @@ async function start() {
   const trial = new Trial(process.resourcesPath, archive);
   archive.trial = trial;
   const folder = otherCatalogue ?? join(process.resourcesPath, 'catalogue');
-  const listed = folder && existsSync(join(folder, 'manifest.json')) ? folder : undefined;
+  // It can also hold nothing but the lists that the app suggests.
+  const listed = folder && existsSync(folder) ? folder : undefined;
   const website = join(process.resourcesPath, 'site');
   const code = (name: string) => join(app.getAppPath(), name);
   // File sizes and directory snapshots use an isolated session partition, because the interface's may only show pictures.
@@ -285,7 +287,7 @@ async function start() {
       case 'search':
         return archive.search(arg).catch(() => false);
       case 'facets':
-        return archive.facets(arg).catch(() => false);
+        return archive.facets(arg, key).catch(() => false);
       case 'cover':
         return typeof arg === 'string' && Number.isSafeInteger(key) ? lists.cover(arg, Number(key)).catch(() => undefined) : undefined;
       case 'sizes':
@@ -541,7 +543,8 @@ async function start() {
         try {
           const path = await archive.items.open(arg, key);
           if (action === 'read-item') return key === 'text' && textOf(new Uint8Array(await readFile(path)));
-          if (action === 'open-item') return !(await shell.openPath(path)) || 'app';
+          // A program from somebody else is only shown. The reader decides what to do with it.
+          if (action === 'open-item' && !formatsOf.software.includes(key)) return !(await shell.openPath(path)) || 'app';
           shell.showItemInFolder(path);
           return true;
         } catch {

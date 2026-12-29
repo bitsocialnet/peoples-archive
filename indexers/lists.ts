@@ -2,11 +2,14 @@
 // that reads Bitsocial. Both apps hold one of these. They differ in where things
 // are kept, and in how a thread is started.
 import { decodePack } from '../catalogue/covers.ts';
-import { BUILT_IN, MAX_MANIFEST, decodePart, readManifest, validBook } from '../catalogue/format.ts';
+import { BUILT_IN, MAX_MANIFEST, SCHEMA_V4, decodePart, readManifest, validBook } from '../catalogue/format.ts';
 import type { Book, Pack, Part } from '../catalogue/format.ts';
+import type { Question } from '../catalogue/shelves.ts';
+import { facetNames } from '../catalogue/store.ts';
+import type { FacetName } from '../catalogue/store.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Said, Seen, Suggestion } from '../src/bridge.ts';
+import type { CatalogueInfo, Facets, Indexing, ListInfo, ListStatus, Looked, Message, PublicBook, RoomInfo, Said, Seen, Suggestion } from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
@@ -59,7 +62,7 @@ const ARCHIVE = 'Internet Archive';
 const OPEN_PACKS = 12;
 // The most books that people wrote about to look up.
 const MAX_TALKED = 500;
-type Loaded = { ready: number; complete: boolean; rest?: number };
+type Loaded = { ready: number; kinds: number[]; complete: boolean; rest?: number };
 const reasons = ['address', 'name', 'unknown', 'timeout'] as const;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : '');
 // Close the Bitsocial connection when nothing has used it for a while.
@@ -196,9 +199,9 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   receive(message: FromSearch): void {
     if (!('event' in message)) this.questions.receive(message);
     else if (message.event === 'progress') {
-      const { list, ready, complete, rest } = message;
+      const { list, ready, kinds, complete, rest } = message;
       if (ready > (this.loaded.get(list)?.ready ?? 0)) this.following.fine(list);
-      this.loaded.set(list, { ready, complete, rest });
+      this.loaded.set(list, { ready, kinds, complete, rest });
       if (complete || rest) void this.findTalked();
       this.env.changed();
     } else if (message.event === 'need') void this.supply(message.list, message.part);
@@ -241,6 +244,14 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     this.env.changed();
   }
 
+  // The counts behind each filter, or only behind the one that is named.
+  async facets(query: Partial<Question>, only?: FacetName): Promise<Facets> {
+    const counted = async (name: FacetName) => [name, await this.questions.ask('facet', name, query)] as const;
+    if (only) return Object.fromEntries([await counted(only)]);
+    const groups = await Promise.all(facetNames.map(counted));
+    return { ...Object.fromEntries(groups), list: await this.questions.ask('counts', query) };
+  }
+
   // The cover of the book in row `n` of a list, if it came with one.
   async cover(key: string, n: number): Promise<Bytes | undefined> {
     const found = this.following.pack(key, n);
@@ -278,7 +289,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
 
   view(): { lists: ListInfo[]; catalogue: CatalogueInfo | null; suggestions: Suggestion[]; talk: Message[]; talked: PublicBook[]; rooms: RoomInfo[] } {
     const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct, local }): ListInfo => {
-      const { ready = 0, complete = false, rest } = this.loaded.get(key) ?? {};
+      const { ready = 0, kinds = [], complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;
       let status: ListStatus = 'ready';
       if (problem === 'gone') status = 'gone';
@@ -295,6 +306,8 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         created,
         count,
         ready,
+        kinds,
+        mixed: manifest?.schema === SCHEMA_V4,
         on,
         status,
         rights,
@@ -328,7 +341,13 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
             ...(rest && loaded.every((l) => l?.complete || l?.rest) && { rest }),
           }
         : null,
-      suggestions: this.following.suggestions().map(({ key, manifest: { name, about, count } }) => ({ key, name: key === BUILT_IN ? ARCHIVE : name, about, count })),
+      suggestions: this.following.suggestions().map(({ key, manifest: { schema, name, about, count } }) => ({
+        key,
+        name: key === BUILT_IN ? ARCHIVE : name,
+        about,
+        count,
+        mixed: schema === SCHEMA_V4,
+      })),
       ...this.talk.view(),
       talked: this.talked,
     };
@@ -542,7 +561,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     const manifest = readManifest(ready.manifest);
     // Keep our own published parts cached immediately so re-following works offline.
     for (const p of ready.parts) await this.env.kept?.put(p.sha256, p.data).catch(() => {});
-    const title = `${manifest.name}: ${manifest.count.toLocaleString('en')} book${manifest.count === 1 ? '' : 's'}`;
+    const title = `${manifest.name}: ${manifest.count.toLocaleString('en')} ${manifest.schema === SCHEMA_V4 ? 'file' : 'book'}${manifest.count === 1 ? '' : 's'}`;
     const said = await this.talk.publishRaw(communityKey, { title, text: content }, () => {
       void this.listen();
     });

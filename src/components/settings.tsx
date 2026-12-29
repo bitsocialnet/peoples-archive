@@ -252,8 +252,8 @@ function Preferences() {
       />
       <p className='hint'>
         {look.covers === 'all'
-          ? 'Covers and file sizes come straight from archive.org, which sees your IP address and which books you look at.'
-          : 'Every book gets a plain cloth cover, and archive.org isn’t asked about the books you look at.'}
+          ? 'Covers and file sizes come straight from archive.org, which sees your IP address and which files you look at.'
+          : 'Every file gets a plain cover, and archive.org isn’t asked about what you look at.'}
       </p>
       <fieldset className='three'>
         <legend>Navigation</legend>
@@ -301,7 +301,7 @@ function Preferences() {
       )}
       <section className='more'>
         <h3>Connections</h3>
-        <p className='hint'>The servers that help the app find communities and other readers.</p>
+        <p className='hint'>The servers that help the app find communities and other people.</p>
         <Act className='secondary' on='connections'>
           Change connections
         </Act>

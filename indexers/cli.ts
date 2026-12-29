@@ -1,6 +1,6 @@
-// Makes a book list, checks it, mirrors it, continues it, and posts it to a community. See README.md.
+// Makes a list of files, checks it, mirrors it, continues it, and posts it to a community. See README.md.
 //
-//   corepack yarn indexer make     <folder> --name "My list" <books…>
+//   corepack yarn indexer make     <folder> --name "My list" <files…>
 //   corepack yarn indexer check    <folder>
 //   corepack yarn indexer post     <folder> --to <community> [--at https://…/] [--ipfs http://127.0.0.1:5001/api/v0]
 //   corepack yarn indexer mirror   <community> <list-name-or-key> <out-folder>
@@ -19,8 +19,11 @@ import type { Book } from '../catalogue/format.ts';
 import { defaults, isNode, readerTrackers } from '../src/lib/network.ts';
 import { MAX_TORRENT, openTorrent } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
-import { archiveBook, booksIn, listOf, postOf, readCsv, stemOf, torrentOf, writeCsv } from './make.ts';
-import type { ArchiveItem, Details, Made } from './make.ts';
+import { fromArchive } from './archive.ts';
+import { booksIn, shareable, stemOf } from './files.ts';
+import type { Details } from './files.ts';
+import { listOf, postOf, readCsv, torrentOf, writeCsv } from './make.ts';
+import type { Made } from './make.ts';
 import { verdicts } from './fit.ts';
 import type { Asked } from '../src/bridge.ts';
 import { newPrivateKey, publicKeyOf } from '../talk/key.ts';
@@ -31,14 +34,15 @@ import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from 
 import { composePost, mirrorGuide, pinListToIpfs, rebuildFromParts } from './publish.ts';
 import type { BuiltList } from './publish.ts';
 
-const usage = `Make a list of books and post it, so that others can add you as an indexer.
+const usage = `Make a list of books, papers, music, films, images or software and post it, so that
+others can add you as an indexer.
 
-  make <folder> --name "My list" <books…>   Write a list to a folder
-      Books can be archive.org links or item names, .torrent files, folders with
-      books, or .txt files with one of these per line.
+  make <folder> --name "My list" <files…>   Write a list to a folder
+      These can be archive.org links or item names, .torrent files, folders with
+      files, or .txt files with one of these per line.
       --about "…"         What is in it, in a sentence
       --withdraw <id>     Hide this torrent for everyone who follows the list
-  check <folder>                            Read a list back and count its books
+  check <folder>                            Read a list back and count its files
   post <folder> --to <community>            Post it to a Bitsocial community
       --at https://…/     Where you put the folder, if the list is too long for a post
       --ipfs http://…     Pin parts and manifest to a local Kubo API and post ipfs:<cid>
@@ -79,24 +83,6 @@ async function ask(question: string): Promise<string> {
   return done ? stop('No answer.') : value.trim();
 }
 
-// Archive.org's own record of an item, and its torrent.
-async function get(url: string): Promise<Uint8Array<ArrayBuffer>> {
-  for (let attempt = 1; ; attempt++) {
-    const reply = await fetch(url, { signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
-    if (reply?.ok) return new Uint8Array(await reply.arrayBuffer());
-    if (attempt === 3) throw Error(reply ? `archive.org answered ${reply.status}.` : 'archive.org didn’t answer.');
-    await new Promise((done) => setTimeout(done, 1500 * attempt));
-  }
-}
-async function fromArchive(id: string): Promise<Book> {
-  const record = JSON.parse(new TextDecoder().decode(await get(`https://archive.org/metadata/${id}`))) as { metadata?: ArchiveItem; files?: { name: string }[] };
-  if (!record.metadata) throw Error('archive.org has no such item.');
-  if (String(record.metadata['access-restricted-item']) === 'true') throw Error('archive.org only lends this one.');
-  const name = `${id}_archive.torrent`;
-  if (!record.files?.some((f) => f.name === name)) throw Error('It has no torrent.');
-  return archiveBook(await openTorrent(await get(`https://archive.org/download/${id}/${name}`)), record.metadata);
-}
-
 // A picture next to a book, with the same name. It has to be small, because readers get many at once.
 const MAX_COVER = 60_000;
 function coverIn(folder: string, book: Book, leave: (what: string, why: string) => void): Uint8Array | undefined {
@@ -106,18 +92,20 @@ function coverIn(folder: string, book: Book, leave: (what: string, why: string) 
   if (!file) return undefined;
   const data = readFileSync(file);
   if (data.length <= MAX_COVER && imageType(data)) return data;
+  // A picture that is listed itself has only its own file here, and that one is not left out.
+  if (book.files!.some((f) => join(dirname(folder), f.path) === file)) return undefined;
   leave(file, `a cover has to be a JPEG, PNG or WebP picture of at most ${MAX_COVER / 1000} KB. About 200 pixels wide is enough.`);
   return undefined;
 }
 
-const isBookFile = /\.(?:epub|pdf|txt|mobi|azw3|djvu|cbz|cbr|fb2)$/i;
 async function pack(folder: string, target: string): Promise<Torrent> {
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile() && isBookFile.test(f.name) && !f.name.startsWith('.'))
+  const all = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
     .map((f) => relative(folder, join(f.parentPath, f.name)).split(sep).join('/'))
     .sort()
     .map((path) => ({ path, bytes: statSync(join(folder, path)).size }));
-  if (!files.length) throw Error('It has no books in it.');
+  const files = shareable(all);
+  if (!files.length) throw Error('It has nothing in it that the app can list.');
   async function* blocks() {
     for (const { path } of files) yield* createReadStream(join(folder, path)) as AsyncIterable<Uint8Array>;
   }
@@ -153,7 +141,7 @@ async function make(target: string, given: string[]): Promise<void> {
       return;
     }
     const file = realpathSync(what);
-    if (target === file || target.startsWith(file + sep)) throw Error('The list can’t be inside the folder of books.');
+    if (target === file || target.startsWith(file + sep)) throw Error('The list can’t be inside the folder of files.');
     const torrent = statSync(file).isDirectory()
       ? await pack(file, target)
       : await openTorrent(new Uint8Array(readFileSync(file))).catch(() => stop(`${what} is not a torrent that the app can use. It needs a v1 torrent.`));
@@ -166,7 +154,7 @@ async function make(target: string, given: string[]): Promise<void> {
     }
     details.push(...found.details);
     for (const path of found.skipped) leave(path, 'its name or its details can’t be used.');
-    if (!found.books.length) throw Error('It has no books in it.');
+    if (!found.books.length) throw Error('It has no files that the app knows.');
   };
   // A few at a time, to go easy on archive.org.
   const queue = [...new Set(wanted)];
@@ -193,12 +181,12 @@ async function make(target: string, given: string[]): Promise<void> {
   writeFileSync(join(target, 'manifest.json'), made.manifest);
   if (details.length) {
     writeFileSync(sheet, writeCsv(details));
-    say(`Check the titles, authors, years and languages in ${sheet}. If you correct any, run this again.`);
+    say(`Check the kinds, titles, authors, years and languages in ${sheet}. If you correct any, run this again.`);
   }
-  say(`${count(order.length, 'book')} listed in ${target}${left ? `, ${left} left out` : ''}.`);
+  say(`${count(order.length, 'file')} listed in ${target}${left ? `, ${left} left out` : ''}.`);
   const fits = !!(await postOf(made, []));
   if (covers.size)
-    say(`${count(covers.size, 'cover')} added. Readers only see ${covers.size === 1 ? 'it' : 'them'} if you put this folder on a website, and post it with --at.`);
+    say(`${count(covers.size, 'cover')} added. People only see ${covers.size === 1 ? 'it' : 'them'} if you put this folder on a website, and post it with --at.`);
   say(
     fits
       ? covers.size
@@ -225,7 +213,7 @@ async function check(folder: string): Promise<void> {
   const { name, count: total } = readManifest(made.manifest);
   const formats = new Map<string, number>();
   for (const book of made.books) for (const format of book.formats) formats.set(format, 1 + (formats.get(format) ?? 0));
-  say(`${name}: ${count(total, 'book')}. ${[...formats].map(([format, n]) => `${format} ${n.toLocaleString('en')}`).join(', ')}.`);
+  say(`${name}: ${count(total, 'file')}. ${[...formats].map(([format, n]) => `${format} ${n.toLocaleString('en')}`).join(', ')}.`);
   for (const { title, author, year } of made.books.slice(0, 5)) say(`  ${title}${author && ', ' + author}${year ? ', ' + year : ''}`);
   say((await postOf(made, [])) ? 'It fits in a post.' : 'It needs a website: post it with --at.');
 }
@@ -414,7 +402,7 @@ async function mirror(communityAddress: string, query: string, outFolder: string
 
 async function takeBack(cid: string): Promise<void> {
   const { to, key } = await publisher();
-  await sure(`Take ${cid} back? Readers’ apps stop showing its books when they next check.`);
+  await sure(`Take ${cid} back? Everybody’s apps stop showing its files when they next check.`);
   await publish((network) => network.takeBack(to, cid, key));
   say('Taken back.');
 }

@@ -62,8 +62,8 @@ function FindBar({ text, pages }: { text: React.RefObject<HTMLElement | null>; p
           id='find'
           type='search'
           autoComplete='off'
-          placeholder='Find in book'
-          aria-label='Find in book'
+          placeholder='Find in text'
+          aria-label='Find in text'
           onChange={({ target }) => find(target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return;
@@ -154,7 +154,7 @@ function Pages({ reading: { book, text, digest } }: { reading: Reading }) {
           <button type='button' className='icon' aria-label='Increase type size' onClick={() => resize(1)}>
             A+
           </button>
-          <button type='button' className='icon' aria-label='Find in book' onClick={search}>
+          <button type='button' className='icon' aria-label='Find in text' onClick={search}>
             <span data-icon='search'>
               <Icon name='search' />
             </span>

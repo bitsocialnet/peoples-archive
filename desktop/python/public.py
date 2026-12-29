@@ -34,8 +34,14 @@ ORIGIN = "https://archive.org"
 TRACKERS = ["http://bt1.archive.org:6969/announce", "http://bt2.archive.org:6969/announce"]
 ROUTERS = "router.bittorrent.com:6881,dht.transmissionbt.com:6881,dht.libtorrent.org:25401"
 # How the archive ends the name of each format. fileOf in src/lib/torrent.ts makes the same choice.
-KINDS = {"epub": ".epub", "pdf": ".pdf", "text": "_djvu.txt", "mobi": ".mobi", "azw3": ".azw3",
-         "djvu": ".djvu", "cbz": ".cbz", "cbr": ".cbr", "fb2": ".fb2", "daisy": "_daisy.zip"}
+KINDS = {"epub": (".epub",), "pdf": (".pdf",), "text": ("_djvu.txt",), "mobi": (".mobi",), "azw3": (".azw3",),
+         "djvu": (".djvu",), "cbz": (".cbz",), "cbr": (".cbr",), "fb2": (".fb2",), "daisy": ("_daisy.zip",),
+         "mp3": (".mp3",), "flac": (".flac",), "ogg": (".ogg", ".oga", ".opus"), "m4a": (".m4a", ".m4b"), "wav": (".wav",),
+         "mp4": (".mp4", ".m4v"), "webm": (".webm",), "ogv": (".ogv",), "mkv": (".mkv",), "avi": (".avi",),
+         "jpg": (".jpg", ".jpeg"), "png": (".png",), "tiff": (".tif", ".tiff"),
+         "zip": (".zip",), "targz": (".tar.gz", ".tgz"), "iso": (".iso",), "bundle": (".bundle",)}
+# The archive also makes small pictures of every item.
+THUMBNAIL = re.compile(r"__ia_thumb\.jpg$|_itemimage\.\w+$|_spectrogram\.png$|_thumb\.jpg$|\.thumbs/")
 MAX_TORRENT = 4 * 1024 * 1024
 MAX_TEXT = 64 * 1024 * 1024
 BATCH = 8 * 1024 * 1024
@@ -155,15 +161,15 @@ def choose(info, book, kind, path=None):
     if is_other(book):
         named = [f for f in files if f[1] == path]
     else:
-        ending, item = KINDS[kind], book["id"]
+        endings, item = KINDS[kind], book["id"]
         # Gutenberg's own books keep Gutenberg's file names.
         typed = kind == "text" and re.search(r"\d{5}gut$", item)
         if typed:
-            ending = ".txt"
-        named = [f for f in files if f[1].lower().endswith(ending) and not re.search(r"_(encrypted|lcp)\.\w+$", f[1])
+            endings = (".txt",)
+        named = [f for f in files if f[1].lower().endswith(endings) and not THUMBNAIL.search(f[1]) and not re.search(r"_(encrypted|lcp)\.\w+$", f[1])
                  and not (typed and f[1].count("/") > 1)]
         rank = lambda path: 0 if path.endswith("-0.txt") else 1 if path.endswith("-8.txt") else 2
-        named.sort(key=lambda f: (rank(f[1]), -f[3]) if typed else (f[1] != f"{item}/{item}{ending}", bool(re.search(r"_(bw|text)\.pdf$", f[1])), -f[3]))
+        named.sort(key=lambda f: (rank(f[1]), -f[3]) if typed else (f[1].lower() not in {f"{item}/{item}{end}".lower() for end in endings}, bool(re.search(r"_(bw|text)\.pdf$", f[1])), -f[3]))
     if not named:
         raise Failed("format")
     if kind == "text" and named[0][3] > MAX_TEXT:
@@ -345,6 +351,40 @@ def looks_right(path, kind):
         return head[60:68] == b"BOOKMOBI"
     if kind == "djvu":
         return head.startswith(b"AT&TFORM")
+    if kind == "mp3":
+        # Some start with a little silence. Then comes a frame, which begins with eleven ones.
+        frame = head.lstrip(b"\0")
+        with path.open("rb") as stream:
+            stream.seek(len(head))
+            while len(frame) < 2 and (more := stream.read(65536)):
+                frame = (frame + more).lstrip(b"\0")
+        return head.startswith(b"ID3") or (len(frame) > 1 and frame[0] == 0xFF and frame[1] & 0xE0 == 0xE0)
+    if kind == "flac":
+        return head.startswith((b"fLaC", b"ID3"))
+    if kind in ("ogg", "ogv"):
+        return head.startswith(b"OggS")
+    if kind in ("wav", "avi"):
+        return head.startswith(b"RIFF") and head[8:12] == (b"WAVE" if kind == "wav" else b"AVI ")
+    if kind in ("m4a", "mp4"):
+        return head[4:8] in (b"ftyp", b"moov", b"mdat", b"free", b"skip", b"wide")
+    if kind in ("webm", "mkv"):
+        return head.startswith(b"\x1a\x45\xdf\xa3")
+    if kind == "jpg":
+        return head.startswith(b"\xff\xd8\xff")
+    if kind == "png":
+        return head.startswith(b"\x89PNG")
+    if kind == "tiff":
+        return head.startswith((b"II*\0", b"MM\0*"))
+    # An empty one has only its end.
+    if kind == "zip":
+        return head.startswith((b"PK\3\4", b"PK\5\6"))
+    if kind == "targz":
+        return head.startswith(b"\x1f\x8b")
+    # A disc image starts with 32 KB that can hold anything.
+    if kind == "iso":
+        return True
+    if kind == "bundle":
+        return re.match(rb"# v\d git bundle\n", head) is not None
     return b"\0" not in head
 
 

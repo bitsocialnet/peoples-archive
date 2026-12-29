@@ -67,9 +67,9 @@ const shelves = new Shelves();
 let open: Open[] = [];
 
 function progress({ key, store }: Open, loading: boolean) {
-  const { ready, complete, parts, manifest } = store;
+  const { ready, tally, complete, parts, manifest } = store;
   const rest = loading || complete ? undefined : manifest.parts.slice(parts).reduce((n, p) => n + p.bytes, 0);
-  send({ event: 'progress', list: key, ready, complete, rest });
+  send({ event: 'progress', list: key, ready, kinds: tally, complete, rest });
 }
 async function nextPart(list: Open, part: Part) {
   if (list.base) return fetchPart(list.base, part);

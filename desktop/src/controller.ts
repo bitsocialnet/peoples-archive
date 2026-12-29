@@ -1,7 +1,7 @@
-import { isDirectBook, isFormat } from '../../catalogue/format.ts';
+import { isDirectBook, isFormat, isKind } from '../../catalogue/format.ts';
 import type { Book } from '../../catalogue/format.ts';
 import { facetNames, isOrder } from '../../catalogue/store.ts';
-import type { FacetName, Filters } from '../../catalogue/store.ts';
+import type { Filters } from '../../catalogue/store.ts';
 import { DirectoryRegistry } from '../../directories/registry.ts';
 import type { Facets, FoundBooks, IndexInfo, Job, Message, View } from '../../src/bridge.ts';
 import { sizesIn } from '../../src/lib/formats.ts';
@@ -33,6 +33,7 @@ const filters = (query: Unchecked): Filters & { list: string } => ({
   period: typeof query.period === 'number' && Number.isInteger(query.period) ? query.period : '',
   author: text(query.author, 200),
   format: isFormat(query.format) ? query.format : '',
+  kind: isKind(query.kind) ? query.kind : '',
   list: text(query.list, 300),
 });
 
@@ -120,14 +121,13 @@ export class Controller {
     });
     return { total, rows: rows.map(toPublicBook) };
   }
-  async facets(request: unknown): Promise<Facets | false> {
-    const { shelf } = this;
-    if (!shelf) return false;
-    const chosen = filters(asked(request));
-    const groups = await Promise.all(
-      facetNames.map(async (name): Promise<[FacetName, Facets[FacetName]]> => [name, await shelf.lists.questions.ask('facet', name, chosen)]),
-    );
-    return { ...(Object.fromEntries(groups) as Record<FacetName, Facets[FacetName]>), list: await shelf.lists.questions.ask('counts', chosen) };
+  async facets(request: unknown, only: unknown): Promise<Facets | false> {
+    return this.shelf
+      ? this.shelf.lists.facets(
+          filters(asked(request)),
+          facetNames.find((name) => name === only),
+        )
+      : false;
   }
 
   // The renderer names a row. The book itself always comes from a list, or from the saved copy.

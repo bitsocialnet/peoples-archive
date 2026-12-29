@@ -6,7 +6,8 @@ import { bookAt } from '../../talk/about.ts';
 import { MAX_TEXT } from '../../talk/messages.ts';
 import type { Asked, Browser, Draft, Me, Message, RoomInfo } from '../bridge.ts';
 import { day, plural, short } from '../lib/format.ts';
-import { byline, isPublic, messagesOn, subjectId } from '../lib/library.ts';
+import { nounOf } from '../lib/kinds.ts';
+import { byline, isPublic, kindAs, messagesOn, subjectId } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
@@ -126,7 +127,7 @@ function Compose({ book, library: { rooms, me }, to, onSent }: ComposeProps) {
   return (
     <form className='compose' onSubmit={(event) => void submit(event)}>
       <label>
-        <span>{to ? `Reply to ${writer(to)}` : 'Write about this book'}</span>
+        <span>{to ? `Reply to ${writer(to)}` : `Write about this ${nounOf(kindAs(book))}`}</span>
         <textarea
           name='message'
           rows={isOpen || text ? 4 : 1}
@@ -178,12 +179,12 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
       ? `Nobody has written about this edition yet. Posts in ${title || 'this community'} appear here when they link to Gutenberg #${book.pg}.`
       : 'Start the private trial again to see what people say about this edition.'
     : rooms.length
-      ? `Nobody has written about this book in ${rooms.length > 1 ? `your ${rooms.length} communities` : roomName(rooms[0])} yet.`
-      : 'Readers write about books in communities they run themselves. Add one to see what they say, and to write here.';
+      ? `Nobody has written about this ${nounOf(kindAs(book))} in ${rooms.length > 1 ? `your ${rooms.length} communities` : roomName(rooms[0])} yet.`
+      : 'People write about files in communities they run themselves. Add one to see what they say, and to write here.';
   return (
     <section className='talk'>
       <h3>
-        What readers say{list.length > 0 && ' '}
+        What people say{list.length > 0 && ' '}
         {list.length > 0 && <small>{list.length}</small>}
       </h3>
       {list.length > 0 ? (
@@ -232,7 +233,7 @@ export function Latest({ library: { talk, talked, rows, rooms } }: { library: Li
     })
     .sort((a, b) => b.message.timestamp - a.message.timestamp)
     .slice(0, LATEST);
-  if (!latest.length) return rooms.length ? <p>Nobody has written about one of your books yet. Open any book to be the first.</p> : null;
+  if (!latest.length) return rooms.length ? <p>Nobody has written about one of your files yet. Open any of them to be the first.</p> : null;
   return (
     <ul className='latest'>
       {latest.map(({ message: m, book }) => (
@@ -275,8 +276,8 @@ export function Rooms({ library: { rooms } }: { library: Library }) {
       <h2>Communities</h2>
       <p>
         {rooms.length
-          ? 'What people write here about a book shows up on its page. The app reads whole communities, so none of them learns which book you look at.'
-          : 'Readers write about books in communities they run themselves. Add one, and what people say there shows up here and on each book’s page.'}
+          ? 'What people write here about a file shows up on its page. The app reads whole communities, so none of them learns which file you look at.'
+          : 'People write about files in communities they run themselves. Add one, and what they say there shows up here and on each file’s page.'}
       </p>
       {rooms.length > 0 && (
         <ul className='rooms'>
@@ -441,7 +442,7 @@ export function MyName({ me }: { me: Me | null }) {
     return (
       <section className='lately' id='name'>
         <h2>Write under a name</h2>
-        <p>To write about books you need a name, which you make here in a minute. There is no email and no account.</p>
+        <p>To write here you need a name, which you make here in a minute. There is no email and no account.</p>
         <div className='tools'>
           <Act className='secondary' on='make-name'>
             {me ? 'Finish saving your key' : 'Make a name'}

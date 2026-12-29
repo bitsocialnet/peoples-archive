@@ -129,7 +129,7 @@ try {
   await page.locator('.banner').waitFor();
   await page.screenshot({ path: join(screens, 'keep-home.png'), fullPage: true });
   await page.locator('.banner').getByRole('button', { name: 'See how' }).click();
-  await page.getByText('This browser has a copy, with 2 books to search.').waitFor();
+  await page.getByText('This browser has a copy, with 2 files to search.').waitFor();
   await page.screenshot({ path: join(screens, 'keep-page.png') });
   await page.goto(address);
   await page.getByRole('button', { name: 'Close for good' }).click();
@@ -185,7 +185,7 @@ try {
   const mirror = await listen();
   const other = `http://127.0.0.1:${mirror.port}/books/library/`;
   page = await open(other + '#keep');
-  await page.getByText('This browser has a copy, with 2 books to search.').waitFor();
+  await page.getByText('This browser has a copy, with 2 files to search.').waitFor();
   await page.close();
   await stop(mirror.server);
   page = await open(other + '#browse');
