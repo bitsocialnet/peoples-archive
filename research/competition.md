@@ -4,6 +4,8 @@ Assessment on December 26, 2026. **Use existing clients first.** A new search ap
 
 **Follow-up on the same day.** We exercised a small independent library app, signed Git bundles, Swarmholler, Vellum and two OpenBookSearch adapters. The [handoff report](handoff.md) separates their measured results from the document and website review below. It also explains why the trial supports a small integration for now.
 
+**Update on December 29, 2026.** Many Copies changed enough in three days to need a [new check](#many-copies-on-december-29). The other entries are from December 26.
+
 ## Why this matters
 
 [Anna’s team](https://annas-archive.gl/) reported losing access to its servers and said third parties had backed up much of the data. A backup can persist while the service, ability to acquire new titles and means to check a citation all disappear. See the [interface and shutdown study](annas-archive.md).
@@ -18,13 +20,28 @@ Keep four measurements separate for every collection. How many records can someo
 |---|---|---|
 | [The Last Shelf](https://thelastshelf.org/) | Claims 157 million records. Its [desktop releases](https://git.thelastshelf.org/thelastshelf/lastshelf/releases) included 1.4.8 on December 25. The public search returned 6,629 results for *Frankenstein*, showing up to 800. One Shelley record was explicitly absent from known torrents. Its FAQ describes configurable mirrors, remote queries, private operation of the catalogue and a future catalogue torrent. | A much more complete reading experience than our study. Test independent catalogue restoration again when the distribution plan ships. |
 | [Swarmholler](https://github.com/emberian/swarmholler/tree/a0fd31ef9ee5357df8ebf9f240651c63983aa87c) | Local SQLite/FTS5 search, optional remote queries, source-aware file matching, selective BitTorrent and DOI lookups via OpenAlex. Its 11.86 million records in 1.71 GiB came from an August 2022 Z-Library snapshot plus Gutenberg. Its guide budgets about 7 GiB for that build. The larger book and journal input alone is about 260 GB compressed across 24 shards. | Reuse the search engine. A small starter import is not a full Anna restoration. Its [federation](https://github.com/emberian/swarmholler/blob/a0fd31ef9ee5357df8ebf9f240651c63983aa87c/federation.py#L1-L54) searches installed catalogues. It does not choose who may continue their history. |
-| [Many Copies](https://manycopies.org/) | Publicly searchable, with an 1818 *Frankenstein* entry observed. Its [swarm dashboard](https://swarm.manycopies.org/) showed one complete copy and 26 partial copies of the 22 GB catalogue at the December 26 11:11 UTC snapshot. It displayed 1.61 TB stored of a separate 96.8 TB server queue. | Strong precedent for a catalogue people can seed. A single observation can miss cold copies, and partial peers may collectively contain every piece. Record a successful fresh restore before making availability claims. |
+| [Many Copies](https://manycopies.org/) | A working library since the first check. On December 29 it reported 177,889 books its reader can open and 8,816,887 papers, with **Read** and **Download** in the browser. Its [Swarm page](https://swarm.manycopies.org/) gives volunteers pieces to keep, and publishes its MIT-licensed [source](https://swarm.manycopies.org/release/swarm/). [Details below](#many-copies-on-december-29). | The easiest of these for a reader today. Search and direct downloads still depend on the operator’s servers, so test what remains without them. Don’t compete on the number of files. |
 | [OpenBookSearch](https://github.com/zhuangbiaowei/open-book-search/tree/cc86d00ba4cb9cc593287b2ea86d023c0f99c6f3) | Twelve adapters, including Many Copies and a [local Swarmholler adapter](https://github.com/zhuangbiaowei/open-book-search/blob/cc86d00ba4cb9cc593287b2ea86d023c0f99c6f3/packages/adapters/obs_adapters/swarmholler.py#L265-L300). Groups works, editions, sources and access points. The adapter skips negative Gutenberg source IDs to avoid duplicates. | Direct overlap with the original user experience proposal. Better edition matching alone is a weak reason to start another project. |
 | [Nexus / STC](https://github.com/nexus-stc/stc/tree/f65119dfba529bb989e8d23fb2dcb423c0d7ecf1) | Describes Summa searching partial IPFS indexes in a browser using WASM, a server and Python tooling. Public site retrieval failed from the network checked. | Take selective search seriously. A failed request and older public code do not establish that the service ended. |
 | [Vellum](https://github.com/francofgp/vellum/tree/616449d2752966fdce7422b08853a46975cd658a) | Native offline search and verification with user-supplied CSV, JSONL or Parquet datasets. | Another reason to avoid a desktop wrapper as the main innovation. |
 | [ArcaNet](https://github.com/AncientTree/ArcaNet/tree/32f04f8d323ff153178a2cc34db781865bc4f593) | Alpha desktop storage and credit system. Its roadmap explicitly delegates global bibliographic search to external tools such as Swarmholler. | Independent developers already separate search from delivery. |
 
-The browser checks above involved queries and public status pages only. Project totals are reports by their operators. No membership, download success rate, legal status, network size or worldwide uptime was inferred from them.
+The browser checks above involved queries and public status pages only, plus the headers of one paper’s download link at Many Copies. Project totals are reports by their operators. No membership, download success rate, legal status, network size or worldwide uptime was inferred from them.
+
+## Many Copies on December 29
+
+On December 26 we saw a searchable catalogue, with one complete copy and 26 partial copies of its 22 GB backup. The site now calls that the old catalogue backup. Below are the four measurements from above, taken at about 22:20 UTC on December 29. The totals are the site’s own.
+
+| Question | What we found |
+|---|---|
+| How many records can someone search? | 177,889 books and 8,816,887 papers. The papers come from PubMed Central. In our test searches, most books had LibGen record numbers, and recent commercial titles were among them. The operator [reported 43,700 books](https://x.com/0xSero/status/2135713437070078419) on December 23. |
+| How many exact files can they open? | It reports 1.01 TB of books, and 56.84 TB of papers with their supporting files. The one paper link we tested offered a 1.6 MB PDF, going by its headers. Books show **Read** and **Download**, but we opened none. |
+| How many independent participants can repair a loss? | 11 volunteer helpers had reported recently. People who share through an ordinary torrent app are not counted. The directory lists 26,954 torrents, and the file lists of 2,338 had been checked. |
+| Who can publish the next accepted revision? | For the library, only the operator, as far as we can see. Anyone can run their own Swarm coordinator, but each keeps its own assignments. We found no published source for the library and its search. |
+
+**It is easy to use because it is one website, and that is also its weak point.** The site describes two servers, and both of its domains resolved to the same address. If they go, search and direct downloads stop, as they did at [Anna’s Archive](annas-archive.md). Files that volunteers hold can survive, but somebody has to rebuild the library around them. We have not tested that.
+
+**What this means for us.** Many Copies has modern books and millions of papers. We have 1,394,226 public-domain books, almost nothing of the other kinds, and no public site yet. Our [rules](../roadmap.md#books) exclude the LibGen collections, so we can’t match it on modern books and shouldn’t try. What we can offer is a library without an operator to shut down. So far that is only shown in [tests on one Mac](../README.md#what-has-been-tested).
 
 ## Alexandria is already occupied
 
