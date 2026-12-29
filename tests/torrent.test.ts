@@ -73,4 +73,5 @@ test('notices a file that is not what its name says', () => {
   }
   // An MP3 can also start with a frame of sound, after a little silence.
   assert.deepEqual([looksRight('mp3', bytes(Buffer.from([0, 0, 0xff, 0xfb, 1]))), looksRight('mp3', bytes(Buffer.from('<html>')))], [true, false]);
+  assert.ok(looksRight('zip', bytes(Buffer.from('PK\u0005\u0006' + '\0'.repeat(18)))));
 });

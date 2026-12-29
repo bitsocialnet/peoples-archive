@@ -77,7 +77,8 @@ export function looksRight(format: Format, data: Bytes): boolean {
   if (format === 'jpg') return begins(0xff, 0xd8, 0xff);
   if (format === 'png') return begins(0x89, 0x50, 0x4e, 0x47);
   if (format === 'tiff') return begins(0x49, 0x49, 0x2a, 0) || begins(0x4d, 0x4d, 0, 0x2a);
-  if (format === 'zip') return isZip;
+  // An empty one has only its end.
+  if (format === 'zip') return isZip || start.startsWith('PK\u0005\u0006');
   if (format === 'targz') return begins(0x1f, 0x8b);
   // A disc image starts with 32 KB that can hold anything.
   if (format === 'iso') return true;

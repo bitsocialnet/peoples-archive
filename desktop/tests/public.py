@@ -218,6 +218,11 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
         assert public.looks_right(sample, kind), kind
         sample.write_bytes(b"\0" + start)
         assert kind in ("pdf", "iso") or not public.looks_right(sample, kind), kind
+    # A recording can start with silence, and an empty zip file has only its end.
+    for kind, data, right in (("mp3", bytes(4095) + b"\xff\xfb\x90", True), ("mp3", bytes(200_000) + b"\xff\xfb\x90", True),
+                              ("mp3", bytes(200_000) + b"no", False), ("mp3", bytes(200_000), False), ("zip", b"PK\5\6" + bytes(18), True)):
+        sample.write_bytes(data)
+        assert public.looks_right(sample, kind) == right, (kind, len(data))
     many = home / "many" / ITEM
     many.mkdir(parents=True)
     for name, size in {".epub": 40, "_lcp.epub": 90, "_encrypted.pdf": 90, "_bw.pdf": 80, "_text.pdf": 80, "_scan.pdf": 30, "_daisy.zip": 20}.items():

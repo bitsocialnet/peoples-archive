@@ -249,7 +249,8 @@ export class Store {
       // Most lists have one kind only, and then nothing has to look at each row.
       const isAll = this.tally.every((n, i) => !n || i === number);
       if (!this.tally[number]) conditions.push({ sql: '0', values: [] });
-      else if (!isAll) conditions.push({ sql: `b.kind = ${number}`, values: [] });
+      // The index leaves books out, and SQLite only uses it when the question does too.
+      else if (!isAll) conditions.push({ sql: `${number ? 'b.kind != 0 AND ' : ''}b.kind = ${number}`, values: [] });
     }
     const narrowed = conditions.length > (match ? 1 : 0);
     const hiding = this.hidden > 0 && !whole;

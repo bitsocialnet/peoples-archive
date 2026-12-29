@@ -354,7 +354,11 @@ def looks_right(path, kind):
     if kind == "mp3":
         # Some start with a little silence. Then comes a frame, which begins with eleven ones.
         frame = head.lstrip(b"\0")
-        return head.startswith(b"ID3") or len(frame) > 1 and frame[0] == 0xFF and frame[1] & 0xE0 == 0xE0
+        with path.open("rb") as stream:
+            stream.seek(len(head))
+            while len(frame) < 2 and (more := stream.read(65536)):
+                frame = (frame + more).lstrip(b"\0")
+        return head.startswith(b"ID3") or (len(frame) > 1 and frame[0] == 0xFF and frame[1] & 0xE0 == 0xE0)
     if kind == "flac":
         return head.startswith((b"fLaC", b"ID3"))
     if kind in ("ogg", "ogv"):
@@ -371,8 +375,9 @@ def looks_right(path, kind):
         return head.startswith(b"\x89PNG")
     if kind == "tiff":
         return head.startswith((b"II*\0", b"MM\0*"))
+    # An empty one has only its end.
     if kind == "zip":
-        return head.startswith(b"PK\3\4")
+        return head.startswith((b"PK\3\4", b"PK\5\6"))
     if kind == "targz":
         return head.startswith(b"\x1f\x8b")
     # A disc image starts with 32 KB that can hold anything.
