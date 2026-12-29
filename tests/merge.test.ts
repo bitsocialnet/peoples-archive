@@ -50,3 +50,13 @@ test('servers that one tab took out stay out when the other changes something el
   const standard = { routers: ['r1', 'r2'], trackers: ['t'], node: '' };
   assert.deepEqual(merge(standard, { ...standard, node: 'wss://mine' }, { ...standard, routers: ['own'] }), { routers: ['own'], trackers: ['t'], node: 'wss://mine' });
 });
+test('of something with a revision, the newest one stays whole', () => {
+  const [base, third, fourth] = [2, 3, 4].map((revision) => ({
+    revision,
+    updatedAt: revision,
+    communities: [{ address: 'a' + revision }],
+    ...(revision === 3 && { about: 'new' }),
+  }));
+  assert.deepEqual(merge({ books: base }, { books: third }, { books: fourth }), { books: fourth });
+  assert.deepEqual(merge({ books: base }, { books: fourth }, { books: third }), { books: fourth });
+});

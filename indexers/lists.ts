@@ -134,6 +134,11 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     check();
     this.checks = setInterval(check, AGAIN);
   }
+  // What is saved under each name.
+  text(name: 'lists' | 'connections' | 'talk'): string {
+    if (name === 'connections') return JSON.stringify(this.connected);
+    return name === 'lists' ? this.following.text : this.talk.text;
+  }
   // The app is also open somewhere else, and this was saved there.
   reload(name: 'lists' | 'connections' | 'talk', saved: string): void {
     if (name === 'lists') this.following.load(saved);

@@ -109,6 +109,12 @@ const BUILT_IN_SOURCE: DirectorySource = {
 
 const slotKey = (sourceId: string, code: string) => `${sourceId}:${code}`;
 
+// What comes with the app.
+const included = () => ({
+  defaults: new Map<string, DirectoryDefaultsFile>([[BUILT_IN_SOURCE.id, shippedDefaults]]),
+  snapshots: new Map<string, DirectorySnapshot>(Object.entries(shippedSnapshots).map(([code, snap]) => [slotKey(BUILT_IN_SOURCE.id, code), snap])),
+});
+
 const isHttpsBase = (v: string): boolean => {
   if (!v || v.length > 300 || !URL.canParse(v)) return false;
   const u = new URL(v);
@@ -122,8 +128,8 @@ export type SubscriptionSync = {
 
 export class DirectoryRegistry {
   private sources: DirectorySource[] = [BUILT_IN_SOURCE];
-  private defaults = new Map<string, DirectoryDefaultsFile>([[BUILT_IN_SOURCE.id, shippedDefaults]]);
-  private snapshots = new Map<string, DirectorySnapshot>(Object.entries(shippedSnapshots).map(([code, snap]) => [slotKey(BUILT_IN_SOURCE.id, code), snap]));
+  private defaults = included().defaults;
+  private snapshots = included().snapshots;
   private subscriptions = new Map<string, DirectorySubscription>();
   private votes = new Map<string, SignedVoteBundle[]>();
   private liveTallies = new Map<string, { rows: LiveTallyRow[]; peers: number }>();
@@ -157,6 +163,7 @@ export class DirectoryRegistry {
     if (savedText) {
       try {
         const parsed = JSON.parse(savedText) as Partial<SavedState>;
+        ({ defaults: this.defaults, snapshots: this.snapshots } = included());
         this.subscriptions.clear();
         this.votes.clear();
         if (Array.isArray(parsed.sources) && parsed.sources.length) {
@@ -402,18 +409,19 @@ export class DirectoryRegistry {
     return out;
   }
 
-  private async followAny(targets: readonly string[]): Promise<boolean> {
-    if (!this.env.sync) return true;
+  // How many lists this added, or nothing if none of these could be followed.
+  private async followAny(targets: readonly string[]): Promise<number | undefined> {
+    if (!this.env.sync) return 0;
     for (const target of targets) {
       try {
         const res = await this.env.sync.follow(target);
         if (res && typeof res === 'object' && 'followed' in res && typeof res.followed === 'number' && res.followed <= 0) {
           continue;
         }
-        return true;
+        return res && typeof res === 'object' && 'added' in res && typeof res.added === 'number' ? res.added : 0;
       } catch {}
     }
-    return false;
+    return undefined;
   }
 
   private async unfollowUnused(excludeKey: string, snap: DirectorySnapshot | undefined, addresses: readonly string[], keep: ReadonlySet<string>): Promise<void> {
@@ -465,18 +473,22 @@ export class DirectoryRegistry {
       if (!sub || !sub.autoSwitch || !winner || snapshot.revision <= sub.acknowledgedRevision) continue;
       const winnerNorm = normalizeAddress(winner.address);
       if (sub.subscribedAddresses.includes(winnerNorm)) continue;
-      const followed = await this.followAny(this.knownTargetsFor(snapshot, winner.address));
-      if (!followed) continue;
       const previous = [...sub.subscribedAddresses];
-      await this.unfollowUnused(key, snapshot, previous, new Set([winnerNorm]));
-      // Another tab may have saved while this one waited, and may have made the same switch.
+      const added = await this.followAny(this.knownTargetsFor(snapshot, winner.address));
+      if (added === undefined) continue;
+      // Another tab may have saved while this one waited. It may have made the same switch, turned this
+      // off or chosen something else, and then that counts.
       const now = this.subscriptions.get(key);
-      if (!now || now.acknowledgedRevision >= snapshot.revision) continue;
+      if (!now?.autoSwitch || now.acknowledgedRevision >= snapshot.revision || now.subscribedAddresses.join() !== previous.join()) {
+        if (added) await this.unfollowUnused(key, snapshot, [winnerNorm], new Set(now?.subscribedAddresses));
+        continue;
+      }
       now.previousAddress = now.acknowledgedWinner;
       now.subscribedAddresses = [winnerNorm];
       now.acknowledgedWinner = winnerNorm;
       now.acknowledgedRevision = snapshot.revision;
       changed = true;
+      await this.unfollowUnused(key, snapshot, previous, new Set([winnerNorm]));
     }
     if (changed) this.persist();
   }
@@ -516,7 +528,7 @@ export class DirectoryRegistry {
       const prevAddr = sub.previousAddress;
       if (!prevAddr) return false;
       const current = [...sub.subscribedAddresses];
-      if (!(await this.followAny(this.knownTargetsFor(snap, prevAddr)))) return false;
+      if ((await this.followAny(this.knownTargetsFor(snap, prevAddr))) === undefined) return false;
       await this.unfollowUnused(key, snap, current, new Set([normalizeAddress(prevAddr)]));
       return this.resolveWinnerNotice(sourceId, code, 'undo');
     }
@@ -524,7 +536,7 @@ export class DirectoryRegistry {
     if (!winner) return false;
     const winnerNorm = normalizeAddress(winner.address);
     const previous = [...sub.subscribedAddresses];
-    if (!(await this.followAny(this.knownTargetsFor(snap, winner.address)))) return false;
+    if ((await this.followAny(this.knownTargetsFor(snap, winner.address))) === undefined) return false;
     if (choice === 'switch') {
       await this.unfollowUnused(key, snap, previous, new Set([winnerNorm]));
     }

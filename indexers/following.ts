@@ -176,8 +176,9 @@ export class Following {
       if (before.key !== key) this.problems.delete(before.key);
       return { ok: true, key };
     }
-    if (known) Object.assign(entry, before);
-    else this.entries = this.entries.filter((e) => e !== entry);
+    // Another tab may have saved meanwhile, and then these are no longer the same objects.
+    if (known) Object.assign(this.entry(key) ?? entry, before);
+    else this.entries = this.entries.filter((e) => e.key !== key);
     this.env.changed();
     return { ok: false, reason: 'disk' };
   }

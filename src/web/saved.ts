@@ -72,15 +72,16 @@ export async function setting(name: string): Promise<string | undefined> {
   }
 }
 export const keepSetting = (name: string, value: string): Promise<void> => change((store) => void store('settings').put(value, name));
-// Reads and writes in one step, so no other tab can save in between. Gives what it wrote.
+// Reads and writes in one step, so no other tab can save in between. Gives what is saved now.
 export async function changeSetting(name: string, next: (now: string | undefined) => string): Promise<string> {
   let value = '';
   await change((store) => {
     const settings = store('settings');
     const reading = settings.get(name) as IDBRequest<unknown>;
     reading.addEventListener('success', () => {
-      value = next(typeof reading.result === 'string' ? reading.result : undefined);
-      settings.put(value, name);
+      const now = typeof reading.result === 'string' ? reading.result : undefined;
+      value = next(now);
+      if (value !== now) settings.put(value, name);
     });
   });
   return value;

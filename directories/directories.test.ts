@@ -364,37 +364,54 @@ test('DirectoryRegistry reconciles switch, keep-both, auto-switch, and undo with
   assert.ok(regCapped.view().slots.find((s) => s.code === 'books')?.winnerNotice);
 });
 
-test('an automatic switch is kept when another tab saves in the middle of it', async () => {
+test('an automatic switch goes by what another tab saves in the middle of it', async () => {
   const community = (address: string, publicKey: string, score: number) => ({ address, publicKey, score, addedAt: 100 });
   const ranking = (revision: number, ...communities: object[]) => ({ schemaVersion: 1, revision, directoryCode: 'books', communities });
-  // `meanwhile` is what another tab saves while this one waits for the network. It gets the settings from before.
-  const switching = async (meanwhile: (before: string) => string) => {
-    let before = '';
+  const newer = ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5));
+  // `meanwhile` is what another tab does while this one waits for the network.
+  const switching = async (meanwhile: (other: DirectoryRegistry) => void) => {
+    const followed = new Set(['sci-a.bso']);
+    const other = new DirectoryRegistry({ save: () => {}, changed: () => {} });
     const reg: DirectoryRegistry = new DirectoryRegistry({
       save: () => {},
-      sync: { follow: () => Promise.resolve(reg.load(meanwhile(before))), unfollow: () => Promise.resolve() },
+      sync: {
+        follow: (address) => {
+          followed.add(address);
+          meanwhile(other);
+          reg.load(other.text);
+          return Promise.resolve({ added: 1, followed: 1 });
+        },
+        unfollow: (address) => Promise.resolve(followed.delete(address)),
+      },
       changed: () => {},
     });
     reg.importSnapshot('built-in', ranking(2, community('sci-a.bso', keyA, 5)));
     reg.recordSubscription('built-in', 'books', ['sci-a.bso']);
     reg.setAutoSwitch('built-in', 'books', true);
-    before = reg.text;
-    reg.importSnapshot('built-in', ranking(3, community('sci-b.bso', keyB, 10), community('sci-a.bso', keyA, 5)));
+    other.load(reg.text);
+    reg.importSnapshot('built-in', newer);
     await reg.reconcileAutoSwitches();
-    return reg;
+    const { subscribedAddresses, previousAddress, autoSwitch } = reg.view().slots.find((s) => s.code === 'books')!.subscription!;
+    return { followed: [...followed], subscribedAddresses, previousAddress, autoSwitch };
   };
-  const subscription = (reg: DirectoryRegistry) => reg.view().slots.find((s) => s.code === 'books')?.subscription;
-  const switched = {
-    sourceId: 'built-in',
-    code: 'books',
-    subscribedAddresses: ['sci-b.bso'],
-    acknowledgedWinner: 'sci-b.bso',
-    acknowledgedRevision: 3,
-    autoSwitch: true,
-    previousAddress: 'sci-a.bso',
-  };
-  const first = await switching((before) => before);
-  assert.deepEqual(subscription(first), switched);
+  const switched = { followed: ['sci-b.bso'], subscribedAddresses: ['sci-b.bso'], previousAddress: 'sci-a.bso', autoSwitch: true };
+  assert.deepEqual(await switching(() => {}), switched);
   // The other tab made the same switch. Going back still leads to the community from before it.
-  assert.deepEqual(subscription(await switching(() => first.text)), switched);
+  const same = await switching((other) => other.importSnapshot('built-in', newer));
+  assert.deepEqual({ ...same, followed: undefined }, { ...switched, followed: undefined });
+  assert.ok(same.followed.includes('sci-b.bso'));
+  // There the reader turned it off, or chose for themselves.
+  const stays = { followed: ['sci-a.bso'], subscribedAddresses: ['sci-a.bso'], previousAddress: undefined };
+  assert.deepEqual(await switching((other) => other.setAutoSwitch('built-in', 'books', false)), { ...stays, autoSwitch: false });
+  const chosen = await switching((other) => other.recordSubscription('built-in', 'books', ['sci-c.bso']));
+  assert.deepEqual(chosen, { ...stays, subscribedAddresses: ['sci-a.bso', 'sci-c.bso'], autoSwitch: true });
+});
+
+test('what another tab saved takes the place of what was loaded before', () => {
+  const [reg, other] = [0, 1].map(() => new DirectoryRegistry({ save: () => {}, changed: () => {} }));
+  const fresh = other.text;
+  const communities = [{ address: 'sci-a.bso', publicKey: keyA, score: 5, addedAt: 100 }];
+  assert.ok(reg.importSnapshot('built-in', { schemaVersion: 1, revision: 9, directoryCode: 'books', communities }).ok);
+  reg.load(fresh);
+  assert.deepEqual(JSON.parse(reg.text), JSON.parse(fresh));
 });

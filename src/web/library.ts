@@ -21,10 +21,10 @@ import { readTorrent } from '../lib/torrent.ts';
 import { zip } from '../lib/zip.ts';
 import { cached } from './cached.ts';
 import { openMe } from './me.ts';
-import { contents, entries, forget, keep, parts } from './saved.ts';
+import { contents, entries, forget, keep, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { extras, included, isKept, keepApp, packSite, remember } from './site.ts';
-import { hearTabs, openSetting, saveSetting } from './tabs.ts';
+import { changeMe, openTabs, saveSetting } from './tabs.ts';
 import { download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
@@ -56,26 +56,21 @@ function openNetwork(settings: Connections): NetworkThread {
 export async function openLibrary(): Promise<Bridge> {
   const { VITE_TRACKERS: named } = import.meta.env;
   const names = ['lists', 'connections', 'talk', 'me', 'directories'] as const;
-  const [builtIn, others, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([
-    included(),
-    extras(),
-    entries(),
-    Promise.all(names.map(openSetting)),
-  ]);
+  const [builtIn, others, all, [saveds, connections, talk, saidMe, savedDirs]] = await Promise.all([included(), extras(), entries(), Promise.all(names.map(setting))]);
   const saved = new Map<string, Entry>(all.map((entry) => [entry.book.id, entry]));
   let job: Job | null = null;
   let transfer: AbortController | null = null;
   let listener: (view: View) => void = () => {};
   const worker = new Worker(new URL('worker.ts', import.meta.url), { type: 'module' });
   const update = () => listener(view());
-  const me = openMe({ saved: saidMe, changed: () => update(), saveAs });
+  const me = openMe({ saved: saidMe, change: changeMe, changed: () => update(), saveAs });
   const lists = new Lists({
     builtIn,
     extras: others,
     search: (message) => worker.postMessage(message),
     openNetwork,
     ...(named !== undefined && { standard: { ...defaults, trackers: named.split(' ').filter(Boolean) } }),
-    save: async (name, text) => void (await saveSetting(name, text)),
+    save: saveSetting,
     me: me.writer,
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
@@ -83,7 +78,7 @@ export async function openLibrary(): Promise<Bridge> {
     changed: update,
   });
   const directories = new DirectoryRegistry({
-    save: async (text) => void (await saveSetting('directories', text)),
+    save: () => saveSetting('directories'),
     sync: {
       follow: (address) => lists.followCommunity(address),
       unfollow: (address) => lists.unfollowCommunity(address),
@@ -121,12 +116,28 @@ export async function openLibrary(): Promise<Bridge> {
   });
   lists.start({ lists: saveds, connections, talk });
   directories.load(savedDirs);
-  hearTabs({ lists: lists.following.text, connections: JSON.stringify(lists.connected), directories: directories.text }, (name, text) => {
-    if (name === 'me') me.load(text);
-    else if (name === 'directories') directories.load(text);
-    else lists.reload(name, text);
-    update();
+  const listState = (name: 'lists' | 'connections' | 'talk') => ({
+    text: () => lists.text(name),
+    load: (text: string) => {
+      lists.reload(name, text);
+      update();
+    },
   });
+  openTabs(
+    {
+      lists: listState('lists'),
+      connections: listState('connections'),
+      talk: listState('talk'),
+      directories: {
+        text: () => directories.text,
+        load: (text) => {
+          directories.load(text);
+          update();
+        },
+      },
+    },
+    me.load,
+  );
   // The books come first.
   setTimeout(keepApp, 2000);
 

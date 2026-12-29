@@ -13,10 +13,15 @@ function partsOf(v: unknown): Map<string, unknown> | undefined {
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const revisionOf = (v: unknown) => (isObject(v) && typeof v.revision === 'number' ? v.revision : undefined);
+
 // Where both changed the same thing, the one that is saved last counts.
 export function merge(base: unknown, mine: unknown, theirs: unknown): unknown {
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
+  // Something with a revision was published as a whole, so half of one never goes with half of another.
+  const [revision, other] = [revisionOf(mine), revisionOf(theirs)];
+  if (revision !== undefined && other !== undefined) return other > revision ? theirs : mine;
   const [here, there] = [partsOf(mine), partsOf(theirs)];
   if (!here || !there || Array.isArray(mine) !== Array.isArray(theirs)) return mine;
   const before = partsOf(base) ?? new Map<string, unknown>();
