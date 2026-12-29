@@ -117,7 +117,7 @@ async function works(when: string) {
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update().catch(() => {}));
   await page.reload();
   await page.locator('#results .book').first().waitFor();
-  await page.locator('#nav [data-value=collections]').click();
+  await page.locator('#nav [data-value=sources]').click();
   await page.locator('.collection .statusline', { hasText: '2 books' }).waitFor();
   assert.deepEqual(await versions(page), [versionOf(first)]);
   await page.close();

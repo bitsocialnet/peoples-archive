@@ -105,7 +105,7 @@ async function browse(session: Session) {
   assert.ok(both > 0 && both < expected);
   console.log('Five layouts at two sizes · French', expected, '· French before 1800', both);
 
-  await page.locator('#nav [data-value=collections]').click();
+  await page.locator('#nav [data-value=sources]').click();
   await page.getByRole('button', { name: 'More about Internet Archive' }).click();
   await page.getByRole('button', { name: 'Technical details' }).click();
   await page.getByText(/works up to 1930/).waitFor();
@@ -138,8 +138,8 @@ async function browse(session: Session) {
   await session.client.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
   }, shelf);
-  await page.locator('#nav [data-value=collections]').click();
-  await page.getByRole('button', { name: 'Add a collection' }).first().click();
+  await page.locator('#nav [data-value=sources]').click();
+  await page.getByRole('button', { name: 'Add a source' }).first().click();
   await page.getByRole('button', { name: 'Choose a folder' }).click();
   await page.getByRole('button', { name: 'Add 2 books' }).click();
   await page.getByText('open “My shelf 2.torrent” in a BitTorrent app').waitFor();

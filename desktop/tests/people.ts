@@ -43,7 +43,8 @@ try {
     const { page, client, capture } = session;
     await watchLogin(session);
     assert.ok(!existsSync(join(profile, 'people')), 'nothing starts by itself');
-    await page.locator('#nav [data-value=community]').click();
+    await page.locator('#nav [data-value=forum]').click();
+    await page.getByRole('button', { name: 'Your identity' }).click();
     await page.getByText('What others will see').waitFor();
     assert.match(await page.locator('#create').innerText(), /IP address[\s\S]*VPN/);
     await capture('people-before');
@@ -102,7 +103,8 @@ try {
     assert.deepEqual(texts(await reader.host.look(mine)), ['I keep the 1831 Frankenstein.']);
     await reader.off();
     const [again] = await Promise.all([client.waitForEvent('window'), client.evaluate(({ app }) => void app.emit('activate'))]);
-    await again.locator('#nav [data-value=community]').click();
+    await again.locator('#nav [data-value=forum]').click();
+    await again.getByRole('button', { name: 'Your identity' }).click();
     await again.locator('#own h2', { hasText: 'Ada' }).waitFor();
     step('Closed the window: the profile still answered, and the app opened again');
     await again.locator('#node').getByRole('switch', { name: 'Keep running when the window is closed' }).click();
@@ -114,7 +116,8 @@ try {
   // The friend is away. This Mac has their profile, and passes it on.
   await other.off();
   await mac(async ({ page }) => {
-    await page.locator('#nav [data-value=community]').click();
+    await page.locator('#nav [data-value=forum]').click();
+    await page.getByRole('button', { name: 'Your identity' }).click();
     await page.locator('#following h2', { hasText: 'Grace' }).waitFor();
     await page.locator('#node', { hasText: 'Running.' }).waitFor({ timeout: 60_000 });
     await pause(3000);

@@ -2,9 +2,9 @@
 
 What the first public version contains, what is built, and what each part waits on. Update this file in the change that finishes or reshapes an item.
 
-Last reviewed December 28, 2026.
+Last reviewed December 29, 2026.
 
-**Launch means the Mac app and the web app together, as a beta.** Anyone can search, download and read. People with the Mac app can also host a profile of their own, with no email and no company. Topics that readers vote on, with a pass of our own, stay hidden until the pass exists.
+**Launch means `peoples-archive.org` and the Mac app together, with the full Sources + Bitsocial Forum social layer ready on day one.** Anyone can search, download, read, browse independent communities, and discuss works without an account. People with the Mac app can also host a profile of their own, with no email and no company. See [research/annas-blog-and-lessons.md](research/annas-blog-and-lessons.md) for the historical lessons behind these decisions.
 
 **This project does not depend on Bitsocial Forge.** Forge is a company and has to comply with takedowns. None of its services is used here, not even as a default, and nothing we set up for this project runs on its servers or accounts.
 
@@ -13,11 +13,13 @@ Last reviewed December 28, 2026.
 | Part | What it does | State | Waits on |
 | --- | --- | --- | --- |
 | Public-domain catalogue | Search the Internet Archive's scanned books published up to 1930 | **Built.** [1,394,226 books](catalogue/README.md), included in both apps | |
-| Add a collection | One box that takes a link, a file or a community address. The books are in the search at once, with no name and no account | **Built** in both apps, for torrents, folders, single books, OPDS, OpenAlex, arXiv, DOAB and Gutenberg lists | |
-| Every kind of file | Pages for books, research, music, film, images and software. A collection can hold any of them, and a saved recording, film or picture opens in the app | **Built** in both apps | |
-| Suggested collections | [Project Gutenberg](catalogue/README.md#project-gutenberg) and a few [public-domain highlights](catalogue/README.md#public-domain-highlights) of every other kind, one click away | **Built.** 30,570 books and 36 other files | Larger public-domain collections of the other kinds |
-| Plain words | No protocol names, keys or hashes on screen until somebody opens the technical details. `test:collections` checks this | **Built** in both apps | |
-| Shared collections | Post one in any Bitsocial community, and add, order, turn off and remove those of others, including the built-in one | **Built** in both apps, with [a tool and a guide](indexers/README.md) for large ones. Tested on a private network | The first public community, which needs Tom's approval |
+| Sources (`#sources`) | Signed catalogues you choose, reorder, turn off, mirror, or continue. One box (**Add a source**) takes links, files, torrents, folders, OPDS, OpenAlex, arXiv, DOAB, Gutenberg, or Bitsocial communities | **Built** in both apps (renamed from Collections so “Collections/Lists” can later mean curated reading shelves) | |
+| Every kind of file | Pages for books, research, music, film, images and software. A source can hold any of them, and a saved recording, film or picture opens in the app | **Built** in both apps | |
+| Suggested sources | [Project Gutenberg](catalogue/README.md#project-gutenberg) and a few [public-domain highlights](catalogue/README.md#public-domain-highlights) of every other kind, one click away | **Built.** 30,570 books and 36 other files | Larger public-domain sources of the other kinds |
+| Plain words | No protocol names, keys or hashes on initial screens until somebody opens technical details. `test:collections` checks Home, Sources, Forum, About, and FAQ | **Built** in both apps | |
+| Shared sources | Post one in any Bitsocial community, and add, order, turn off and remove those of others, including the built-in one | **Built** in both apps, with [a tool and a guide](indexers/README.md) for large ones. Tested on a private network | The first public community, which needs Tom's approval |
+| About & FAQ pages (`#about`, `#faq`) | Explain the mission, December 2026 shutdown lessons, architecture comparison, honest status, and privacy/analytics/copyright answers | **Built** in both apps | |
+| Privacy-sanitized web analytics | Cookieless Vercel Web Analytics + Speed Insights + `vercel.json`, strictly gated to production `https://peoples-archive.org` web builds, stripping all queries, book IDs, community keys, CIDs, and profile addresses | **Built** (`src/lib/analytics/`, tested in `tests/analytics.test.ts`) | Ready for deployment once Forum & initial communities are approved |
 | Whether a community fits | Say if it is made for something else, before anyone adds it or posts a list there | **Built** in both apps and the tool. It never blocks one | |
 | Downloads and sharing | PDF, plain text, EPUB, DjVu, MOBI, comics and more, from readers or from archive.org | **Built** in both apps. Not yet tested with outside readers | |
 | Covers | Linked from archive.org, with a designed one when there is none | **Built.** No picture is stored in this project | |
@@ -27,7 +29,7 @@ Last reviewed December 28, 2026.
 | Pages hosted at home, in browsers | Seeders with a public address pass them on | Software exists. [How it works](profiles/README.md#in-a-browser) | Several people who run a seeder, none of them on Forge servers |
 | Writing about books | Messages and replies on a book's page, in any community that the reader adds | **Built** in both apps. Tested on a private network, in the engines of Chrome, Safari and Firefox | The first public community |
 | A name in the web app | A key that the person makes on their first message, and keeps in a file. The Mac app can turn it into a profile | **Built** | |
-| Topics ([BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | Decentralized starter slots (`/books/`, `/textbooks/`, `/papers/`, `/comics/`, `/reference/`), top-3 list merging, change-of-winner notices, and optional pluggable BSIP-19 Format 1 HTTPS sources (no `bitsocialnet/lists` GitHub repo required) | **Built** in both apps, out of sight until a topic has a collection in it, with shipped local slots, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities (and optional `bitsocialnet/lists` mirror if desired) |
+| Decentralized Forum (`#forum`, [BSIP-19](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-19.md)) | 10 open sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`, `/sources/`, `/preservation/`, `/requests/`, `/meta/`) where independent Bitsocial communities compete with no global admin; live community browsing (`#forum/c/<addr>`), canonical thread links (`#forum/c/<addr>/t/<cid>`), general & file-linked topics, flairs, two-way Archive File Cards, top-3 Source merging, change-of-winner notices, and integrated Identity tab | **Built** in both apps, with shipped local sections, live BSIP-18 nomination discovery, and optional `corepack yarn directories:export` | First public candidate communities for the 10 sections before deploying `peoples-archive.org` |
 | Our own pass and voting ([BSIP-18](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-18.md)) | `CPASS` ERC-5192 balance check, canonical DAG-CBOR contest CID/topic derivation, EIP-712 `Ballot` signing, and live `@bitsocial/pubsub-voting` gossipsub tallies & nominations over the Bitsocial node | **Built** in both apps, with **Vote** shown only once a pass contract is set (configurable contract/RPC for testnet/mainnet; verified in two-peer pubsub tests) | Tom deploys the MintPass `CPASS` contract (see [proposals.md](research/proposals.md#3-the-peoples-archive-pass)), adds a mint page, and finalizes BSIP-19 tally rules (Decision 4) |
 | Bringing a collection back | Download a verified copy of any collection, and share it again under your own key when whoever shared it is gone (with Kubo IPFS pinning on Mac) | **Built** in both apps and `corepack yarn indexer` | |
 | Open-access catalogues & sharding | `catalogue/4` direct open-access HTTPS locators with SHA-256 & DOI search, sharded collections (`collection.json`) whose parts can be picked in **Add a collection**, and importers for Gutenberg, OPDS 1.2/2.0, OpenAlex, arXiv, and DOAB | **Built** in both apps and `corepack yarn catalogue:import` | |
@@ -81,7 +83,7 @@ Last reviewed December 28, 2026.
 
 ## Decisions still open
 
-1. **Which slots?** Shipped starter slots are `/books/`, `/textbooks/`, `/papers/`, `/comics/`, and `/reference/` (exportable via `corepack yarn directories:export` if we also publish a static mirror). Confirm starter slots before mainnet `CPASS` voting starts.
+1. **Which Forum sections?** Shipped starter sections are 6 media sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`) plus 4 mission sections (`/sources/`, `/preservation/`, `/requests/`, `/meta/`), exportable via `corepack yarn directories:export`. Confirm final section set before mainnet `CPASS` voting starts.
 2. **What does the pass cost?** It is called People's Archive Curator Pass. [Proposed](research/proposals.md#3-the-peoples-archive-pass): symbol `CPASS`, and $30 a year or $60 for three. None of this can change after deployment.
 3. **Who runs the first communities and indexers?** Launch needs at least two indexers run by different people.
 4. **How do votes become a ranking?** Open in BSIP-19.
@@ -103,7 +105,8 @@ Last reviewed December 28, 2026.
 2. The first test on the public network: one community, one indexer and one profile, with a seeder that is not on a Forge server. **Next, after Tom's approval.**
 3. ~~Writing about books from the Mac app and the web app.~~ Done on December 27, 2026.
 4. ~~Directories, live BSIP-18 pass voting client, indexer takeover/mirroring, sharded OA collections, and reports.~~ Software done on December 27, 2026; waiting on `CPASS` contract deployment and legal policy review.
-5. Installers, policy, and a test with people outside the project.
+5. ~~Rename Collections → Sources, full Bitsocial Forum with 10 competing sections & two-way Archive File Cards, About & FAQ pages, research archive (`annas-blog-and-lessons.md`), and privacy-sanitized Vercel Analytics (`vercel.json`).~~ Built on December 29, 2026; holding production deploy until initial Forum communities are ready.
+6. Launch first public Forum communities & Sources, deploy `peoples-archive.org` (Cloudflare DNS + Vercel), ship signed installers, legal policy, and swarm-health / “allocate space to rare torrents” preservation tools.
 
 Announce it when a stranger can install the app or open the site, find a book, read it, make a profile and reply to someone.
 

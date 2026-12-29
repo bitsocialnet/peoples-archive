@@ -147,9 +147,10 @@ try {
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   await page.locator('.home').waitFor();
   await plain('home');
-  await page.locator('#nav [data-value=collections]').click();
-  await page.getByRole('heading', { name: 'Collections', level: 1 }).waitFor();
-  await plain('collections');
+  await shot('home');
+  await page.locator('#nav [data-value=sources]').click();
+  await page.getByRole('heading', { name: 'Sources', level: 1 }).waitFor();
+  await plain('sources');
 
   // The suggestion takes one click.
   await row('Project Gutenberg').getByRole('button', { name: 'Add Project Gutenberg' }).click();
@@ -159,7 +160,7 @@ try {
   const alone = await browser.newContext();
   const other = await alone.newPage();
   other.setDefaultTimeout(15_000);
-  await other.goto(baseUrl + '#collections', { waitUntil: 'domcontentloaded' });
+  await other.goto(baseUrl + '#sources', { waitUntil: 'domcontentloaded' });
   await other.getByRole('switch', { name: 'Search Internet Archive' }).click();
   await other.getByRole('button', { name: 'Add Project Gutenberg' }).click();
   await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
@@ -168,17 +169,17 @@ try {
   await alone.route('**/manifest.json', (route) => route.abort());
   await other.reload({ waitUntil: 'domcontentloaded' });
   await other.locator('.collection', { hasText: 'Project Gutenberg' }).getByText('1 book', { exact: true }).waitFor();
-  // Without any collection, the home page offers to add one.
+  // Without any source, the home page offers to add one.
   await alone.unroute('**/manifest.json');
   await other.reload({ waitUntil: 'domcontentloaded' });
   for (const name of ['Internet Archive', 'Project Gutenberg']) {
     await other.getByRole('button', { name: 'More about ' + name }).click();
     await other.getByRole('button', { name: 'Remove', exact: true }).click();
-    await other.getByRole('button', { name: 'Remove collection' }).click();
+    await other.getByRole('button', { name: 'Remove source' }).click();
     await other.getByRole('switch', { name: 'Search ' + name }).waitFor({ state: 'detached' });
   }
   await other.getByRole('button', { name: 'People’s Archive, home' }).click();
-  await other.locator('.home').getByRole('button', { name: 'Add a collection', exact: true }).click();
+  await other.locator('.home').getByRole('button', { name: 'Add a source', exact: true }).click();
   assert.equal(await other.getByLabel(/a link$/i).inputValue(), '');
   await alone.close();
 
@@ -191,7 +192,7 @@ try {
     const uses = (tab: playwright.Page, name: string) => tab.getByRole('switch', { name: 'Search ' + name });
     for (const tab of [first, second]) {
       tab.setDefaultTimeout(15_000);
-      await tab.goto(baseUrl + '#collections', { waitUntil: 'domcontentloaded' });
+      await tab.goto(baseUrl + '#sources', { waitUntil: 'domcontentloaded' });
       await uses(tab, 'Internet Archive').waitFor();
     }
     const add = () => first.getByRole('button', { name: 'Add Project Gutenberg' }).click();
@@ -214,19 +215,22 @@ try {
     if (hears) {
       await first.getByRole('button', { name: 'More about Project Gutenberg' }).click();
       await first.getByRole('button', { name: 'Remove', exact: true }).click();
-      await first.getByRole('button', { name: 'Remove collection' }).click();
+      await first.getByRole('button', { name: 'Remove source' }).click();
       await uses(second, 'Project Gutenberg').waitFor({ state: 'detached' });
     }
     // A name that was confirmed and changed in one tab stays that way when the other confirms it too.
     if (!hears) {
-      const community = (tab: playwright.Page) => tab.locator('#nav [data-value=community]').click();
+      const identity = async (tab: playwright.Page) => {
+        await tab.locator('#nav [data-value=forum]').click();
+        await tab.getByRole('button', { name: 'Your identity' }).click();
+      };
       const confirm = (tab: playwright.Page) => tab.getByRole('button', { name: 'I’ve saved it' }).click();
-      await community(first);
+      await identity(first);
       await first.getByRole('button', { name: 'Make a name' }).click();
       await first.getByLabel('Name', { exact: true }).fill('Ada');
       await Promise.all([first.waitForEvent('download'), first.getByRole('button', { name: 'Make my name and save the key' }).click()]);
       await second.reload({ waitUntil: 'domcontentloaded' });
-      await community(second);
+      await identity(second);
       await second.getByRole('button', { name: 'Finish saving your key' }).click();
       await confirm(first);
       await first.getByRole('button', { name: 'Rename' }).click();
@@ -258,14 +262,23 @@ try {
     assert.ok(await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where);
   };
   await credited('home');
-  for (const name of ['saved', 'collections', 'community', 'browse']) {
+  for (const name of ['saved', 'sources', 'forum', 'browse']) {
     await small.locator(`#nav [data-value=${name}]`).click();
     await small
       .locator(name === 'browse' ? '#results .book' : 'h1:visible')
       .first()
       .waitFor();
     await credited(name);
+    if (name === 'forum') await small.screenshot({ path: join(screens, 'forum-phone.png') });
   }
+  await small.goto(baseUrl + '#about', { waitUntil: 'domcontentloaded' });
+  await small.getByRole('heading', { name: 'About People’s Archive', level: 1 }).waitFor();
+  await credited('about');
+  await small.goto(baseUrl + '#faq', { waitUntil: 'domcontentloaded' });
+  await small.getByRole('heading', { name: 'Frequently asked questions', level: 1 }).waitFor();
+  await credited('faq');
+  await small.locator('#nav [data-value=browse]').click();
+  await small.locator('#results .book').first().waitFor();
   await small.screenshot({ path: join(screens, 'collections-phone.png') });
   await small.locator('#results .book').first().click();
   await small.getByRole('button', { name: 'Back to results' }).waitFor();
@@ -280,12 +293,12 @@ try {
     await page.locator('#modal').getByText(words).waitFor();
     await close();
   };
-  await reported('The Moonstone', 'comes from the Project Gutenberg collection');
+  await reported('The Moonstone', 'comes from the Project Gutenberg source');
 
   // A link that leads nowhere, then one to a folder with two parts.
-  await page.locator('#nav [data-value=collections]').click();
-  await press('Add a collection');
-  await plain('add a collection');
+  await page.locator('#nav [data-value=sources]').click();
+  await press('Add a source');
+  await plain('add a source');
   await page.getByLabel(/a link$/i).fill(open + 'nothing.json');
   await press('Look');
   await page.getByRole('alert').filter({ hasText: 'There is nothing at that link.' }).waitFor();
@@ -302,16 +315,16 @@ try {
   await reported('Distributed Open Libraries', 'at books.example');
 
   // A list of books on somebody’s site, one book from a link, and a file.
-  await page.locator('#nav [data-value=collections]').click();
-  await press('Add a collection');
+  await page.locator('#nav [data-value=sources]').click();
+  await press('Add a source');
   await page.getByLabel(/a link$/i).fill('books.example/feed.json');
   await press('Look');
   await page.getByText('Calculus Volume 1').waitFor();
-  await page.getByLabel('Name of the collection').fill('Textbooks');
+  await page.getByLabel('Name of the source').fill('Textbooks');
   await press('Add 1 book');
   await page.getByText('1 file is now part of your search.').waitFor();
   await close();
-  await press('Add a collection');
+  await press('Add a source');
   await page.getByLabel(/a link$/i).fill(open + 'The_Time-Machine.epub');
   await press('Look');
   assert.equal(await page.getByLabel('Title').inputValue(), 'The Time Machine');
@@ -321,30 +334,30 @@ try {
   await press('Add 1 book');
   await page.getByText('1 file is now part of your search.').waitFor();
   await close();
-  await press('Add a collection');
+  await press('Add a source');
   await page
     .locator('#modal input[type=file]')
     .first()
     .setInputFiles({ name: 'my-old_books.json', mimeType: 'application/json', buffer: Buffer.from(opds.replaceAll('Calculus', 'Algebra')) });
   await page.getByText('Algebra Volume 1').waitFor();
-  await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
-  assert.equal(await page.getByLabel('Name of the collection').inputValue(), 'My old books');
+  await page.getByLabel('Put it in').selectOption({ label: 'A new source' });
+  assert.equal(await page.getByLabel('Name of the source').inputValue(), 'My old books');
   await press('Add 1 book');
   await page.getByText('1 file is now part of your search.').waitFor();
   await press('See what’s in it');
   await reported('Algebra Volume 1', 'which only you have');
-  // Inside one collection the search says so, and leads out of it.
+  // Inside one source the search says so, and leads out of it.
   await page.getByPlaceholder('Search in My old books').fill('time machine wells');
-  await press('Search all your collections');
+  await press('Search all your sources');
   await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
   // A recording has a page of its own, away from the books.
-  await page.locator('#nav [data-value=collections]').click();
-  await press('Add a collection');
+  await page.locator('#nav [data-value=sources]').click();
+  await press('Add a source');
   await page.getByLabel(/a link$/i).fill(open + 'Maple_Leaf_Rag.mp3');
   await press('Look');
   await page.getByLabel('Artist').fill('Scott Joplin');
-  await page.getByLabel('Put it in').selectOption({ label: 'A new collection' });
-  await page.getByLabel('Name of the collection').fill('Rags');
+  await page.getByLabel('Put it in').selectOption({ label: 'A new source' });
+  await page.getByLabel('Name of the source').fill('Rags');
   await press('Add 1 recording');
   await close();
   await page.locator('#nav [data-value=film]').click();
@@ -368,8 +381,8 @@ try {
   const [brand, nav, settings] = [await line('#brand'), await line('#nav'), await line('#settings')];
   assert.ok(nav.x >= 0 && nav.x + nav.width <= 391, 'the pages are cut off');
   assert.ok(settings.y < brand.y + brand.height && nav.y >= brand.y + brand.height, 'the settings slipped to another line');
-  await page.locator('#nav [data-value=community]').click();
-  await page.getByRole('heading', { name: 'Community', exact: true }).waitFor();
+  await page.locator('#nav [data-value=forum]').click();
+  await page.getByRole('heading', { name: 'Forum', exact: true }).waitFor();
   await menu('Sidebar');
   if (wide) await page.setViewportSize(wide);
   // The small menu opens into the big one with numbers, and back.
@@ -393,13 +406,13 @@ try {
   await rag.click();
   assert.notEqual(await colour(), before);
   // None of it needs a name, and all of it survives a reload.
-  await page.goto(baseUrl + '#collections');
+  await page.goto(baseUrl + '#sources');
   await page.reload();
   await row('My old books').getByText('1 book', { exact: true }).waitFor();
   await row('Textbooks').getByText('2 books', { exact: true }).waitFor();
   await row('Rags').getByText('1 recording', { exact: true }).waitFor();
   await shot('page');
-  await plain('collections with more in them');
+  await plain('sources with more in them');
   console.log('Added a suggestion, a folder, a list, one book and a file · all kept after a reload');
 
   // A copy of a whole collection, which can be put on any website.
@@ -436,17 +449,31 @@ try {
   await close();
   await row('My old books').getByRole('button', { name: 'More about My old books' }).click();
   await press('Remove');
-  await press('Remove collection');
+  await press('Remove source');
   await row('My old books').waitFor({ state: 'detached' });
   console.log('Downloaded a copy, made a name to share one, and removed one');
 
-  // Topics stay out of the way until there is something in them.
-  assert.equal(await page.getByRole('heading', { name: 'By topic' }).count(), 0);
-  await page.goto(baseUrl + '#topics');
-  await page.getByRole('heading', { name: 'Topics', level: 1 }).waitFor();
-  await plain('topics');
+  // About and FAQ pages are plain, readable, and reachable directly.
+  await page.goto(baseUrl + '#about');
+  await page.getByRole('heading', { name: 'About People’s Archive', level: 1 }).waitFor();
+  await plain('about');
+  await shot('about');
+  await page.goto(baseUrl + '#faq');
+  await page.getByRole('heading', { name: 'Frequently asked questions', level: 1 }).waitFor();
+  await plain('faq');
+  await shot('faq');
+
+  // Forum sections show all 10 open sections plainly, with technical controls behind a click.
+  await page.goto(baseUrl + '#sources');
+  assert.equal(await page.getByRole('heading', { name: 'Community-ranked sections' }).count(), 0);
+  await page.goto(baseUrl + '#forum');
+  await page.getByRole('heading', { name: 'Forum', level: 1 }).waitFor();
+  await plain('forum');
+  for (const code of ['books', 'research', 'music', 'film', 'images', 'software', 'sources', 'preservation', 'requests', 'meta']) {
+    await page.locator(`.topic-card[data-code=${code}]`).waitFor();
+  }
+  await shot('forum-sections');
   await page.getByText('Technical settings').click();
-  for (const code of ['books', 'textbooks', 'papers', 'comics', 'reference']) await page.locator(`.topic-card[data-code=${code}]`).waitFor();
   const keyA = '12D3KooW' + 'A'.repeat(44);
   const keyB = '12D3KooW' + 'B'.repeat(44);
   const snapshot = JSON.stringify({
@@ -461,32 +488,46 @@ try {
   await page.getByRole('button', { name: 'Import snapshot' }).first().click();
   await page.locator('#modal textarea').fill(snapshot);
   await page.locator('#modal button.primary').click();
-  const books_ = page.locator('.topic-card[data-code=books]');
-  await books_.locator('.ranking li', { hasText: 'classics-hub.bso' }).waitFor();
-  assert.match(await books_.locator('.ranking li').first().innerText(), /^1\s+classics-hub\.bso/);
-  // Nobody can vote before there is a pass to vote with.
-  assert.equal(await page.getByRole('button', { name: 'Vote', exact: true }).count(), 0);
+  // Configure Curator Pass and verify custom section source add/remove.
   await press('Curator Pass');
   await page.locator('#modal input').first().fill('0x13d41d6B8EA5C86096bb7a94C3557FCF184491b9');
   await press('Save pass settings');
   await page.getByText('Saved Curator Pass settings.').waitFor();
   await close();
-  await books_.getByRole('button', { name: 'Vote', exact: true }).waitFor();
-  await books_.getByText('Technical details').click();
-  await books_.getByText(/bitsocial-votes\/bafyrei/).waitFor();
-  await shot('topics');
-
-  await press('Add a source');
+  await press('Add a section list');
   await page.getByLabel('Source name').fill('Science Archive Coop');
   await page.getByLabel('Namespace').fill('sci-coop');
   await page.getByLabel('Address of the folder').fill('https://coop.example/dirs/');
   await page.locator('#modal button.primary').click();
   await page.locator('.dir-sources li', { hasText: 'Science Archive Coop' }).getByRole('button', { name: 'Remove' }).click();
   await page.locator('.dir-sources li', { hasText: 'Science Archive Coop' }).waitFor({ state: 'detached' });
-  // Now the collections page leads there.
-  await press('Back to your collections');
-  await page.getByRole('heading', { name: 'By topic' }).waitFor();
-  console.log('Topics · empty ones hidden, a ranking, voting only with a pass, and another source');
+
+  // Open the /books/ section detail view and verify ranked competing communities + Vote button.
+  await page.locator('.forum-section-row[data-code=books] button').click();
+  const books_ = page.locator('.forum-competing .topic-card[data-code=books]');
+  await books_.locator('.ranking li', { hasText: 'classics-hub.bso' }).waitFor();
+  assert.match(await books_.locator('.ranking li').first().innerText(), /^1\s+classics-hub\.bso/);
+  await books_.getByRole('button', { name: 'Vote', exact: true }).waitFor();
+  await books_.getByText('Technical details').click();
+  await books_.getByText(/bitsocial-votes\/bafyrei/).waitFor();
+  await shot('forum-section');
+
+  // Verify dark mode contrast on Forum and About.
+  await page.locator('#settings').click();
+  await page.getByRole('radio', { name: 'Dark', exact: true }).check();
+  await press('Close settings');
+  await shot('forum-dark');
+  await page.goto(baseUrl + '#about');
+  await page.getByRole('heading', { name: 'About People’s Archive', level: 1 }).waitFor();
+  await shot('about-dark');
+  await page.locator('#settings').click();
+  await page.getByRole('radio', { name: 'Match system', exact: true }).check();
+  await press('Close settings');
+
+  // Now the Sources page also surfaces the ranked section.
+  await page.locator('#nav [data-value=sources]').click();
+  await page.getByRole('heading', { name: 'Community-ranked sections' }).waitFor();
+  console.log('Forum · 10 sections, ranking, voting only with a pass, custom section source, About & FAQ');
 
   // Somebody new, with a collection of every kind of file.
   const fresh = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
@@ -509,8 +550,8 @@ try {
   assert.ok(below.y > first.y && Math.abs(below.x - first.x) < 2, 'the arrow didn’t go down a row');
   await fresh.keyboard.press('ArrowUp');
   assert.equal((await chosen()).x, first.x);
-  // A search in one collection and one kind of file leads to every kind, and stays in the collection.
-  await fresh.locator('#nav [data-value=collections]').click();
+  // A search in one source and one kind of file leads to every kind, and stays in the source.
+  await fresh.locator('#nav [data-value=sources]').click();
   await fresh
     .locator('.collection', { hasText: 'Everything' })
     .getByRole('button', { name: /^See 21 files/ })

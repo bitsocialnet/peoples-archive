@@ -51,7 +51,7 @@ async function visitor(context: BrowserContext, address: string): Promise<Page> 
     if (!/^(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost):|^https:\/\/(?:router\.test|archive\.org\/cors)\/|^(?:blob|data):/.test(request.url()))
       problems.push('Asked ' + request.url());
   });
-  await page.goto(address + '#community');
+  await page.goto(address + '#forum/profile');
   // A phone has it at the top.
   await page.locator('#settings, #settings-top').filter({ visible: true }).click();
   await press(page, 'Change connections');
@@ -72,7 +72,7 @@ async function join_(page: Page, key: string, messages: RegExp): Promise<void> {
   await press(page, 'Look');
   await page.locator('#modal .found', { hasText: messages }).waitFor({ timeout: 60_000 });
   await press(page, 'Read and write here');
-  await page.locator('#modal .found', { hasText: 'Its messages show up on book pages' }).waitFor();
+  await page.locator('#modal .found', { hasText: 'Its discussions show up in the Forum' }).waitFor();
   await page.keyboard.press('Escape');
 }
 
@@ -162,9 +162,9 @@ try {
     // The answer comes back.
     await says({ text: 'Thank you.', parent: seen?.cid, thread: seen?.cid });
     await hears((messages) => messages.length === 3);
-    await page.evaluate(() => (location.hash = '#people'));
-    await press(page, 'Check for new messages');
-    await page.getByRole('button', { name: 'Check for new messages', disabled: false }).waitFor();
+    await page.evaluate(() => (location.hash = '#forum/latest'));
+    await press(page, 'Refresh');
+    await page.getByRole('button', { name: 'Refresh', disabled: false }).waitFor();
     await shot('people');
     // A message leads to its book, also where the list has no room for it.
     const lookLike = async (layout: string) => {
@@ -173,12 +173,12 @@ try {
       await page.keyboard.press('Escape');
     };
     await lookLike('list');
-    await page.locator('.latest').getByRole('button', { name: 'Open A built-in book' }).first().click();
+    await page.locator('.forum-thread-list').getByRole('button', { name: 'Open A built-in book in Archive' }).first().click();
     await page.locator('#detail h2', { hasText: 'A built-in book' }).waitFor();
     await page.goBack();
     await lookLike('covers');
     await page.reload();
-    await page.locator('#rooms').waitFor();
+    await page.locator('.forum-tabs').waitFor();
     await openBook(page, 'A built-in book');
     const reply = posts(page).filter({ hasText: 'Thank you.' });
     await reply.waitFor();
@@ -267,7 +267,8 @@ try {
       profile,
       null,
       async ({ page: mac, client, capture }) => {
-        await mac.locator('#nav [data-value=community]').click();
+        await mac.locator('#nav [data-value=forum]').click();
+        await mac.getByRole('button', { name: 'Your identity' }).click();
         await mac.evaluate(() => document.querySelector<HTMLElement>('#settings')?.click());
         await press(mac, 'Change connections');
         await mac.locator('#modal input[name=node]').fill(rpc);

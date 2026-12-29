@@ -62,7 +62,7 @@ async function follow(page: Page, others: number, capture: (name: string) => Pro
   await press(page, 'Save');
   await page.locator('#modal').waitFor({ state: 'hidden' });
 
-  await press(page, 'Add a collection');
+  await press(page, 'Add a source');
   await page.locator('#source-link').fill('not an address');
   await press(page, 'Look');
   await page.getByText('That isn’t a web link or a community address.').waitFor();
@@ -110,7 +110,7 @@ async function withdrawn(page: Page): Promise<void> {
   // Whoever still has it can bring it back, under a name of their own.
   await collection(page, 'Early comics').getByRole('button', { name: 'Bring back Early comics' }).waitFor();
   await more(page, 'Early comics', 'Remove');
-  await press(page, 'Remove collection');
+  await press(page, 'Remove source');
   await collection(page, 'Early comics').waitFor({ state: 'detached' });
 }
 
@@ -131,10 +131,10 @@ try {
   page.on('request', (request) => {
     if (!/^(?:https?|wss?):\/\/127\.0\.0\.1:|^(?:blob|data):/.test(request.url())) problems.push('Asked ' + request.url());
   });
-  await page.goto(address + '#collections');
+  await page.goto(address + '#sources');
   const link = (to: string) => page.evaluate((hash) => (location.hash = hash), to);
   const shot = (name: string) => page.screenshot({ path: join(screens, `shared-${name}.png`) });
-  const run = follow(page, 1, shot, () => link('#collections'));
+  const run = follow(page, 1, shot, () => link('#sources'));
   await run.catch(async (error: unknown) => {
     await shot('failed');
     throw error;
@@ -146,7 +146,7 @@ try {
     .waitFor();
   // The built-in list is no exception.
   await more(page, 'Internet Archive', 'Remove');
-  await press(page, 'Remove collection');
+  await press(page, 'Remove source');
   await page.getByRole('switch', { name: 'Search Internet Archive' }).waitFor({ state: 'detached' });
   await press(page, 'Add Internet Archive');
   await page.getByRole('switch', { name: 'Search Internet Archive' }).waitFor();
@@ -159,7 +159,7 @@ try {
       mac,
       0,
       (name) => capture('collections-' + name),
-      () => mac.locator('#nav [data-value=collections]').click(),
+      () => mac.locator('#nav [data-value=sources]').click(),
     );
     console.log('Mac app: the same');
 

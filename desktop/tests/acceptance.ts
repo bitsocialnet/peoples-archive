@@ -63,9 +63,9 @@ async function exercise(session: Session) {
   assert.equal(await page.locator('.publisher').count(), 3);
   assert.equal(await page.locator('.publisher .verified').count(), 2);
   assert.equal(await page.locator('.publisher .unavailable').count(), 1);
-  await expectText(page.locator('#footer'), '2 of 3 collections online');
+  await expectText(page.locator('#footer'), '2 of 3 sources online');
   await capture('browse');
-  await page.locator('#nav [data-value=collections]').click();
+  await page.locator('#nav [data-value=sources]').click();
   const gone = page.locator('.collection', { hasText: 'First Editions' });
   await expectText(gone, 'can’t be fetched');
   assert.equal(await gone.getByRole('button').count(), 0);

@@ -23,9 +23,9 @@
 
 [![The home page of People’s Archive. Tabs for books, research, music, film, images and software run down the side. Below the search box is a link for each kind with the number of files, then a row with a book, a paper, a record, a film, a photograph and a program.](docs/readme/home.webp)](#try-it-on-a-mac)
 
-People’s Archive is an app for finding, checking and keeping files that should not disappear: **books, research, music, film, images and software.** The files come in collections, and anyone can make and share one. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. People talk about them in ordinary [Bitsocial](https://bitsocial.net) communities.
+People’s Archive is an app for finding, checking and keeping files that should not disappear: **books, research, music, film, images and software.** The files come in signed **Sources**, and anyone can make and share one. Search runs on your own computer. The files come over BitTorrent from anyone who still has them. People coordinate, discuss editions, and share sources in a decentralized **Forum** powered by [Bitsocial](https://bitsocial.net).
 
-**What works today.** The Mac app and the web app search 1.39 million public-domain books, plus every collection you add, and download from them. Both can add collections from a link, a file or a Bitsocial community, share them with others, and read and write messages about files. The Mac app can also host your profile. Sharing, messages and profiles are tested on private networks only so far.
+**What works today.** The Mac app and the web app search 1.39 million public-domain books, plus every Source you add, and download from them. Both include an offline-capable web client, **About** and **FAQ** pages, **Sources** management (from links, files, torrents, or Bitsocial communities), and a **Forum** with 10 competing sections, live community browsing, general and file-linked discussions with Archive File Cards, and portable identities. The Mac app can also host your self-hosted profile. Sharing, Forum discussions, and profiles are tested on private networks so far.
 
 **What to expect.** Books are the only large collection yet. The other kinds start with a sample of 36 well-known files, and grow with the collections people make.
 
@@ -39,7 +39,7 @@ People’s Archive is an app for finding, checking and keeping files that should
 
 Books and **Software** have pages too, and one search covers them all. Each kind has its own shape, so you can tell a recording from a paper at a glance.
 
-**Public domain highlights** is the first collection with every kind: papers by Einstein and Du Bois, *Crazy Blues*, *A Trip to the Moon*, *Earthrise* and the Apollo 11 guidance code. Add it from any empty page or under **Collections**. In a browser, recordings, films and pictures play right on their page if the browser can open the format. On a Mac, your own programs open them.
+**Public domain highlights** is the first source with every kind: papers by Einstein and Du Bois, *Crazy Blues*, *A Trip to the Moon*, *Earthrise* and the Apollo 11 guidance code. Add it from any empty page or under **Sources**. In a browser, recordings, films and pictures play right on their page if the browser can open the format. On a Mac, your own programs open them.
 
 ## 1.39 Million Books to Start With
 
@@ -53,15 +53,15 @@ Covers are links to archive.org's own pictures, like images on any website. None
 
 ## Add Files from Anywhere
 
-**Collections** lists everything you search. The Internet Archive's books are one collection, and [Project Gutenberg's](catalogue/README.md#project-gutenberg) 30,570 classics and the [highlights](catalogue/README.md#public-domain-highlights) are one click away. **Add a collection** has one box for everything else. It takes:
+**Sources** lists everything you search. The Internet Archive's books are one source, and [Project Gutenberg's](catalogue/README.md#project-gutenberg) 30,570 classics and the [highlights](catalogue/README.md#public-domain-highlights) are one click away. **Add a source** has one box for everything else. It takes:
 
 - **A link** to a list, a folder or a single file on any website.
 - **A file:** a `.torrent`, or a list as libraries publish it, such as OPDS, CSV or JSON. In the Mac app, also a folder of your own files.
-- **The address of a [Bitsocial](https://bitsocial.net) community,** to pick from the collections people share there.
+- **The address of a [Bitsocial](https://bitsocial.net) community,** to pick from the sources people share there.
 
-The files are in your search right away, each under its own kind. You need no name, no account and no permission, and nobody else sees what you add. You can turn off, reorder or remove every collection, including the one that comes with the app.
+The files are in your search right away, each under its own kind. You need no name, no account and no permission, and nobody else sees what you add. You can turn off, reorder or remove every source, including the one that comes with the app.
 
-**Share it with others** when you want to. That posts the collection in a community under a name you make once. To do it from the command line, or for a very large list, follow the [guide for sharing a collection](indexers/README.md).
+**Share it with others** when you want to. That posts the source in a community under a name you make once. To do it from the command line, or for a very large list, follow the [guide for sharing a source](indexers/README.md).
 
 ## When a Collection Goes Offline
 
@@ -87,7 +87,7 @@ It works the same for any file. A post that links to an exact edition appears be
 
 Every message is signed. The app checks the signature and shows part of the author’s key next to the name they chose.
 
-**To write one yourself,** add a community under **Community** or on any file’s page. In a browser, your first message needs a name and a key, which you make there. There is no email and no account. The app saves the key to a file first, because nobody can give you a new one. The Mac app writes under your profile’s name, and can take the key you made in a browser.
+**To write one yourself,** open the **Forum** (`#forum`) or add a community on any file’s page. The Forum organizes discussions into 10 open sections (`/books/`, `/research/`, `/music/`, `/film/`, `/images/`, `/software/`, `/sources/`, `/preservation/`, `/requests/`, `/meta/`) where independent Bitsocial communities compete without a global moderator. You can open any community live by its `.bso` or `12D3KooW` address, start general or file-linked topics with embedded Archive File Cards, and reply in flat chronological threads. In a browser, your first post makes a local cryptographic key saved to a file (no email, no account). The Mac app writes under your profile’s name and can import keys created in a browser.
 
 The app reads a whole community at once, so it never tells anyone which file you are looking at.
 
@@ -95,7 +95,7 @@ The app reads a whole community at once, so it never tells anyone which file you
 
 ![The Community page in the Mac app. A test profile called Ada is writing a note, next to buttons that copy its address and save its key.](docs/readme/people.webp)
 
-In the Mac app, **Community** makes a profile that runs on your own computer: a name, a few lines and short notes. There is no email, no account and no company behind it. Searching, downloading and reading never need one.
+In the Mac app, **Forum → Your identity** makes a profile that runs on your own computer: a name, a few lines and short notes. There is no email, no account and no company behind it. Searching, downloading and reading never need one.
 
 You don't have to stay online. People who follow you keep your last version and pass it on, and every profile shows when it was last online. Before you make one, the app explains what others can see, including your IP address, and how to show less. The [profile guide](profiles/README.md) covers what the node uses, running it on your own server, and what does not work yet.
 
@@ -200,8 +200,8 @@ You can replay two of them in a browser without installing anything. Download [c
 
 ## What Is Missing
 
-- **A public community.** Someone has to run the first one, on a computer that stays on. Sharing collections, messages and profiles are tested on private networks only.
-- **Topics that readers vote on.** The app can rank collections by topic, such as papers or comics, with votes from people who hold a pass ([BSIP-18 and BSIP-19](directories/)). It stays hidden until the pass contract is [deployed](research/proposals.md#3-the-peoples-archive-pass) and there is something to rank.
+- **A public community.** Someone has to run the first one, on a computer that stays on. Sharing sources, Forum discussions and profiles are tested on private networks only.
+- **Populated Forum sections.** The 10 BSIP-19 Forum sections (`/books/` through `/meta/`) and BSIP-18 voting are built into the Forum UI; rankings populate once the first public candidate communities launch and the pass contract is [deployed](research/proposals.md#3-the-peoples-archive-pass).
 - **Seeders.** Browsers can't connect to most home computers. A few people with servers have to run a [seeder](profiles/README.md#in-a-browser).
 - **Large collections of the other kinds.** Research, music, film, images and software have 36 files between them. Anyone can make a collection, and we only list public-domain ones ourselves.
 - **More people sharing.** In our tests every public file came from archive.org, because nobody else was sharing it. **Share** on a file’s page changes that one file at a time.
@@ -275,6 +275,7 @@ The [desktop guide](desktop/README.md#rebuild-and-verify) lists the full tests, 
 
 **Why build it**
 
+- [Anna’s Blog (2022–2026), the December 2026 shutdown, and architectural lessons](research/annas-blog-and-lessons.md)
 - [What disappeared with Anna’s Archive and what survived](research/annas-archive.md)
 - [Other projects, including The Last Shelf, Many Copies and Swarmholler](research/competition.md)
 - [What a successful Bitsocial would change](research/ecosystem.md)
