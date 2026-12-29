@@ -76,15 +76,12 @@ const catalogue = (): Plugin => {
       });
     },
     closeBundle: () => {
-      if (!existsSync(join(folder, 'manifest.json'))) {
-        console.warn('No catalogue in local/catalogue/build. The site will have no books.');
-        return;
-      }
       const copy = (from: string, to: string) => {
         mkdirSync(to, { recursive: true });
         for (const name of readdirSync(from)) cpSync(join(from, name), join(to, published(name)));
       };
-      copy(folder, join(output, 'catalogue'));
+      if (existsSync(join(folder, 'manifest.json'))) copy(folder, join(output, 'catalogue'));
+      else console.warn('No catalogue in local/catalogue/build. The site will have no books.');
       for (const name of extras) if (existsSync(join(extra(name), 'manifest.json'))) copy(extra(name), join(output, 'catalogue', name));
     },
   };

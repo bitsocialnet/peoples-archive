@@ -83,7 +83,7 @@ export function archiveBook(torrent: Torrent, item: ArchiveItem): Book {
   if (!known) throw Error('The app doesn’t know this kind of item.');
   const kind = known === 'book' && isPaper(all(item.collection)) ? 'paper' : known;
   // The archive adds smaller copies of its own, which end like this.
-  const works = itemsIn(torrent.files.filter((f) => !/_(?:\d+kb|vbr|thumb|spectrogram)\.\w+$/i.test(f.path) && !f.path.includes('.thumbs/'))).items.filter(
+  const works = itemsIn(torrent.files.filter((f) => !/_(?:\d+kb|vbr|thumb|itemimage|spectrogram)\.\w+$/i.test(f.path) && !f.path.includes('.thumbs/'))).items.filter(
     (i) => i.kind === kind,
   );
   if ((kind === 'music' || kind === 'image') && works.length > 1) throw Error('It holds several works. Add its .torrent file, so that each one is listed.');

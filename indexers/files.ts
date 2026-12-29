@@ -18,7 +18,7 @@ export function guess(file: string, kind: Kind = 'book'): Details {
   const [name, folder = ''] = file.replaceAll('_', ' ').split('/').reverse();
   if (kind !== 'music') return { file, ...read(name), language: '', volume: '', kind };
   // "Scott Joplin - Piano Rags (1902)/01 - The Entertainer" names the piece, and its folder the rest.
-  const piece = read(name.replace(/^(?:0\d{1,2}|\d{1,3}(?=\s*[-–—.)]))\s*[-–—.)]?\s*(?=\S)/, ''));
+  const piece = read(name.replace(/^(?:0\d{1,2}(?!\d)|\d{1,3}(?=\s*[-–—.)]))\s*[-–—.)]?\s*(?=\S)/, ''));
   const album = read(folder);
   return { file, title: piece.title, author: piece.author || album.author, year: piece.year || album.year, language: '', volume: album.title, kind };
 }
@@ -59,8 +59,9 @@ export function itemsIn(files: readonly { path: string; bytes: number }[]): { it
   return { items: items.filter((item) => !isExtra(item)).sort((a, b) => (a.stem < b.stem ? -1 : 1)), skipped };
 }
 // The files of a folder that belong in a torrent. The ones that can't be listed stay in, so that somebody hears about them.
+// Hidden files, and everything in hidden folders, are nobody else's business.
 export function shareable<T extends { path: string; bytes: number }>(files: readonly T[]): T[] {
-  const { items, skipped } = itemsIn(files);
+  const { items, skipped } = itemsIn(files.filter((f) => !/(?:^|\/)\./.test(f.path)));
   const wanted = new Set([...items.flatMap((item) => item.files.map((f) => f.path)), ...skipped]);
   return files.filter((f) => wanted.has(f.path));
 }

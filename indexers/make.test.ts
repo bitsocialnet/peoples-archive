@@ -134,6 +134,9 @@ test('knows music, films, pictures and programs by their names', async () => {
     mixed.filter((f) => !sent.includes(f)).map((f) => f.path.split('/')[1]),
     ['cover.jpg', 'lyrics.txt', 'Emma.jpg', 'README.txt', 'engine.sha1'],
   );
+  // Nothing hidden may leave the reader's computer, however deep it is.
+  const hidden = ['.private/backup.zip', 'Books/.git/history.bundle', 'Books/.Emma.epub'].map((path) => ({ path, bytes: 5 }));
+  assert.deepEqual(shareable([...hidden, ...mixed]), sent);
   const torrent = await openTorrent(new Uint8Array(await torrentOf('Mine', mixed, inTurn(mixed.map((f) => data(f.bytes, 1))), [])));
   const { books, details, skipped } = booksIn(torrent);
   assert.deepEqual(skipped, []);
@@ -153,6 +156,7 @@ test('knows music, films, pictures and programs by their names', async () => {
   const said = new Map(readCsv(writeCsv(details.map((d) => (d.title === 'Emma' ? { ...d, kind: 'paper' } : d)))).map((row) => [row.file, row]));
   assert.equal(booksIn(torrent, said).books[2].kind, 'paper');
   assert.deepEqual([guess('1812 Overture', 'music').title, guess('12 Songs', 'music').title, guess('7. Finale', 'music').title], ['1812 Overture', '12 Songs', 'Finale']);
+  assert.deepEqual([guess('0123 Song', 'music').title, guess('01 Song', 'music').title], ['0123 Song', 'Song']);
 });
 test('takes other works from archive.org too', async () => {
   const packedAs = async (names: string[]) => {
@@ -165,6 +169,8 @@ test('takes other works from archive.org too', async () => {
   assert.deepEqual([kind, formats, year], ['film', ['mp4', 'ogv'], 1902]);
   const picture = await packedAs(['Item00.jpeg', '__ia_thumb.jpg', 'Item00_thumb.jpg']);
   assert.deepEqual(archiveBook(picture, { ...about, mediatype: 'image' }).formats, ['jpg']);
+  const small = await packedAs(['image00.jpg', 'image00_itemimage.jpg']);
+  assert.deepEqual(archiveBook(small, { ...about, mediatype: 'image' }).formats, ['jpg']);
   assert.equal(archiveBook(await packedAs(['item00.pdf']), { ...about, mediatype: 'texts', collection: ['jstor_ejc', 'journals'] }).kind, 'paper');
   assert.throws(() => archiveBook(film, { ...about, mediatype: 'web' }), /kind of item/);
   const album = await packedAs(['01 One.mp3', '01 One_64kb.mp3', '02 Two.mp3']);

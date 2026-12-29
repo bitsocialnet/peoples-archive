@@ -136,7 +136,7 @@ async function pickBooks(parent: BrowserWindow, folder: boolean): Promise<Found 
   }
   const [root] = filePaths;
   const all = readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile() && !f.name.startsWith('.'))
+    .filter((f) => f.isFile())
     .map((f) => relative(root, join(f.parentPath, f.name)).split(sep).join('/'))
     .sort()
     .map((path) => ({ path, bytes: statSync(join(root, path)).size }));
@@ -223,7 +223,8 @@ async function start() {
   const trial = new Trial(process.resourcesPath, archive);
   archive.trial = trial;
   const folder = otherCatalogue ?? join(process.resourcesPath, 'catalogue');
-  const listed = folder && existsSync(join(folder, 'manifest.json')) ? folder : undefined;
+  // It can also hold nothing but the lists that the app suggests.
+  const listed = folder && existsSync(folder) ? folder : undefined;
   const website = join(process.resourcesPath, 'site');
   const code = (name: string) => join(app.getAppPath(), name);
   // File sizes and directory snapshots use an isolated session partition, because the interface's may only show pictures.

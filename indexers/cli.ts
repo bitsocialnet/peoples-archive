@@ -98,7 +98,7 @@ function coverIn(folder: string, book: Book, leave: (what: string, why: string) 
 
 async function pack(folder: string, target: string): Promise<Torrent> {
   const all = readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile() && !f.name.startsWith('.'))
+    .filter((f) => f.isFile())
     .map((f) => relative(folder, join(f.parentPath, f.name)).split(sep).join('/'))
     .sort()
     .map((path) => ({ path, bytes: statSync(join(folder, path)).size }));
