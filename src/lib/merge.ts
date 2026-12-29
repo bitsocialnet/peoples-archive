@@ -1,7 +1,8 @@
 // Two tabs can change the same setting before either sees what the other did.
 // This keeps both changes: what differs from `base`, the last one that both had.
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const nameOf = (v: unknown) => (isObject(v) ? (v.cid ?? v.key ?? v.id) : undefined);
+// An address is its own name, and a vote is known by its signature.
+const nameOf = (v: unknown) => (isObject(v) ? (v.cid ?? v.key ?? v.id ?? v.signature) : typeof v === 'string' ? v : undefined);
 
 // The fields of an object, or the things in a list that all have a name of their own.
 function partsOf(v: unknown): Map<string, unknown> | undefined {

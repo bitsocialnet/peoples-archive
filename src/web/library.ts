@@ -121,7 +121,7 @@ export async function openLibrary(): Promise<Bridge> {
   });
   lists.start({ lists: saveds, connections, talk });
   directories.load(savedDirs);
-  hearTabs({ lists: lists.following.text, directories: directories.text }, (name, text) => {
+  hearTabs({ lists: lists.following.text, connections: JSON.stringify(lists.connected), directories: directories.text }, (name, text) => {
     if (name === 'me') me.load(text);
     else if (name === 'directories') directories.load(text);
     else lists.reload(name, text);

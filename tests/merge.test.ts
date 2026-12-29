@@ -32,7 +32,21 @@ test('messages, rooms and nested settings are kept apart by their names', () => 
 });
 test('without anything in common, both count, and otherwise the last one does', () => {
   assert.deepEqual(merge(undefined, [list('a'), list('b')], [list('a'), list('c')]), [list('a'), list('c'), list('b')]);
-  assert.deepEqual(merge({ at: ['x'] }, { at: ['y'] }, { at: ['z'] }), { at: ['y'] });
+  assert.deepEqual(merge({ at: 1 }, { at: 2 }, { at: 3 }), { at: 2 });
   assert.deepEqual(merge([1], [2], [3]), [2]);
   assert.deepEqual(merge([], [list('a'), list('a')], [list('b')]), [list('a'), list('a')]);
+});
+test('votes and addresses that each tab added all stay', () => {
+  const vote = (signature: string) => ({ criteriaCid: 'same', voter: 'same', signature });
+  const slot = (votes: string[], addresses: string[]) => ({ votes: { books: votes.map(vote) }, subscriptions: { books: { subscribedAddresses: addresses } } });
+  assert.deepEqual(
+    merge(slot(['a'], ['one', 'old']), slot(['a', 'c'], ['one', 'three']), slot(['a', 'b'], ['one', 'old', 'two'])),
+    slot(['a', 'b', 'c'], ['one', 'two', 'three']),
+  );
+  // Also when nobody had voted there before.
+  assert.deepEqual(merge({ votes: {} }, { votes: { books: [vote('c')] } }, { votes: { books: [vote('b')] } }), { votes: { books: [vote('b'), vote('c')] } });
+});
+test('servers that one tab took out stay out when the other changes something else', () => {
+  const standard = { routers: ['r1', 'r2'], trackers: ['t'], node: '' };
+  assert.deepEqual(merge(standard, { ...standard, node: 'wss://mine' }, { ...standard, routers: ['own'] }), { routers: ['own'], trackers: ['t'], node: 'wss://mine' });
 });
