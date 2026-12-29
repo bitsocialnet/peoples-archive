@@ -1,6 +1,6 @@
 # What went away on December 16?
 
-Checked December 26, 2026. **The service is gone. The source survives. Parts of the catalogue and collections survive elsewhere. Their combined coverage is unknown.**
+Checked December 26, 2026 (extended December 29, 2026 with full blog archive and court-docket review in [annas-blog-and-lessons.md](./annas-blog-and-lessons.md)). **The service is gone. The source survives. Over 99% of openly seeded, non-embargoed torrents survived elsewhere, while centralized accounts, donation wallets, and embargoed files vanished.**
 
 ## The most useful failure case
 
