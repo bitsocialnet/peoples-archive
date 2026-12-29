@@ -39,6 +39,7 @@ function browser(nodes = new Map<string, Profile>(), more: Partial<Env> = {}) {
     put: (text: string) => void (disk = text),
     files,
     asked,
+    away,
     tab: () => openMe(env()),
   };
 }
@@ -307,7 +308,13 @@ test('a Mac that has the profile keeps the key to it', async () => {
     },
   };
   const nodes = new Map<string, Profile>();
-  const { tab } = browser(nodes, { home });
+  const address = 'ws://localhost:9138/key';
+  let answer = '';
+  const { tab, away } = browser(nodes, {
+    home,
+    node: () => (answer ? address : ''),
+    away: (...errand) => (answer ? Promise.reject(Error(answer)) : away(...errand)),
+  });
   const now = tab();
   await now.actions.create('Ada');
   await now.actions.confirm();
@@ -317,6 +324,20 @@ test('a Mac that has the profile keeps the key to it', async () => {
   assert.deepEqual(await now.actions.logIn({ email: 'grace@example.com', password, host: plain.host }), { problem: 'hosted_here' });
   assert.ok(now.writer());
   assert.ok(await now.actions.edit({ name: 'Ada L.', about: 'Here', picture: '' }));
+  // It stays when the reader's own node doesn't answer, or refuses the key.
+  assert.equal(await now.actions.move('node'), false, 'there is no node');
+  for (const [problem, said] of [
+    ['refused', 'refused'],
+    ['service', 'service'],
+  ]) {
+    answer = problem;
+    assert.deepEqual(await now.actions.checkNode(address), { problem: said });
+    assert.equal(await now.actions.move('node'), false);
+    assert.equal(now.view().me?.profile?.where, 'mac');
+  }
+  answer = '';
+  assert.deepEqual(await now.actions.checkNode('ws://192.168.1.20:9138/key'), { problem: 'address' });
+  assert.deepEqual(await now.actions.checkNode(address), { ok: true });
   // With an account, it can go there.
   await now.actions.signUp({ name: 'Ada L.', email: 'mac@example.com', password, host: plain.host });
   assert.ok(await now.actions.move('account'));

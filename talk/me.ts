@@ -10,6 +10,7 @@ import type { Answered, Errand } from '../profiles/away.ts';
 import { MAX_NOTE, readAbout } from '../profiles/profile.ts';
 import type { About, Profile } from '../profiles/profile.ts';
 import type { Earlier, Identity, Me, Told, Where } from '../src/bridge.ts';
+import { isNode } from '../src/lib/network.ts';
 import { isPrivateKey, keyFile, newPrivateKey, publicKeyOf, readKeyFile } from './key.ts';
 import type { Writer } from './key.ts';
 
@@ -248,6 +249,17 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       if (now.own?.unnamed && now.own.profile) await setThis((all) => without(all, 'unnamed'));
     });
 
+  const checkNode = async (address: string): Promise<Told> => {
+    const { own } = now;
+    if (!own?.kept || !address || !isNode(address)) return { problem: 'address' };
+    try {
+      await away(address, own.privateKey, 'read', pageOf(own));
+      return { ok: true };
+    } catch (error) {
+      return { problem: error instanceof Error && error.message === 'refused' ? 'refused' : 'service' };
+    }
+  };
+
   const actions: Identity = {
     create: async (typed) => {
       const name = nameIn(typed);
@@ -407,6 +419,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
         at.profile ? { ...at, profile: { ...at.profile, page: { ...at.profile.page, notes: at.profile.page.notes.filter((n) => n.cid !== cid) } } } : at,
       );
     },
+    checkNode,
     move: async (to) => {
       const { own } = now;
       if (!own?.kept || hosting === 'busy') return false;
@@ -415,6 +428,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       const about = pageOf(own);
       const old = before && addressOf(own, before.where);
       if (home && to !== 'account') {
+        // This Mac gives its profile up only for a node that answers.
+        if (to === 'node' && 'problem' in (await checkNode(node()))) return false;
         if (atHome) await home.remove();
         if (!(await home.create(about, to === 'node'))) return false;
         hosting = undefined;

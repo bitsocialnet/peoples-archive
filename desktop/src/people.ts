@@ -40,6 +40,7 @@ export class People {
   private state: PeopleInfo['node'] = 'off';
   private opening: Promise<Questions<Hosting>> | undefined;
   private node: Node | undefined;
+  private restarting: Promise<void> = Promise.resolve();
   private retry: ReturnType<typeof setTimeout> | undefined;
   private idle: ReturnType<typeof setTimeout> | undefined;
   // Profiles that were looked at. Only these can be followed.
@@ -155,7 +156,10 @@ export class People {
     } else this.commit({ following: following.map((f) => (f.profile.key === told.profile.key ? { profile: told.profile, kept: told.kept } : f)) });
   }
   // Another router, or an open port, takes a fresh start.
-  async restart(): Promise<void> {
+  restart(): Promise<void> {
+    return (this.restarting = this.startAgain());
+  }
+  private async startAgain(): Promise<void> {
     if (!this.node) return;
     await this.shut();
     this.state = 'off';
@@ -164,6 +168,7 @@ export class People {
   }
 
   async create(about: About, server: boolean): Promise<boolean> {
+    await this.restarting;
     const key = this.env.key();
     if (this.saved.own || !key || !about.name || (server && !this.env.connections().node)) return false;
     try {
@@ -188,6 +193,7 @@ export class People {
   }
   erase = (cid: string): Promise<boolean> => this.change((host) => host.ask('erase', cid));
   async remove(): Promise<boolean> {
+    await this.restarting;
     if (!this.saved.own) return false;
     await (await this.open()).ask('remove');
     this.commit({ own: null });

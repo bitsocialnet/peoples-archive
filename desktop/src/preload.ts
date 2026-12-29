@@ -82,6 +82,7 @@ const me: Identity = {
   edit: (about) => call('me', 'edit', about),
   post: (text) => call('me', 'post', text),
   erase: (cid) => call('me', 'erase', cid),
+  checkNode: (address) => call('me', 'checkNode', address),
   move: (to) => call('me', 'move', to),
   unpublish: () => call('me', 'unpublish'),
   saveEarlier: (key) => call('me', 'saveEarlier', key),

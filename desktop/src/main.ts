@@ -89,6 +89,7 @@ async function askMe(me: Identity, action: unknown, first: unknown): Promise<unk
     case 'service':
     case 'post':
     case 'erase':
+    case 'checkNode':
     case 'saveEarlier':
     case 'dropEarlier':
       return me[action](String(first));

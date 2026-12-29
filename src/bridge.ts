@@ -276,6 +276,8 @@ export type Identity = {
   edit: (about: About) => Promise<boolean>;
   post: (text: string) => Promise<boolean>;
   erase: (cid: string) => Promise<boolean>;
+  // Whether a node answers, and takes the key in its address. This changes nothing.
+  checkNode: (address: string) => Promise<Told>;
   // Puts the profile somewhere else. Notes stay behind.
   move: (to: Where) => Promise<boolean>;
   unpublish: () => Promise<boolean>;
