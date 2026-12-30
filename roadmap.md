@@ -10,6 +10,8 @@ Last reviewed December 29, 2026.
 
 **Accounts are the one exception, and only as a default.** Since December 29, 2026, sign-up offers the Bitsocial account that every Bitsocial app shares, which Forge runs. Forge could turn somebody away, so nothing may need it: anyone can keep a copy of their key, pick another account service, move their profile to their own node or Mac, or write without an account.
 
+**Next: finding, voting on and discussing sources.** [The plan](docs/sources-launch-plan.md) says what is built, what is left and what waits on Tom.
+
 ## In the launch version
 
 | Part | What it does | State | Waits on |
