@@ -17,7 +17,7 @@ import { Fact } from './sources.tsx';
 type Way = { id: string; icon: IconName; title: string; short: string };
 const web: Way = { id: 'install', icon: 'phone', title: 'Install the app', short: 'It opens even if this website is gone.' };
 const others: Way[] = [
-  { id: 'collection', icon: 'layers', title: 'Add a source', short: 'More files, from anywhere.' },
+  { id: 'collection', icon: 'feed', title: 'Add a source', short: 'More files, from anywhere.' },
   { id: 'mirror', icon: 'globe', title: 'Put up a copy', short: 'This whole site, at your own address.' },
   { id: 'desktop', icon: 'mac', title: 'Use it on a Mac', short: 'No website needed, and more people in reach.' },
 ];

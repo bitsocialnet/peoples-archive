@@ -186,7 +186,7 @@ export function AboutPage() {
             Open the Forum
           </button>
           <Act className='secondary' on='route' value='sources'>
-            <Icon name='layers' />
+            <Icon name='feed' />
             Explore Sources
           </Act>
           <Act className='quiet' on='keep' value=''>

@@ -52,7 +52,7 @@ function Navigation({ library }: { library: Library }) {
     { to: 'browse', icon: 'all', label: 'Browse', className: 'phone' },
     ...kinds.map((k, i) => ({ to: 'browse' as const, kind: k, icon: kindNames[k].page, label: kindNames[k].tab, count: held[i] ? brief(held[i]) : undefined })),
     { to: 'saved', icon: mac ? 'mac' : 'saved', label: mac ? 'On this Mac' : 'Saved', count: library.saved.length, className: 'apart' },
-    { to: 'sources', icon: 'layers', label: 'Sources', count: library.indexes.length },
+    { to: 'sources', icon: 'feed', label: 'Sources', count: library.indexes.length },
     { to: 'forum', icon: 'talk', label: 'Forum', count: forumCount },
   ];
   const isHere = ({ to, kind: k, className }: (typeof entries)[number]) => route === to && !filter && (to !== 'browse' || className === 'phone' || kind === k);

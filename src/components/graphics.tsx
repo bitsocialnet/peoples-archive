@@ -45,6 +45,8 @@ const paths = {
   pass: 'M12 14.500a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM8.500 13.500 7 21.500l5-2.500 5 2.500-1.500-8',
   phone: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm4 15h2',
   globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3q8 9 0 18M12 3q-8 9 0 18',
+  // For sources. Like a feed, somebody else keeps adding to one, and it only says where things are.
+  feed: 'M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16M5.500 17a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3Z',
   layers: 'm12 3 9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5',
   // Three circles, because a dot as thin as the other lines is hard to see.
   more: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
@@ -67,7 +69,7 @@ const sectionIcons: Record<string, IconName> = {
   film: 'film',
   images: 'images',
   software: 'software',
-  sources: 'layers',
+  sources: 'feed',
   preservation: 'verified',
   requests: 'flag',
   meta: 'talk',

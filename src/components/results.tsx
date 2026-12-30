@@ -417,7 +417,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     return (
       <Blank
         title='Nothing here yet'
-        icon='layers'
+        icon='feed'
         action={
           <Act className='secondary' on='route' value='sources'>
             See your sources
@@ -445,7 +445,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
     );
   if (library.status === 'syncing')
     return (
-      <Blank title='Looking for sources' icon='layers'>
+      <Blank title='Looking for sources' icon='feed'>
         This can take a minute.
       </Blank>
     );
@@ -466,7 +466,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
   return library.connected ? (
     <Blank
       title='No sources here'
-      icon='layers'
+      icon='feed'
       action={
         <Act className='secondary' on='refresh'>
           Look again
@@ -478,7 +478,7 @@ function Empty({ shown, mac }: { shown: Shown; mac: boolean }) {
   ) : (
     <Blank
       title='Nothing here yet'
-      icon='layers'
+      icon='feed'
       action={
         <Act className='secondary' on='add-collection'>
           Add a source
