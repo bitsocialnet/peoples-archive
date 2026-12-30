@@ -27,6 +27,7 @@
     "test:profiles": "node tests/profiles.ts",
     "test:talk": "node tests/talk.ts",
     "test:collections": "node tests/collections.ts",
+    "test:pass": "node tests/pass.ts",
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint --deny-warnings src catalogue directories indexers profiles talk protocol desktop scripts tests cross-app handoff study vite.config.ts",
     "format": "oxfmt src catalogue directories indexers profiles talk protocol desktop scripts tests cross-app handoff study vite.config.ts",

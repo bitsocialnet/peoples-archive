@@ -1,5 +1,6 @@
 // Frequently Asked Questions: plain, direct answers about Sources, files, the Forum,
 // privacy, analytics, copyright, and how to help keep the archive alive.
+import { CURATOR_PASS } from '../../directories/shipped.ts';
 import { openForum } from '../actions.ts';
 import { issues, repository } from '../lib/project.ts';
 import { Act, Outside } from './act.tsx';
@@ -165,8 +166,8 @@ export function FaqPage() {
       a: (
         <p>
           Each section can rank competing communities transparently via public peer-to-peer votes. When a section gains a new leading community, your subscriptions never
-          move behind your back: the app notifies you and lets you choose whether to switch, keep both, or keep your current community. Voting takes a Curator Pass, which
-          isn’t on sale yet. The Forum has a page about it.
+          move behind your back: the app notifies you and lets you choose whether to switch, keep both, or keep your current community. Voting takes a Curator Pass
+          {CURATOR_PASS.contract ? '' : ', which isn’t on sale yet'}. The Forum has a page about it.
         </p>
       ),
     },

@@ -10,6 +10,7 @@ import type { Library } from '../lib/library.ts';
 import { bridge, commit } from '../store.ts';
 import { Act, Outside } from './act.tsx';
 import { Icon, SectionIcon } from './graphics.tsx';
+import { BuyPass } from './pass-buy.tsx';
 
 const priceOf = ({ annualUsd, threeYearUsd }: Library['directories']['pass']) => `$${annualUsd} a year, or $${threeYearUsd} for three years`;
 
@@ -27,7 +28,7 @@ export function PassCard({ library: { directories } }: { library: Library }) {
         </p>
       </div>
       <Act className='secondary' on='pass'>
-        {pass.contract ? 'Vote' : 'See how it works'}
+        {pass.contract ? 'Donate or vote' : 'See how it works'}
       </Act>
     </section>
   );
@@ -71,7 +72,7 @@ function Contract({ pass }: { pass: Library['directories']['pass'] }) {
       <summary>Technical settings</summary>
       <p className='hint'>
         The pass is a MintPass, a token that can’t be passed on (ERC-5192). Votes are signed by your wallet and counted by every app itself (BSIP-18 and BSIP-19). To test
-        another contract, name it here.
+        another contract, name it here. Leave the address empty to use the app’s own pass.
       </p>
       <form className='connections' onSubmit={(event) => void save(event)}>
         <label>
@@ -81,7 +82,7 @@ function Contract({ pass }: { pass: Library['directories']['pass'] }) {
         <div className='row-fields'>
           <label>
             Chain ID
-            <input name='chain' defaultValue={String(pass.chainId)} placeholder='1 (Ethereum) or 84532 (Base Sepolia)' />
+            <input name='chain' defaultValue={String(pass.chainId)} placeholder='1 (Ethereum) or 11155111 (Sepolia)' />
           </label>
           <label>
             Ethereum server (RPC)
@@ -111,7 +112,8 @@ const facts = [
   ['Where the money goes', 'To Tom and Rinse, the two developers of this app. Not to a company, and not to the communities you vote for.'],
   ['One vote in every section', 'Every pass counts the same. You can change a vote or take it back at any time.'],
   ['Fewer questions', 'Communities can let holders post without a captcha.'],
-  ['What you need', 'An Ethereum wallet. No account, and it isn’t tied to your profile.'],
+  ['What you need', 'An Ethereum wallet with some ETH. No account, and it isn’t tied to your profile.'],
+  ['When it ends', 'After the time you chose. If you donate again before that, the new time is added to what is left.'],
   ['What others see', 'Your votes are public, next to the address of your wallet. Use a separate wallet if you’d rather not show what else is in it.'],
   ['What never needs it', 'Searching, reading, downloading and writing.'],
   ['If you disagree', 'The app is open source. Anyone can make a version of it with another pass, or with none.'],
@@ -145,6 +147,7 @@ export function PassPage({ library }: { library: Library }) {
           <p>{pass.contract ? `On ${pass.chainName}, at ${short(pass.contract)}` : 'Not on sale yet'}</p>
         </div>
       </section>
+      {pass.contract && <BuyPass pass={pass} />}
       <dl className='pass-facts'>
         {facts.map(([label, text]) => (
           <div key={label}>
