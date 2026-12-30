@@ -270,6 +270,7 @@ The interface uses React, Vite and strict TypeScript, like the other Bitsocial a
 | `corepack yarn test:profiles` | Runs profiles on several nodes on this Mac, with their owners going offline |
 | `corepack yarn test:talk` | Writes, answers and deletes messages in Chrome, on a phone-sized page and in the Mac app, all on this Mac. Needs `electron:build` first |
 | `corepack yarn test:collections` | Adds collections in Chrome from links, files and the suggestion, downloads a copy, makes a name to share one, and checks the topics page. Also fails if technical terms show up before a click |
+| `MINTPASS=../mintpass corepack yarn test:pass` | Buys and renews the Curator Pass in Chrome from the real contract, on a chain that only runs on this Mac, and votes with it. Needs [Foundry](https://getfoundry.sh), and `MINTPASS` names a checkout of [mintpass](https://github.com/bitsocialnet/mintpass) where `yarn hardhat compile` has run |
 | `corepack yarn catalogue:gutenberg` | Makes the Project Gutenberg collection that the app suggests |
 | `corepack yarn catalogue:highlights` | Makes the small collection with every kind of file |
 | `corepack yarn catalogue:import` | Builds `catalogue/4` lists or sharded collections from Gutenberg, OPDS, OpenAlex, arXiv, or DOAB |

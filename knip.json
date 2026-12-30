@@ -11,9 +11,9 @@
     "study/*.ts",
     "profiles/*.test.ts",
     "talk/*.test.ts",
-    "tests/{web,indexers,torrent.test,analytics.test,collections}.ts"
+    "tests/{web,indexers,torrent.test,analytics.test,collections,pass}.ts"
   ],
-  "ignoreBinaries": ["uv"],
+  "ignoreBinaries": ["anvil", "uv"],
   "ignoreDependencies": ["assert", "buffer", "events", "portless"],
   "ignoreIssues": {
     "desktop/src/sqlite.ts": ["files"],

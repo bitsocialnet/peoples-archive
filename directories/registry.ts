@@ -3,7 +3,8 @@
 import { isKey, isName } from '../indexers/address.ts';
 import { applyRevision, isDirectoryCode, normalizeAddress, parseDefaults, parseSnapshot, rankCandidates, topCandidates, winnerOf } from './format.ts';
 import type { DirectoryCandidate, DirectoryDefault, DirectoryDefaultsFile, DirectorySnapshot } from './format.ts';
-import { CURATOR_PASS, NAMESPACE, buildCriteriaManifest, shippedDefaults, shippedSnapshots } from './shipped.ts';
+import { CURATOR_PASS, NAMESPACE, buildCriteriaManifest, chainName, shippedDefaults, shippedSnapshots } from './shipped.ts';
+import type { CuratorPass } from './shipped.ts';
 import { deriveDirectoryCriteria, tallyBundles } from './voting.ts';
 import type { CriteriaDocument, LiveTallyRow, SignedVoteBundle, TallyRow } from './voting.ts';
 
@@ -80,6 +81,8 @@ type CuratorPassConfig = {
   chainName: string;
   contract: string;
   rpcUrl: string;
+  // Whether the reader named another contract than the one that comes with the app.
+  isCustom: boolean;
 };
 
 export type DirectoriesView = {
@@ -143,9 +146,11 @@ export class DirectoryRegistry {
   private errors = new Map<string, string>();
   private lastFetch = new Map<string, { at: number; ok: boolean }>();
   private pendingAutoSwitches = new Map<string, { sourceId: string; code: string; snapshot: DirectorySnapshot }>();
-  private passContract: string = CURATOR_PASS.contract;
-  private passChainId: number = CURATOR_PASS.chainId;
-  private passRpcUrl = 'https://ethereum-rpc.publicnode.com';
+  // The pass that comes with this version of the app.
+  private readonly pass: CuratorPass;
+  private passContract: string;
+  private passChainId: number;
+  private passRpcUrl: string;
   private checking = false;
   private lastChecked = 0;
 
@@ -156,8 +161,14 @@ export class DirectoryRegistry {
     changed: () => void;
   };
 
-  constructor(env: { fetch?: typeof fetch; save: (text: string) => void | Promise<void>; sync?: SubscriptionSync; changed: () => void }) {
+  constructor(env: { fetch?: typeof fetch; save: (text: string) => void | Promise<void>; sync?: SubscriptionSync; changed: () => void; pass?: CuratorPass }) {
     this.env = env;
+    this.pass = env.pass ?? CURATOR_PASS;
+    ({ contract: this.passContract, chainId: this.passChainId, rpcUrl: this.passRpcUrl } = this.pass);
+  }
+
+  private get isCustomPass(): boolean {
+    return this.passContract.toLowerCase() !== this.pass.contract.toLowerCase();
   }
 
   private get fetcher(): typeof fetch {
@@ -210,15 +221,11 @@ export class DirectoryRegistry {
             if (Array.isArray(list)) this.votes.set(key, list);
           }
         }
-        if (typeof parsed.passContract === 'string' && (/^0x[0-9a-fA-F]{40}$/.test(parsed.passContract) || parsed.passContract === '')) {
-          this.passContract = parsed.passContract;
-        }
-        if (typeof parsed.passChainId === 'number' && Number.isSafeInteger(parsed.passChainId) && parsed.passChainId > 0) {
-          this.passChainId = parsed.passChainId;
-        }
-        if (typeof parsed.passRpcUrl === 'string' && URL.canParse(parsed.passRpcUrl)) {
-          this.passRpcUrl = parsed.passRpcUrl;
-        }
+        this.usePass(
+          typeof parsed.passContract === 'string' && /^0x[0-9a-fA-F]{40}$/.test(parsed.passContract) ? parsed.passContract : '',
+          parsed.passChainId,
+          typeof parsed.passRpcUrl === 'string' && URL.canParse(parsed.passRpcUrl) ? parsed.passRpcUrl : undefined,
+        );
       } catch {}
     }
     void this.recomputeContests();
@@ -232,7 +239,9 @@ export class DirectoryRegistry {
       snapshots: Object.fromEntries(this.snapshots),
       subscriptions: Object.fromEntries(this.subscriptions),
       votes: Object.fromEntries(this.votes),
-      passContract: this.passContract,
+      // Only a contract that the reader chose is saved. Without one, whichever comes with the app counts, also
+      // after an update that brings the first one or replaces it.
+      passContract: this.isCustomPass ? this.passContract : '',
       passChainId: this.passChainId,
       passRpcUrl: this.passRpcUrl,
     };
@@ -271,13 +280,22 @@ export class DirectoryRegistry {
     this.env.changed();
   }
 
+  // Without a contract, the pass is the one that comes with the app, on its own chain. A server for another chain can't read it.
+  private usePass(contract: string, chainId: unknown, rpcUrl?: string): void {
+    const chain = typeof chainId === 'number' && Number.isSafeInteger(chainId) && chainId > 0 ? chainId : this.pass.chainId;
+    const before = { chainId: this.passChainId, rpcUrl: this.passRpcUrl };
+    this.passContract = contract || this.pass.contract;
+    this.passChainId = this.isCustomPass ? chain : this.pass.chainId;
+    // Only the app's own chain has a server to go back to.
+    const usual = this.passChainId !== this.pass.chainId && this.passChainId === before.chainId ? before.rpcUrl : this.pass.rpcUrl;
+    this.passRpcUrl = (chain === this.passChainId && rpcUrl) || usual;
+  }
+
   setPassConfig(config: { contract: string; chainId?: number; rpcUrl?: string }): boolean {
     const contract = config.contract.trim();
     if (contract !== '' && !/^0x[0-9a-fA-F]{40}$/.test(contract)) return false;
     if (config.rpcUrl && (!URL.canParse(config.rpcUrl) || !['https:', 'http:'].includes(new URL(config.rpcUrl).protocol))) return false;
-    this.passContract = contract;
-    if (config.chainId && Number.isSafeInteger(config.chainId) && config.chainId > 0) this.passChainId = config.chainId;
-    if (config.rpcUrl) this.passRpcUrl = config.rpcUrl;
+    this.usePass(contract, config.chainId, config.rpcUrl);
     this.persist();
     void this.recomputeContests();
     return true;
@@ -668,14 +686,15 @@ export class DirectoryRegistry {
       sources: this.sources,
       slots,
       pass: {
-        name: CURATOR_PASS.name,
-        symbol: CURATOR_PASS.symbol,
-        annualUsd: CURATOR_PASS.annualUsd,
-        threeYearUsd: CURATOR_PASS.threeYearUsd,
+        name: this.pass.name,
+        symbol: this.pass.symbol,
+        annualUsd: this.pass.annualUsd,
+        threeYearUsd: this.pass.threeYearUsd,
         chainId: this.passChainId,
-        chainName: this.passChainId === 1 ? 'Ethereum' : this.passChainId === 8453 ? 'Base' : this.passChainId === 84532 ? 'Base Sepolia' : `Chain ${this.passChainId}`,
+        chainName: chainName(this.passChainId),
         contract: this.passContract,
         rpcUrl: this.passRpcUrl,
+        isCustom: this.isCustomPass,
       },
       lastChecked: this.lastChecked,
       checking: this.checking,

@@ -9,19 +9,35 @@ import type { CriteriaManifest } from './voting.ts';
 
 export const NAMESPACE = 'peoples-archive';
 
+export type CuratorPass = {
+  name: string;
+  symbol: string;
+  annualUsd: number;
+  threeYearUsd: number;
+  chainId: number;
+  contract: string;
+  payout: string;
+  rpcUrl: string;
+  docsUrl: string;
+};
+
 // People's Archive Curator Pass (research/proposals.md).
-// Set `contract` once Tom deploys the MintPass ERC-5192 contract.
-export const CURATOR_PASS = {
+// Set `contract` once Tom deploys the MintPass ERC-5192 contract. That puts the pass on sale.
+export const CURATOR_PASS: CuratorPass = {
   name: "People's Archive Curator Pass",
   symbol: 'CPASS',
   annualUsd: 30,
   threeYearUsd: 60,
   chainId: 1,
-  chainName: 'Ethereum',
   // Unset until MintPass deployment is approved and live.
   contract: '',
+  // The Safe that Tom and Rinse control. The app names them only while the contract pays this address.
+  payout: '0x442A54b2AFEe1db441Df5aA825059d663c96AA6E',
+  rpcUrl: 'https://ethereum-rpc.publicnode.com',
   docsUrl: 'https://github.com/bitsocialnet/mintpass',
-} as const;
+};
+const chainNames: Record<number, string> = { 1: 'Ethereum', 8453: 'Base', 84532: 'Base Sepolia', 11155111: 'Sepolia' };
+export const chainName = (id: number): string => chainNames[id] ?? `Chain ${id}`;
 
 const SHIPPED_AT = 1798502400; // 2026-12-29T00:00:00Z
 

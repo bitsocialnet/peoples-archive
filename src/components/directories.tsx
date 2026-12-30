@@ -9,29 +9,26 @@ import { isKey, isName } from '../../indexers/address.ts';
 import { plural, short } from '../lib/format.ts';
 import { topicName } from '../lib/library.ts';
 import type { Library } from '../lib/library.ts';
+import { walletHere } from '../lib/wallet.ts';
 import { bridge, commit, finish, useFinished } from '../store.ts';
 import { Act } from './act.tsx';
 import { Icon } from './graphics.tsx';
 
-type EthereumProvider = {
-  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-};
-
-const getEthereum = (): EthereumProvider | undefined => (window as unknown as { ethereum?: EthereumProvider }).ethereum;
+type EthereumProvider = NonNullable<ReturnType<typeof walletHere>>;
 
 async function signSlotBallot(params: {
   eth: EthereumProvider;
-  passContract: string;
-  chainId: number;
+  pass: Library['directories']['pass'];
   sourceId: string;
   code: string;
   slotTitle: string;
   targetKey: string;
   targetName?: string;
 }): Promise<string> {
-  const { eth, passContract, chainId, sourceId, code, slotTitle, targetKey, targetName } = params;
-  const accounts = (await eth.request({ method: 'eth_requestAccounts' })) as string[];
-  const voter = accounts[0];
+  const { eth, pass, sourceId, code, slotTitle, targetKey, targetName } = params;
+  const { contract: passContract, chainId } = pass;
+  const { connect, problemOf, reasonOf, switchChain } = await import('../lib/pass-purchase.ts');
+  const voter = await connect(eth, true);
   if (!voter) throw Error('No wallet account selected.');
   const eligibility = await bridge.directories.checkPass(voter);
   if (!eligibility.eligible) throw Error(eligibility.error || `The wallet ${short(voter)} has no Curator Pass.`);
@@ -60,7 +57,11 @@ async function signSlotBallot(params: {
     blockNumber = Math.floor(Date.now() / 1000 / 12);
     typedDataJson = JSON.stringify(buildVoteTypedData(derived.cidBytes, chainId, blockNumber, votes));
   }
-  const signature = (await eth.request({ method: 'eth_signTypedData_v4', params: [voter, typedDataJson] })) as string;
+  // Wallets sign votes only for the network they are on.
+  await switchChain(eth, pass).catch((error: unknown) => {
+    throw Error(problemOf(error) === 'declined' ? `Your wallet has to be on ${pass.chainName} to vote.` : reasonOf(error));
+  });
+  const signature = await eth.request({ method: 'eth_signTypedData_v4', params: [voter, typedDataJson] });
   // Broadcast over live gossipsub via @bitsocial/pubsub-voting when peers are available; always keep local copy.
   const broadcast = prepared.ok ? await bridge.directories.publishVote(sourceId, code, { voter, votes, blockNumber, signature }) : null;
   await bridge.directories.recordVote(sourceId, code, {
@@ -517,7 +518,7 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
       setError('The Curator Pass isn’t available yet.');
       return;
     }
-    const eth = getEthereum();
+    const eth = walletHere();
     if (!eth) {
       setError('No Ethereum wallet found. Open this page in a browser that has one, then try again.');
       return;
@@ -527,8 +528,7 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
       setStatus(
         await signSlotBallot({
           eth,
-          passContract: pass.contract,
-          chainId: pass.chainId,
+          pass,
           sourceId,
           code,
           slotTitle: slot.title,
@@ -547,7 +547,12 @@ export function VoteSlotDialog({ sourceId, code, library }: { sourceId: string; 
     <>
       <p>
         Which community should lead this section? You need a {pass.name} in your Ethereum wallet. It is a donation to the developers of this app, and its price keeps
-        spammers from cheaply casting thousands of votes. Your vote is public.
+        spammers from cheaply casting thousands of votes. Your vote is public.{' '}
+        {pass.contract && (
+          <Act className='link' on='pass'>
+            Get the pass
+          </Act>
+        )}
       </p>
       {!pass.contract && (
         <div className='fit' data-kind='unknown'>

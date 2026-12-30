@@ -80,12 +80,13 @@ On December 27, 2026, on a copy of MintPass at `38181a4`, on chains that existed
 - Canonical BSIP-18 criteria CID/topic derivation (`directories/shipped.ts`, `directories/voting.ts`), byte-identical to `@bitsocial/pubsub-voting` 0.8.3.
 - Live `@bitsocial/pubsub-voting` gossipsub sync, nomination tallying, and signed EIP-712 `Ballot` broadcasting wired into the Bitsocial node's Helia libp2p stack (`indexers/voting-node.ts`) for both the Mac app and the web app, verified with a two-peer convergence test (`directories/pubsub-voting.test.ts`).
 - In-app **Forum → Curator Pass** page with the price and what the pass does, and its **Technical settings** for configuring contract address, chain ID, and RPC URL, checking ERC-5192 pass balance, connecting an EIP-1193 wallet (`window.ethereum`), and casting/broadcasting signed votes.
+- **Get the pass** on the same page (`src/components/pass-buy.tsx`, `src/lib/pass-purchase.ts`): prices read from the contract, buying and renewing with a browser wallet, and the address that the money goes to. It shows once a contract is set. The pass goes to the wallet that pays. Wallets don't reach the Mac app, so there it points to the web app. `tests/pass.ts` buys, renews and votes with the real contract on a local chain.
 
 **Checklist for Tom before public `CPASS` launch (external to this repo):**
 
 1. Complete legal review (`CPASS` proceeds go to Tom and Rinse's existing Safe).
-2. Confirm final `CPASS` pricing/plans and add the entry to [`bitsocialnet/mintpass`](https://github.com/bitsocialnet/mintpass) (`deploy/config.ts`).
-3. Deploy the MintPass contract (first on a testnet such as Base Sepolia, then mainnet) and set its deployed address & chain ID in `CURATOR_PASS` (`directories/shipped.ts`) — until then, testers can paste any testnet contract address directly in **Directories → Curator Pass (CPASS)**.
-4. Publish a purchase/mint page for buying a pass (or link to the MintPass UI).
+2. Confirm final `CPASS` pricing/plans and merge the entry into [`bitsocialnet/mintpass`](https://github.com/bitsocialnet/mintpass) (`deploy/config.ts`), but only after 5chan Pass and Seedit Gold are deployed: their runbook checks the checksum of that file.
+3. Deploy the MintPass contract (first on Sepolia, then mainnet) and set the mainnet address in `CURATOR_PASS` (`directories/shipped.ts`), which puts the pass on sale. The Sepolia contract doesn't go there: testers name its address, chain ID 11155111 and a Sepolia server (RPC) under **Forum → Curator Pass → Technical settings**.
+4. Buy one real pass on the deployed site and vote with it.
 
 One thing to know before choosing: a pass ties a public vote to a wallet address, and everything that wallet has done is public too. The app suggests using a separate wallet.
