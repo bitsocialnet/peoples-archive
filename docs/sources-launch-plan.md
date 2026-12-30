@@ -22,11 +22,11 @@ Tom's goal, before the app is announced: anyone can create, add, find and share 
 
 | Step | State |
 | --- | --- |
-| 1. New sources notice | Built on branch `feat/new-sources`, commit `bead78b` |
-| 2. Votes on sources | Built on the same branch |
-| 3. Discussion under each source | Built on the same branch |
-| 4. Discover page | Built on the same branch |
-| 5. Magnet links in **Add a source** | Built on the same branch |
+| 1. New sources notice | Built |
+| 2. Votes on sources | Built |
+| 3. Discussion under each source | Built |
+| 4. Discover page | Built |
+| 5. Magnet links in **Add a source** | Built |
 | 6. First public community, and launch | Waits on Tom |
 
 Check `git log` and open pull requests before starting. Work may have moved on since this was written.
