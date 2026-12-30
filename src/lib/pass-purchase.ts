@@ -89,7 +89,7 @@ export type Outcome =
   | { is: 'unknown' }
   | { is: 'cancelled' }
   | { is: 'failed' };
-export type Problem = 'declined' | 'funds' | 'limit' | 'price' | 'switched' | 'unsure' | 'other';
+export type Problem = 'declined' | 'funds' | 'limit' | 'price' | 'switched' | 'busy' | 'unsure' | 'other';
 
 const explorers: Record<number, string> = { 1: 'https://etherscan.io', 11155111: 'https://sepolia.etherscan.io' };
 export const explorerLink = (chainId: number, kind: 'tx' | 'address', value: string): string => (explorers[chainId] ? `${explorers[chainId]}/${kind}/${value}` : '');
@@ -196,21 +196,22 @@ export async function look(shop: Shop, holder: Address, { hash, block }: Sent): 
   }
   // Sped up in the wallet, it arrives under another name, so look for a purchase that this wallet paid for since.
   // Anybody can add time to a pass, so a later end alone says nothing. Servers refuse to search many blocks at
-  // once, and these are more than a day.
-  const from = BigInt(block) + 1n;
+  // once, so this goes on in steps of more than a day.
   try {
     const latest = await reader.getBlockNumber();
-    if (latest < from) return { is: 'unknown' };
-    const last = from + 9_998n;
-    const bought = await reader.getContractEvents({
-      ...contractOf(shop),
-      eventName: 'Purchased',
-      args: { payer: holder, to: holder },
-      fromBlock: from,
-      toBlock: latest < last ? latest : last,
-      strict: true,
-    });
-    return bought.length ? { is: 'bought', until: Number(bought[bought.length - 1].args.expiresAt) } : { is: 'unknown' };
+    for (let from = BigInt(block) + 1n; from <= latest; from += 9_999n) {
+      const last = from + 9_998n;
+      const bought = await reader.getContractEvents({
+        ...contractOf(shop),
+        eventName: 'Purchased',
+        args: { payer: holder, to: holder },
+        fromBlock: from,
+        toBlock: latest < last ? latest : last,
+        strict: true,
+      });
+      if (bought.length) return { is: 'bought', until: Number(bought[bought.length - 1].args.expiresAt) };
+    }
+    return { is: 'unknown' };
   } catch {
     return { is: 'waiting' };
   }
@@ -228,6 +229,7 @@ export async function wait(shop: Shop, holder: Address, sent: Sent, timeout = 18
 export function problemOf(error: unknown): Problem {
   if (error instanceof Switched) return 'switched';
   if (error instanceof Unsure) return 'unsure';
+  if (error instanceof Busy) return 'busy';
   for (let at = error as { code?: unknown; cause?: unknown } | undefined, depth = 0; at && depth < 8; at = at.cause as typeof at, depth++)
     if (at.code === 4001) return 'declined';
   if (!(error instanceof BaseError)) return 'other';
@@ -257,6 +259,16 @@ export function rememberSent(shop: Shop, holder: Address, sent: Sent): void {
   } catch {
     // Full or blocked. The page still knows, for as long as it is open.
   }
+}
+class Busy extends Error {}
+// The wallet is asked for one payment at a time, whichever tab asks. The browser lets go when a tab closes.
+export async function inTurn<T>(shop: Shop, holder: Address, pay: () => Promise<T>): Promise<T> {
+  const { locks } = navigator as { locks?: LockManager };
+  if (!locks) return pay();
+  return (await locks.request(keyOf(shop, holder), { ifAvailable: true }, (lock) => {
+    if (!lock) throw new Busy();
+    return pay();
+  })) as T;
 }
 // Only this payment: a newer one may have taken its place.
 export function forgetSent(shop: Shop, holder: Address, { hash }: Sent): void {

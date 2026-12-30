@@ -6,7 +6,7 @@ import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunct
 import type { EIP1193Provider, Hex } from 'viem';
 import { DirectoryRegistry } from '../directories/registry.ts';
 import { CURATOR_PASS } from '../directories/shipped.ts';
-import { buy, forgetSent, look, problemOf, readOffer, rememberSent, sentBefore } from '../src/lib/pass-purchase.ts';
+import { buy, forgetSent, inTurn, look, problemOf, readOffer, rememberSent, sentBefore } from '../src/lib/pass-purchase.ts';
 
 const contract = '0x13d41d6B8EA5C86096bb7a94C3557FCF184491b9';
 const another = '0x' + '2'.repeat(40);
@@ -41,15 +41,18 @@ type Told = {
   logs?: Log[];
   search?: 'down';
   status?: string;
+  latest?: number;
+  minedIn?: number;
 };
-function chain({ until = 0, plans = [], sent, logs = [], search, status = '0x1' }: Told) {
+function chain({ until = 0, plans = [], sent, logs = [], search, status = '0x1', latest = 100, minedIn = 5 }: Told) {
+  const searched: number[][] = [];
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     const { id, method, params } = JSON.parse(String(init?.body)) as {
       id: number;
       method: string;
       params: [{ data: Hex; topics: (Hex | null)[]; fromBlock: Hex; toBlock: Hex }];
     };
-    const place = { blockHash: pad('0x1'), blockNumber: '0x5', transactionIndex: '0x0', from: holder, to: contract };
+    const place = { blockHash: pad('0x1'), blockNumber: toHex(minedIn), transactionIndex: '0x0', from: holder, to: contract };
     const written = logs.map((log) => ({ ...log, ...place, address: contract, logIndex: '0x0', transactionHash: hash }));
     let result: unknown = null;
     if (method === 'eth_call') {
@@ -57,12 +60,12 @@ function chain({ until = 0, plans = [], sent, logs = [], search, status = '0x1' 
       const answers = { quote: 1000n, tokenOf: until ? 1n : 0n, expiresAt: BigInt(until), purchase: 1n, plans, payout: holder };
       result = encodeFunctionResult({ abi, functionName: call.functionName, result: answers[call.functionName] } as Parameters<typeof encodeFunctionResult>[0]);
     } else if (method === 'eth_blockNumber') {
-      result = '0x64';
+      result = toHex(latest);
     } else if (method === 'eth_getLogs') {
       if (search === 'down') return new Response('', { status: 503 });
       const [{ topics, fromBlock, toBlock }] = params;
-      assert.deepEqual([fromBlock, toBlock], ['0x5', '0x64']);
-      result = written.filter((log) => topics.every((topic, i) => !topic || topic === log.topics[i]));
+      searched.push([Number(fromBlock), Number(toBlock)]);
+      result = written.filter((log) => minedIn >= Number(fromBlock) && minedIn <= Number(toBlock) && topics.every((topic, i) => !topic || topic === log.topics[i]));
     } else if (method === 'eth_getTransactionByHash') {
       if (sent === 'down') return new Response('', { status: 503 });
       if (sent) result = { hash, nonce: '0x0', value: '0x0', gas: '0x0', type: '0x2', ...place, ...(sent === 'pending' && { blockNumber: null, blockHash: null }) };
@@ -79,6 +82,7 @@ function chain({ until = 0, plans = [], sent, logs = [], search, status = '0x1' 
     }
     return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
+  return searched;
 }
 
 test('the contract that comes with the app counts, until the reader names another one', () => {
@@ -134,6 +138,20 @@ test('a payment that ended leaves the record of a newer one alone', () => {
   assert.equal(sentBefore(shop, holder), undefined);
 });
 
+test('the wallet is asked for one payment at a time', async () => {
+  let answer: (value: string) => void = () => {};
+  const first = inTurn(shop, holder, () => new Promise<string>((done) => (answer = done)));
+  await assert.rejects(
+    inTurn(shop, holder, async () => 'twice'),
+    (error) => problemOf(error) === 'busy',
+  );
+  // Another account of the wallet doesn't wait for this one.
+  assert.equal(await inTurn(shop, another as Hex, async () => 'other'), 'other');
+  answer('paid');
+  assert.equal(await first, 'paid');
+  assert.equal(await inTurn(shop, holder, async () => 'later'), 'later');
+});
+
 test('a contract without anything to sell is an error, not an empty form', async () => {
   chain({});
   await assert.rejects(readOffer(shop), /sells nothing/);
@@ -160,6 +178,16 @@ test('a payment is bought, on its way, cancelled, refused or unknown', async () 
   // Somebody else added time to the same pass. That says nothing about this payment.
   chain({ until: 500, logs: [purchased(500, another as Hex)] });
   assert.deepEqual(await look(shop, holder, sent), { is: 'unknown' });
+  // It can also arrive days later, further than a server searches at once.
+  const searched = chain({ logs: [purchased(500)], latest: 25_000, minedIn: 15_000 });
+  assert.deepEqual(await look(shop, holder, sent), { is: 'bought', until: 500 });
+  assert.deepEqual(searched, [
+    [5, 10_003],
+    [10_004, 20_002],
+  ]);
+  const all = chain({ latest: 25_000 });
+  assert.deepEqual(await look(shop, holder, sent), { is: 'unknown' });
+  assert.deepEqual(all.at(-1), [20_003, 25_000]);
   chain({ search: 'down' });
   assert.deepEqual(await look(shop, holder, sent), { is: 'waiting' });
   // A server that is down doesn't make a payment unknown.

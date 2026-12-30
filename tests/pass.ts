@@ -215,6 +215,16 @@ await shot('bought');
 const second = await context.newPage();
 await second.goto(site + '#forum/pass');
 await second.getByRole('button', { name: 'Donate $30 and add one year' }).waitFor();
+// While the first tab's wallet window is open, the second one can't open another.
+wallet.answer = 'later';
+await press('Donate $30 and add one year');
+await page.getByRole('button', { name: 'Confirm in your wallet…' }).waitFor();
+await second.getByRole('button', { name: 'Donate $30 and add one year' }).click();
+await second.getByText(/Your wallet is being asked for this payment already/).waitFor();
+wallet.answer = 'yes';
+// Closing or reloading a tab lets go.
+await page.reload();
+await page.getByRole('button', { name: 'Donate $30 and add one year' }).waitFor();
 await control.setAutomine(false);
 await page.getByRole('radio', { name: /Three years/ }).check();
 await press('Donate $60 and add three years');

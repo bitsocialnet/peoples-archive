@@ -21,6 +21,7 @@ const problems: Record<ReturnType<Tools['problemOf']>, string> = {
   limit: 'A pass can be paid for ten years ahead at most. Nothing was paid.',
   price: 'The price of ETH isn’t available right now, so nothing was paid. Try again later.',
   switched: 'Your wallet uses another account now. Check the address above, then try again. Nothing was paid.',
+  busy: 'Your wallet is being asked for this payment already, here or in another tab. Answer it there first.',
   unsure: 'Your wallet didn’t say whether it paid. Look there before you try again.',
   other: 'That didn’t work, and nothing was paid.',
 };
@@ -119,19 +120,18 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
         await switchTo(await tools.connect(eth, true));
         return;
       }
-      // Another tab may have paid in the meantime.
-      const earlier = tools.sentBefore(pass, wallet);
-      if (earlier) {
-        setSent(earlier);
-        await settle(mine, wallet, earlier, tools.look);
-        return;
-      }
-      setDoing('paying');
-      const payment = await tools.buy(pass, eth, wallet, plan);
-      tools.rememberSent(pass, wallet, payment);
+      const { payment, ask } = await tools.inTurn(pass, wallet, async () => {
+        // Another tab may have paid in the meantime.
+        const earlier = tools.sentBefore(pass, wallet);
+        if (earlier) return { payment: earlier, ask: tools.look };
+        setDoing('paying');
+        const paid = await tools.buy(pass, eth, wallet, plan);
+        tools.rememberSent(pass, wallet, paid);
+        return { payment: paid, ask: tools.wait };
+      });
       if (run.current !== mine) return;
       setSent(payment);
-      await settle(mine, wallet, payment, tools.wait);
+      await settle(mine, wallet, payment, ask);
     } catch (error) {
       // The page moves on to the wallet's new account first, which also clears what it said about the old one.
       const isSwitched = tools.problemOf(error) === 'switched';
