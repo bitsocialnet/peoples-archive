@@ -120,3 +120,21 @@ export const getPack = (post: Post, pack: Pick<Pack, 'sha256' | 'bytes'>, signal
     folders(post).map((base) => () => fetchBytes(`${base}${pack.sha256}.covers`, pack.bytes, signal, customFetch)),
     pack.sha256,
   );
+
+// A site doesn’t always say how much it sends, so this counts. Beyond the limit there is no answer.
+export async function readUpTo(reply: Response, limit: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const reader = reply.body?.getReader();
+  const pieces: Uint8Array<ArrayBuffer>[] = [];
+  let bytes = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.length;
+    if (bytes > limit) {
+      await reader.cancel();
+      return undefined;
+    }
+    pieces.push(value);
+  }
+  return new Uint8Array(await new Blob(pieces).arrayBuffer());
+}

@@ -2,7 +2,7 @@
 // Works with Standard Ebooks, OpenStax, OAPEN, DOAB, Feedbooks Public Domain,
 // Calibre-Web, and any institutional OPDS catalog. Runs in Node and browsers.
 import { author, language, title } from '../text.ts';
-import { element, elements } from './xml.ts';
+import { element, elements, parseAttrs, plain } from './xml.ts';
 import { endings, isDoi, isOpenUrl, validBook } from '../format.ts';
 import type { Book, Format, ListedFile } from '../format.ts';
 
@@ -193,27 +193,6 @@ function importOpds2(jsonText: string, options: { namespace?: string; baseUrl?: 
   return { books, skipped, nextUrl };
 }
 
-function unescapeXml(text: string): string {
-  return text
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)));
-}
-
-function tagText(xml: string, name: string): string {
-  return unescapeXml(element(xml, name).replaceAll('<![CDATA[', '').replaceAll(']]>', '').trim());
-}
-
-function parseAttrs(tag: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [, k, v1, v2] of tag.matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[k.toLowerCase()] = unescapeXml(v1 ?? v2 ?? '');
-  return out;
-}
-
 // OPDS 1.2 Atom XML importer (used by Standard Ebooks, OAPEN, Feedbooks PD, etc.).
 function importOpds1Xml(xmlText: string, options: { namespace?: string; baseUrl?: string; limit?: number } = {}): { books: Book[]; skipped: number; nextUrl?: string } {
   const books: Book[] = [];
@@ -223,16 +202,16 @@ function importOpds1Xml(xmlText: string, options: { namespace?: string; baseUrl?
 
   for (const entry of elements(xmlText, 'entry')) {
     if (options.limit && books.length >= options.limit) break;
-    const rawTitle = tagText(entry, 'title');
+    const rawTitle = plain(element(entry, 'title'));
     const bookTitle = title(rawTitle);
     if (!bookTitle) {
       skipped++;
       continue;
     }
-    const bookAuthor = author(tagText(element(entry, 'author'), 'name'));
-    const rawId = tagText(entry, 'id') || tagText(entry, 'identifier');
-    const rawLang = tagText(entry, 'language');
-    const rawDate = tagText(entry, 'issued') || tagText(entry, 'published') || tagText(entry, 'date');
+    const bookAuthor = author(plain(element(element(entry, 'author'), 'name')));
+    const rawId = plain(element(entry, 'id')) || plain(element(entry, 'identifier'));
+    const rawLang = plain(element(entry, 'language'));
+    const rawDate = plain(element(entry, 'issued')) || plain(element(entry, 'published')) || plain(element(entry, 'date'));
     const yearMatch = /\b(1[4-9]\d\d|20\d\d)\b/.exec(rawDate);
     const byFormat = new Map<Format, ListedFile>();
     const stem = safeName(bookTitle, 'book');
@@ -258,7 +237,7 @@ function importOpds1Xml(xmlText: string, options: { namespace?: string; baseUrl?
       skipped++;
       continue;
     }
-    const doi = extractDoi(rawId) ?? extractDoi(tagText(entry, 'identifier'));
+    const doi = extractDoi(rawId) ?? extractDoi(plain(element(entry, 'identifier')));
     const row: Book = {
       id,
       title: bookTitle,

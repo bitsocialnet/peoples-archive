@@ -1,7 +1,7 @@
 // The main process's side of two threads: the one that searches the reader's
 // lists, and the one that reads Bitsocial, plus the BSIP-19 directory registry.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { readManifest } from '../../catalogue/format.ts';
@@ -75,6 +75,9 @@ export class Shelf {
           mkdirSync(partsDir, { recursive: true, mode: 0o700 });
           const file = join(partsDir, digest + '.bin');
           if (!existsSync(file)) await writeFile(file, data, { mode: 0o600 });
+        },
+        drop: async (digest) => {
+          if (isHex64(digest)) await rm(join(partsDir, digest + '.bin'), { force: true });
         },
       },
       read: async (base, { sha256 }) => new Uint8Array(await readFile(join(base, sha256 + '.covers'))),

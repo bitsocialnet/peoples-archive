@@ -9,6 +9,7 @@ Tom's goal, before the app is announced: anyone can create, add, find and share 
 ## How it works
 
 - A **source** is a signed list of files and their torrents. In the code it is also called a list, collection or indexer.
+- A **source is not a community.** A community is a place where people share sources, so one community can hold many.
 - Sharing one publishes a normal Bitsocial post in a community. This needs a name or a key, and never a pass.
 - A **community** appears in a Forum section once a Curator Pass holder votes for it. One vote is enough to be listed, and votes expire after about 30 days. A vote is also how a community is submitted.
 - Without a pass vote, a community can still be opened by its address or a link. The app has no search over all communities.
@@ -27,7 +28,8 @@ Tom's goal, before the app is announced: anyone can create, add, find and share 
 | 3. Discussion under each source | Built |
 | 4. Discover page | Built |
 | 5. Magnet links in **Add a source** | Built |
-| 6. First public community, and launch | Waits on Tom |
+| 6. RSS feeds in **Add a source**, and **How it works** | Built |
+| 7. First public community, and launch | Waits on Tom |
 
 Check `git log` and open pull requests before starting. Work may have moved on since this was written.
 
@@ -84,13 +86,31 @@ Tests: `indexers/source.test.ts`, `tests/web.ts` and `desktop/tests/public.py` w
 
 `tests/indexers.py` runs both apps against a real community on a private network: a vote and a comment from the web app, an update that keeps both, the Mac app showing them, sorting by date and by votes, taking a vote back, and the discussion in the Forum. Nothing was tested with a community on the public network, or with many communities or voters.
 
-## 6. What waits on Tom
+## 6. RSS feeds, and How it works
+
+**Add a source** takes the RSS feed of a torrent site. The feed only names torrents, so the app opens each one to see which files are in it. The feed becomes a source of its own, on this device, and the app adds what is new when it starts, every three hours, and after **Check for new files**. The code is in `indexers/feed.ts`.
+
+- Each torrent comes from the link in the feed, or, when the feed only gives an ID or a magnet link, from the people who share it. It must match the ID that the feed names.
+- The app reads the first 200 items of a feed. The dialog shows what it has after 45 seconds, and the rest follows. Torrents that nobody answers for are tried again at the next look.
+- Files stay in the source when the feed no longer names them.
+- The link can hold a personal key. It stays on the device, shows only under the technical details, and is never in a shared or downloaded copy.
+- Private torrents are left out, because only members of their site can get them. Feeds must use `https`.
+- A shared copy doesn't follow the feed. Its author has to share it again.
+- In a browser, most sites refuse to be read by a web page. The app then points to the Mac app. DistroWatch, FOSS Torrents and Academic Torrents all refuse.
+
+**How it works** on the Sources page explains sources, communities, feeds and who can see what. It stays closed until somebody opens it.
+
+While testing this, we found that the Mac app hardly ever found people without a tracker: it asked the public network before it had joined, and not again for 15 minutes. It now keeps asking, for file lists, downloads and sharing. Three public torrents that the old version could not find in 40 seconds took 3 to 6.
+
+Tests: `indexers/feed.test.ts` and `tests/collections.ts` with a stand-in site. On December 30, 2026 the packaged Mac app also read two real feeds: DistroWatch (28 files in 1.4 seconds) and Academic Torrents, which only gives IDs (18 of 30 torrents, 420 files, in 45 seconds). Nothing from these feeds was downloaded.
+
+## 7. What waits on Tom
 
 - **A server for the first public community, not one of Forge's.** The plan is to ship that community in the app's own list (`directories/shipped.ts`), so that nobody has to wait for the pass. Suggested section: `/sources/`.
 - **50 to 100 public-domain works to start with, seeded by us.** Keep proof of each one's status. A source is useless when nobody shares its files. Files under 256 MB also work in browsers.
 - **A moderator, and legal advice** on the policy for communities we run or list. Holding no files lowers the risk but doesn't remove it.
 - **Approval to put the website online and release the Mac app.**
-- **The Curator Pass:** price, symbol, legal advice and deployment. Steps 1 to 5 and the first community don't need it.
+- **The Curator Pass:** price, symbol, legal advice and deployment. Steps 1 to 6 and the first community don't need it.
 
 ## Rules for this work
 

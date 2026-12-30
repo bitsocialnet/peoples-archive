@@ -106,4 +106,5 @@ export const parts = {
     return kept && new Uint8Array(await kept.arrayBuffer());
   },
   put: async (sha256: string, data: Uint8Array<ArrayBuffer>): Promise<void> => (await caches.open('lists')).put(partName(sha256), new Response(data)),
+  drop: async (sha256: string): Promise<void> => void (await (await caches.open('lists')).delete(partName(sha256))),
 };

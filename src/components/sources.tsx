@@ -43,7 +43,7 @@ const states: Partial<Record<List['status'], string>> = {
 const stateOf = ({ status, local }: List) =>
   local && status === 'network' ? 'It is no longer on this device. Add it again from the same file or link.' : states[status];
 
-function ListFacts({ list: { key, created, rights, from, directUrl, local, mixed, kinds: held } }: { list: List }) {
+function ListFacts({ list: { key, created, rights, from, directUrl, local, feed, mixed, kinds: held } }: { list: List }) {
   const mac = useApp((s) => s.mac);
   // Only a source with several kinds has anything to add to its number of files.
   const parts = mixed ? kinds.flatMap((kind, i) => (held[i] ? [countOf(held[i], kind)] : [])) : [];
@@ -68,8 +68,11 @@ function ListFacts({ list: { key, created, rights, from, directUrl, local, mixed
           {from.sha256 && <Fact label='SHA-256'>{from.sha256}</Fact>}
         </>
       ) : (
-        <Fact label='Comes from'>{directUrl ?? (local ? 'You added it here' : `The app itself. Its files are on ${key.includes('.') ? key : 'archive.org'}.`)}</Fact>
+        <Fact label='Comes from'>
+          {feed?.url ?? directUrl ?? (local ? 'You added it here' : `The app itself. Its files are on ${key.includes('.') ? key : 'archive.org'}.`)}
+        </Fact>
       )}
+      {feed && <Fact label='Last checked'>{day(feed.at / 1000)}</Fact>}
     </dl>
   );
 }
@@ -198,7 +201,7 @@ const Open = ({ value, name }: { value: string; name: string }) => (
   </Act>
 );
 function Own({ list, selected, at, of }: { list: List; selected: boolean; at: number; of: number }) {
-  const { key, name, status, available, count, ready, local, from } = list;
+  const { key, name, status, available, count, ready, local, feed, from } = list;
   const [facts, setFacts] = useState(false);
   const [said, setSaid] = useState('');
   const state = stateOf(list);
@@ -218,6 +221,7 @@ function Own({ list, selected, at, of }: { list: List; selected: boolean; at: nu
           ) : (
             <span>{countOf(count, holds(list))}</span>
           )}
+          {feed && <span>Follows an RSS feed</span>}
           {local && <span>Only on this device</span>}
           {from && (
             <Act className='link' on='forum-community' value={from.community}>
@@ -386,9 +390,46 @@ function Sections({ library: { directories } }: { library: Library }) {
   );
 }
 
+// For somebody who wonders what all this is. It stays closed until they ask.
+const HowItWorks = ({ mac }: { mac: boolean }) => (
+  <section className='explained' id='how-sources-work' aria-label='How sources work'>
+    <h2>What is a source?</h2>
+    <p>
+      A list of files that somebody put together, such as old comics or recorded lectures. It says what there is and where to get it, but holds no files itself. Your
+      searches go through all the sources you have turned on.
+    </p>
+    <h2>Where do I find them?</h2>
+    <ul>
+      <li>
+        <b>In communities.</b> A community is a place that somebody runs, where people share sources, vote for them and write about them. One community can have many
+        sources.{' '}
+        <Act className='link' on='discover'>
+          Discover
+        </Act>{' '}
+        shows what they share.
+      </li>
+      <li>
+        <b>On sites with an RSS feed.</b> Many torrent sites have one. Paste its link, and new files are added as the site lists them.
+        {mac ? '' : ' Most of these sites only let the Mac app read their feed.'}
+      </li>
+      <li>
+        <b>Anywhere else.</b> A website, a magnet link, a torrent file, or {mac ? 'a folder of your own files' : 'a list of your own'}.
+      </li>
+    </ul>
+    <h2>Where do the files come from?</h2>
+    <p>
+      From the people who share them, and from sites such as archive.org. When nobody shares a file any more, it still shows up in your searches, but you can’t get it.
+    </p>
+    <h2>Who can see my sources?</h2>
+    <p>Nobody, until you choose “Share with others” in the menu of one. That posts it in a community under your name.</p>
+  </section>
+);
+
 export function Sources({ shown: { library, selection } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
   const discover = useApp((s) => s.discover);
+  const [explained, setExplained] = useState(false);
+  const feeds = library.lists.some((l) => l.feed);
   useEffect(() => {
     if (Date.now() - looked < AGE) return;
     looked = Date.now();
@@ -414,13 +455,24 @@ export function Sources({ shown: { library, selection } }: { shown: Shown }) {
             <Icon name='talk' />
             Browse /sources/ in Forum
           </Act>
-          {!discover && library.rooms.length > 0 && (
+          {!discover && (library.rooms.length > 0 || feeds) && (
             <Act className='quiet' on='check-lists'>
               <Icon name='refresh' />
-              Check for new sources
+              {library.rooms.length ? 'Check for new sources' : 'Check for new files'}
             </Act>
           )}
+          <button
+            type='button'
+            className='quiet'
+            aria-expanded={explained}
+            aria-controls={explained ? 'how-sources-work' : undefined}
+            onClick={() => setExplained(!explained)}
+          >
+            <Icon name='info' />
+            How it works
+          </button>
         </div>
+        {explained && <HowItWorks mac={mac} />}
       </header>
       <nav className='forum-tabs' aria-label='Sources'>
         <Act className='forum-tab' on='route' value='sources' aria-current={discover ? undefined : 'page'}>

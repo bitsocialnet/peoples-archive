@@ -40,9 +40,10 @@ const problems: Record<
   files: 'The app couldn’t open those. It has to read the files and, for a folder, save a small file next to it.',
   magnet: 'The app can’t read that magnet link. Get the .torrent file instead, and choose it here.',
   nobody: 'Nobody who has those files answered. Try again later, or get the .torrent file and choose it here.',
+  feed: 'The app couldn’t open any torrent in that feed. Its site may only let its members have them, or nobody is sharing them now. Try again later.',
   blocked: 'That site can’t be read from here. It may be down, or not let apps read it. Open the link yourself, save the file, then choose it here.',
   missing: 'There is nothing at that link.',
-  empty: 'Nothing was found there that the app can open. It can be a source, a .torrent file, or a link to one file.',
+  empty: 'Nothing was found there that the app can open. It can be a source, an RSS feed of torrents, a .torrent file, or a link to one file.',
   size: 'That list is too large to read here.',
   full: 'You have 64 sources, which is the most the app can hold. Remove one first.',
   gone: 'That source isn’t here any more. Choose another one, or start a new one.',
@@ -179,7 +180,9 @@ function bookAt({ url, format, name }: Extract<Opened, { kind: 'file' }>, typed:
 // What was found, and the one or two things to say about it before it is added.
 type FoundProps = { found: Exclude<Pending, { kind: 'community' }>; library: Library; onAdded: (added: Added) => void };
 function Confirm({ found, library, onAdded }: FoundProps) {
-  const own = library.lists.filter((l) => l.local && l.status !== 'network');
+  const feed = found.kind === 'books' ? found.feed : undefined;
+  // What comes from a feed stays together, so that the app can keep it up to date.
+  const own = feed ? [] : library.lists.filter((l) => l.local && !l.feed && l.status !== 'network');
   const parts = found.kind === 'collection' ? found.collection.shards : [];
   const [into, setInto] = useState(found.kind === 'file' ? (own[0]?.key ?? '') : '');
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(parts.map((s) => s.folder)));
@@ -212,7 +215,7 @@ function Confirm({ found, library, onAdded }: FoundProps) {
     const book = found.kind === 'file' ? bookAt(found, typed) : undefined;
     const books = found.kind === 'books' ? found.books : book ? [book] : [];
     const name = typed('name');
-    const added = await bridge.addBooks({ name, about: '', books, ...(into && { into }) });
+    const added = await bridge.addBooks({ name, about: '', books, ...(into && { into }), ...(feed && { feed }) });
     const torrent = found.kind === 'books' ? found.torrent : undefined;
     return added.ok ? { key: added.key, name: own.find((l) => l.key === into)?.name ?? name, count: books.length, torrent } : added.reason;
   };
@@ -224,7 +227,7 @@ function Confirm({ found, library, onAdded }: FoundProps) {
     const result = await add((field) => String(fields.get(field) ?? '').trim()).catch(() => 'worker' as const);
     setBusy(false);
     if (typeof result === 'object') {
-      const origin = found.kind === 'manifest' || found.kind === 'collection' ? 'direct' : found.kind === 'file' ? 'url' : 'file';
+      const origin = found.kind === 'manifest' || found.kind === 'collection' ? 'direct' : found.kind === 'file' || feed ? 'url' : 'file';
       trackArchiveAction('source_added', { origin });
       onAdded(result);
     } else setProblem(result === 'empty' ? 'file' : result);
@@ -321,6 +324,12 @@ function Confirm({ found, library, onAdded }: FoundProps) {
       <button className='primary' disabled={busy || !count}>
         {busy ? 'Adding…' : `Add ${countOf(count, kind)}`}
       </button>
+      {feed && (
+        <p className='hint'>
+          {found.kind === 'books' && found.waiting ? `The app hasn’t been able to open ${plural(found.waiting, 'more torrent')} in this feed yet. It keeps trying. ` : ''}
+          New files in the feed are added by themselves while the app is open.
+        </p>
+      )}
       {makesOne && <p className='hint'>It stays on this device. Nobody else sees it unless you share it.</p>}
       {problem && <Problem>{problems[problem]}</Problem>}
     </form>
@@ -360,6 +369,15 @@ export function AddCollection({ address, library }: { address: string; library: 
   const [problem, setProblem] = useState<keyof typeof problems | ''>('');
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return undefined;
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [busy]);
   const files = useRef<HTMLInputElement>(null);
   const suggested = added ? [] : library.suggestions;
   useFinished({ kind: 'add-collection', address }, !!added);
@@ -454,7 +472,7 @@ export function AddCollection({ address, library }: { address: string; library: 
               autoCapitalize='none'
               autoComplete='off'
               maxLength={8000}
-              placeholder='A website, a file, a magnet link, or a community'
+              placeholder='A website, an RSS feed, a magnet link, or a community'
               defaultValue={address}
             />
           </label>
@@ -503,7 +521,12 @@ export function AddCollection({ address, library }: { address: string; library: 
           {`Asking the people who share it which files are in it. This can take a minute.${mac ? '' : ' A browser reaches fewer of them than the Mac app.'}`}
         </p>
       )}
-      {problem && <Problem>{problems[problem]}</Problem>}
+      {busy && slow && !asking && (
+        <p className='hint' role='status'>
+          Still looking. An RSS feed can take a minute, because the app opens every torrent in it.
+        </p>
+      )}
+      {problem && <Problem>{problems[problem] + (problem === 'blocked' && !mac ? ' For most RSS feeds you need the Mac app.' : '')}</Problem>}
       {!added && pending?.kind === 'community' && <Offers found={pending.found} library={library} onAdded={setAdded} />}
       {!added && pending && pending.kind !== 'community' && <Confirm found={pending} library={library} onAdded={setAdded} />}
       {!added && !pending && (
@@ -573,7 +596,9 @@ export const DropList = ({ list }: { list: List }) => (
     <p>
       <b>{list.name}</b> and its {countOf(list.count, holds(list))} will no longer show up in your searches. Files you have saved stay.{' '}
       {list.local
-        ? 'Nobody else has this source, so it is gone unless you add the same files again.'
+        ? list.feed
+          ? 'You can add the feed again, but it may only have its newest files.'
+          : 'Nobody else has this source, so it is gone unless you add the same files again.'
         : list.from
           ? 'You can add it again for as long as somebody shares it.'
           : 'You can add it again at any time.'}

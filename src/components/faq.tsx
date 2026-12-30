@@ -92,8 +92,8 @@ export function FaqPage() {
           <Act className='link' on='add-collection'>
             Add a source
           </Act>{' '}
-          to paste a community address, a web link, an OPDS/CSV/JSON feed, or a torrent file—or pick a folder of files on Mac. Local sources stay private on your device
-          until you choose “Share with others” to announce them in a community.
+          to paste a community address, a web link, the RSS feed of a torrent site, a magnet link, or an OPDS/CSV/JSON list—or pick a folder of files on Mac. Local
+          sources stay private on your device until you choose “Share with others” to announce them in a community.
         </p>
       ),
     },

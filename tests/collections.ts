@@ -12,6 +12,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import * as playwright from 'playwright-core';
 import { build } from 'vite';
 import { writeShardedCollection } from '../catalogue/shards.ts';
+import { torrentOf } from '../indexers/make.ts';
 import { catalogueOf, item } from './fixture.ts';
 import { types } from './site.ts';
 
@@ -133,10 +134,30 @@ const opds = JSON.stringify({
     },
   ],
 });
+// A torrent site with an RSS feed, which gets longer during the test.
+const comic = async (name: string) => {
+  async function* pages() {
+    yield Buffer.from(name.padEnd(18));
+  }
+  return torrentOf(name, [{ path: name + '.cbz', bytes: 18 }], pages(), []);
+};
+const torrents = new Map([['Action Comics', await comic('Action Comics')]]);
+const rss = () =>
+  `<rss version="2.0"><channel><title>Comics &amp; Zines</title>${[...torrents.keys()].map((name) => `<item><title>${name}</title><link>${open}torrents/${encodeURIComponent(name)}.torrent</link></item>`).join('')}</channel></rss>`;
 await context.route(open + '**', async (route) => {
   const path = new URL(route.request().url()).pathname.slice(1);
   const full = join(shardDir, path.replace(/^papers\//, ''));
-  const body = path === 'feed.json' ? opds : path.startsWith('papers/') && existsSync(full) && statSync(full).isFile() ? readFileSync(full) : undefined;
+  const torrent = torrents.get(decodeURIComponent(path).replace(/^torrents\/|\.torrent$/g, ''));
+  const body =
+    path === 'feed.json'
+      ? opds
+      : path === 'rss'
+        ? rss()
+        : torrent
+          ? torrent
+          : path.startsWith('papers/') && existsSync(full) && statSync(full).isFile()
+            ? readFileSync(full)
+            : undefined;
   return body
     ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body })
     : route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
@@ -365,6 +386,50 @@ try {
   await page.locator('#nav [data-value=book]').click();
   await page.locator('#results .book', { hasText: 'The Time Machine' }).first().waitFor();
   assert.equal(await page.locator('#results .book', { hasText: 'Maple Leaf Rag' }).count(), 0);
+  // An RSS feed becomes a source that grows with it. Its link can be personal, so it only shows with the technical details.
+  await page.locator('#nav [data-value=sources]').click();
+  assert.equal(await page.getByText('Follows an RSS feed').count(), 0);
+  await press('Add a source');
+  await page.getByLabel(/a link$/i).fill('books.example/rss?key=secret');
+  await press('Look');
+  await page.getByText('New files in the feed are added by themselves while the app is open.').waitFor();
+  assert.equal(await page.getByLabel('Name of the source').inputValue(), 'Comics & Zines');
+  assert.equal(await page.getByLabel('Put it in').count(), 0);
+  await shot('feed');
+  await press('Add 1 book');
+  await page.getByText('1 file is now part of your search.').waitFor();
+  await close();
+  await row('Comics & Zines').getByText('Follows an RSS feed').waitFor();
+  await row('Comics & Zines').getByText('1 book', { exact: true }).waitFor();
+  torrents.set('Detective Comics', await comic('Detective Comics'));
+  await press(/^Check for new/);
+  await row('Comics & Zines').getByText('2 books', { exact: true }).waitFor();
+  assert.doesNotMatch(await page.locator('body').innerText(), /secret/);
+  await finds('detective comics', 'Detective Comics');
+  await page.locator('#nav [data-value=sources]').click();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await row('Comics & Zines').getByText('2 books', { exact: true }).waitFor();
+  // What sources are, for whoever asks.
+  assert.equal(await page.getByRole('heading', { name: 'What is a source?' }).count(), 0);
+  await press('How it works');
+  await page.getByRole('heading', { name: 'What is a source?' }).waitFor();
+  await plain('how it works');
+  await shot('how');
+  const usual = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.waitForTimeout(700);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out on a phone');
+  await shot('how-phone');
+  if (usual) await page.setViewportSize(usual);
+  await press('How it works');
+  await page.getByRole('heading', { name: 'What is a source?' }).waitFor({ state: 'detached' });
+  await row('Comics & Zines').getByRole('button', { name: 'More about Comics & Zines' }).click();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByText('it may only have its newest files').waitFor();
+  await press('Remove source');
+  await page.getByRole('switch', { name: 'Search Comics & Zines' }).waitFor({ state: 'detached' });
+  console.log('An RSS feed · a source that grows with it, and How it works');
+  await page.locator('#nav [data-value=book]').click();
   // A phone with the top menu: every page can be reached, and settings stay on the first line.
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });

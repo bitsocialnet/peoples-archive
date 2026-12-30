@@ -58,6 +58,7 @@ Covers are links to archive.org's own pictures, like images on any website. None
 - **A link** to a list, a folder or a single file on any website.
 - **A file:** a `.torrent`, or a list as libraries publish it, such as OPDS, CSV or JSON. In the Mac app, also a folder of your own files.
 - **A magnet link.** The app asks the people who share it which files are in it. In a browser, only people whose program supports WebTorrent can answer.
+- **An RSS feed** of a torrent site. It becomes a source of its own, and the app adds new files as the site lists them. Most of these sites don't let web pages read their feed, so this mainly works in the Mac app.
 - **The address of a [Bitsocial](https://bitsocial.net) community,** to pick from the sources people share there.
 
 The files are in your search right away, each under its own kind. You need no name, no account and no permission, and nobody else sees what you add. You can turn off, reorder or remove every source, including the one that comes with the app.

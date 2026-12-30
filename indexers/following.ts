@@ -9,6 +9,8 @@ import { BUILT_IN, readManifest } from '../catalogue/format.ts';
 import type { Manifest, Pack } from '../catalogue/format.ts';
 import type { Listed } from '../catalogue/thread.ts';
 import type { Message } from '../src/bridge.ts';
+import { isFeedState } from './feed.ts';
+import type { Feed } from './feed.ts';
 import type { Fit } from './fit.ts';
 import type { Asking, Community, Posted } from './network.ts';
 import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from './post.ts';
@@ -20,7 +22,8 @@ const LOCAL = 'local:';
 type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string; edited?: number };
 type Direct = { url: string; sha256: string };
 // `local` is a list that the reader made from a file or a link. Its parts are only on this device.
-type Entry = { key: string; on: boolean; source?: Source; direct?: Direct; local?: true; manifest?: string; gone?: boolean };
+// With `feed`, the app adds what is new in that RSS feed.
+type Entry = { key: string; on: boolean; source?: Source; direct?: Direct; local?: true; feed?: Feed; manifest?: string; gone?: boolean };
 type Included = { manifest: string; base: string };
 export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
 // What the interface shows about a list that was found in a community. `cid` is the post that shares it.
@@ -48,6 +51,7 @@ export type Followed = {
   source?: Source & { post: Post };
   direct?: Direct;
   local?: true;
+  feed?: Feed;
 };
 
 type Env = {
@@ -100,7 +104,7 @@ export class Following {
       return;
     }
     try {
-      const entries = JSON.parse(saved) as Entry[];
+      const entries = (JSON.parse(saved) as Entry[]).map(({ feed, ...entry }): Entry => ({ ...entry, ...(isFeedState(feed) && { feed }) }));
       this.entries = entries.filter((e) => {
         if (this.included(e.key)) return true;
         if (e.local) return e.key.startsWith(LOCAL) && !!e.manifest && !!readManifest(e.manifest);
@@ -129,7 +133,7 @@ export class Following {
   }
 
   view(): Followed[] {
-    return this.entries.map(({ key, on, source, direct, local, manifest, gone }) => ({
+    return this.entries.map(({ key, on, source, direct, local, feed, manifest, gone }) => ({
       key,
       on,
       problem: gone ? 'gone' : (this.problems.get(key) ?? ''),
@@ -139,6 +143,7 @@ export class Following {
       ...(source && { source: { ...source, post: readPost(source.content) } }),
       ...(direct && { direct }),
       ...(local && { local }),
+      ...(feed && { feed }),
     }));
   }
   // What the search thread should hold now.
@@ -177,8 +182,8 @@ export class Following {
     return this.included(key)?.base;
   }
   // The caller has kept its parts, but only this entry leads to them, so this waits until it is saved.
-  // With `instead`, it takes the place of an older version of itself.
-  async addLocal(manifest: string, digest: string, instead?: string): Promise<{ ok: true; key: string } | { ok: false; reason: 'full' | 'gone' | 'disk' }> {
+  // With `instead`, it takes the place of an older version of itself. What a feed brings doesn't turn one on again.
+  async addLocal(manifest: string, digest: string, instead?: string, feed?: Feed): Promise<{ ok: true; key: string } | { ok: false; reason: 'full' | 'gone' | 'disk' }> {
     readManifest(manifest);
     const key = LOCAL + digest.slice(0, 32);
     const known = this.entry(key) ?? this.entry(instead ?? '');
@@ -186,7 +191,7 @@ export class Following {
     if (!known && this.entries.length >= MAX_LISTS) return { ok: false, reason: 'full' };
     const entry: Entry = known ?? { key, on: true };
     const before = { ...entry };
-    Object.assign(entry, { key, on: true, local: true, manifest });
+    Object.assign(entry, { key, on: !(feed && instead) || entry.on, local: true, manifest, ...(feed && { feed }) });
     if (!known) this.entries.push(entry);
     if (await this.commit()) {
       if (before.key !== key) this.problems.delete(before.key);
@@ -197,6 +202,17 @@ export class Following {
     else this.entries = this.entries.filter((e) => e.key !== key);
     this.env.changed();
     return { ok: false, reason: 'disk' };
+  }
+  // The app has read the feed, and nothing in it was new.
+  noteFeed(feed: Feed): void {
+    const entry = this.entries.find((e) => e.feed?.url === feed.url);
+    if (!entry) return;
+    entry.feed = feed;
+    void this.commit();
+  }
+  // Every part that a list here needs, also one that is off or that its community removed.
+  parts(): Set<string> {
+    return new Set(this.view().flatMap(({ manifest }) => manifest?.parts.map((part) => part.sha256) ?? []));
   }
   localManifest(key: string): Manifest | undefined {
     const entry = this.entry(key);

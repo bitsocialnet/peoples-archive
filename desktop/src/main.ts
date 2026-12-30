@@ -7,6 +7,7 @@ import { pictureAt } from '../../catalogue/covers.ts';
 import { isFormat, isOpenUrl, formatsOf } from '../../catalogue/format.ts';
 import { checkCuratorPassBalance } from '../../directories/voting.ts';
 import type { SignedVoteBundle, VoteEntry } from '../../directories/voting.ts';
+import { isFeedState } from '../../indexers/feed.ts';
 import { booksIn, shareable } from '../../indexers/files.ts';
 import { torrentOf } from '../../indexers/make.ts';
 import type { AddBooksRequest, ContinueRequest, ReportListingRequest } from '../../indexers/lists.ts';
@@ -406,6 +407,7 @@ async function start() {
           about: typeof req.about === 'string' ? req.about.slice(0, 300) : '',
           books: req.books,
           ...(typeof req.into === 'string' && { into: req.into }),
+          ...(isFeedState(req.feed) && { feed: req.feed }),
         });
       }
       case 'find':

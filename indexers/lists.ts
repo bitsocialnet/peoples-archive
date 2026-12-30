@@ -36,11 +36,13 @@ import { isKey, isName } from './address.ts';
 import { Following, keyOf, newest } from './following.ts';
 import type { Asking } from './network.ts';
 import { News } from './news.ts';
-import { isPlace, sha256 } from './post.ts';
+import { isPlace, readUpTo, sha256 } from './post.ts';
 import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts, unpackPart } from './publish.ts';
 import type { BuiltList } from './publish.ts';
-import { openLink, readUpTo } from './source.ts';
-import type { AskAround, Opened } from './source.ts';
+import { isFeed, readItems } from './feed.ts';
+import type { AskAround, Feed } from './feed.ts';
+import { openLink } from './source.ts';
+import type { Opened } from './source.ts';
 import { Shared } from './shared.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
@@ -61,14 +63,14 @@ export type Env = {
   me: () => Writer | undefined;
   changed: () => void;
   // Parts and covers of lists, kept between visits so mirrors and takeovers work offline.
-  kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void> };
+  kept?: { get: (sha256: string) => Promise<Bytes | undefined>; put: (sha256: string, data: Bytes) => Promise<void>; drop?: (sha256: string) => Promise<void> };
   // A file that comes with the app.
   read: (base: string, pack: Pack) => Promise<Bytes>;
   // Read a part of the built-in catalogue, for mirroring or continuing it.
   readPart?: (base: string, part: Part) => Promise<Bytes>;
   // Optional IPFS pinning hook (Mac app's Kubo node) for publishing large lists without a web server.
   pinIpfs?: (text: string) => Promise<string>;
-  // For magnet links.
+  // For magnet links, and for feeds of them.
   askAround?: AskAround;
   // Optional isolated fetch (used by Electron main process for HTTPS shard/collection fetches).
   fetch?: typeof fetch;
@@ -76,8 +78,8 @@ export type Env = {
 
 export type MirrorBundle = { name: string; count: number; files: { path: string; data: Bytes }[]; missingParts: number };
 export type ContinueRequest = { key: string; community: string; name?: string; about?: string; at?: string[]; pinIpfs?: boolean };
-// With `into`, the books go into a collection that the reader made before.
-export type AddBooksRequest = { name: string; about: string; books: Book[]; into?: string };
+// With `into`, the books go into a collection that the reader made before. With `feed`, the app adds what is new in it later.
+export type AddBooksRequest = { name: string; about: string; books: Book[]; into?: string; feed?: Feed };
 export type Added = { ok: true; key: string } | { ok: false; reason: 'empty' | 'full' | 'gone' | 'disk' | 'network' | 'integrity' };
 export type ReportListingRequest = { listKey: string; bookId: string; title: string; reason: string; details: string };
 const ARCHIVE = 'Internet Archive';
@@ -98,6 +100,10 @@ const MAX_LINK = 8000;
 // What Discover reads at a time, and how long that is good for.
 const MAX_LOOKS = 24;
 const RECENT = 5 * 60_000;
+// A feed can hold many torrents, and asking around for one takes a while.
+const MAX_FEED = 16 * 1024 * 1024;
+// After each round the app saves what it has, so that closing it loses little. Asking for one torrent takes up to 90 seconds.
+const ROUND = 2 * 60_000;
 export class Lists implements Omit<Indexing, 'mirrorList'> {
   readonly questions: Questions<Searching>;
   readonly following: Following;
@@ -113,6 +119,9 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   private readonly packs = new Map<string, Promise<(Bytes | undefined)[]>>();
   private network: { thread: NetworkThread; uses: number; timer?: ReturnType<typeof setTimeout> } | undefined;
   private adding: Promise<unknown> = Promise.resolve();
+  // The feeds that are being read now.
+  private readonly reading = new Set<string>();
+  private closed = false;
   private sent = '';
   private talked: PublicBook[] = [];
   private looked = '';
@@ -172,6 +181,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     this.arrange();
     const check = () => {
       if (this.talk.isUsed || this.following.view().some((e) => e.source && e.on)) void this.listen();
+      else void this.readFeeds();
     };
     check();
     this.checks = setInterval(check, AGAIN);
@@ -348,7 +358,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     talked: PublicBook[];
     rooms: RoomInfo[];
   } {
-    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct, local }): ListInfo => {
+    const lists = this.following.view().map(({ key, on, problem, checking, manifest, source, direct, local, feed }): ListInfo => {
       const { ready = 0, kinds = [], complete = false, rest } = this.loaded.get(key) ?? {};
       const post = source?.post;
       let status: ListStatus = 'ready';
@@ -373,6 +383,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         rights,
         ...(direct && { directUrl: direct.url }),
         ...(local && { local }),
+        ...(feed && { feed: { url: feed.url, at: feed.at } }),
         ...(source &&
           post && {
             from: {
@@ -481,6 +492,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   move = (key: string, to: number): Promise<boolean> => Promise.resolve(this.following.move(key, to));
   // The lists' communities are read for their lists, and their messages come along. The others are only read for messages.
   listen = async (): Promise<boolean> => {
+    void this.readFeeds();
     await Promise.all([this.following.check(), this.talk.check(new Set(this.following.communities().map((c) => c.key)))]);
     return true;
   };
@@ -699,7 +711,11 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     this.adding = added.catch(() => {});
     return added;
   }
-  private async addNow({ name, about, books, into }: AddBooksRequest): Promise<Added> {
+  private async addNow({ name, about, books, feed, ...request }: AddBooksRequest): Promise<Added> {
+    // The same feed again is the source that is there.
+    const same = feed && !request.into ? this.following.view().find((e) => e.feed?.url === feed.url)?.key : undefined;
+    if (same) this.following.turn(same, true);
+    const into = request.into ?? same;
     const valid = books.filter((b) => validBook(b));
     const { kept } = this.env;
     if (!valid.length || !(into || name.trim())) return { ok: false, reason: 'empty' };
@@ -723,7 +739,48 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     } catch {
       return { ok: false, reason: 'disk' };
     }
-    return this.following.addLocal(built.manifest, built.manifestSha256, into);
+    const added = await this.following.addLocal(built.manifest, built.manifestSha256, into, feed);
+    // A feed brings something every day, and each time a part takes the place of another.
+    if (added.ok && feed && kept.drop) {
+      const needed = this.following.parts();
+      for (const { sha256: old } of own?.parts ?? []) if (!needed.has(old)) await kept.drop(old).catch(() => {});
+    }
+    // Some of its torrents may still be missing.
+    if (added.ok && feed && !request.into) void this.readFeeds();
+    return added;
+  }
+  // What is new in the feeds that the reader has turned on.
+  private async readFeeds(): Promise<void> {
+    await Promise.all(this.following.view().flatMap(({ on, feed }) => (on && feed && !this.reading.has(feed.url) ? this.readFeed(feed) : [])));
+  }
+  private async readFeed({ url, seen }: Feed): Promise<void> {
+    this.reading.add(url);
+    try {
+      const fetcher = this.env.fetch ?? globalThis.fetch.bind(globalThis);
+      const reply = await fetcher(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000) });
+      const data = reply.ok ? await readUpTo(reply, MAX_FEED) : undefined;
+      const text = new TextDecoder().decode(data);
+      if (!data || !isFeed(text)) return;
+      const silent = new Set<string>();
+      for (let known = seen; ;) {
+        const found = await readItems(text, reply.url || url, { fetch: fetcher, ask: this.env.askAround }, new Set([...known, ...silent]), ROUND);
+        const now = found.seen.filter((id) => !silent.has(id));
+        const feed = { url, seen: now, at: Date.now() };
+        // The reader may have turned it off or removed it in the meantime.
+        const entry = this.following.view().find((e) => e.feed?.url === url);
+        if (!entry?.on || this.closed) return;
+        if (!found.books.length) this.following.noteFeed(feed);
+        else if (!(await this.addBooks({ name: '', about: '', books: found.books, into: entry.key, feed })).ok) return;
+        for (const id of found.silent) silent.add(id);
+        const news = found.silent.length + now.filter((id) => !known.includes(id)).length;
+        if (!news || found.waiting <= found.silent.length) return;
+        known = now;
+      }
+    } catch {
+      // The site is down or the reader is offline. It is read again later.
+    } finally {
+      this.reading.delete(url);
+    }
   }
   // Books by their ID, from whichever list has them.
   find = async (ids: readonly string[]): Promise<PublicBook[]> => (await this.questions.ask('find', ids)).map(toPublicBook);
@@ -785,6 +842,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   followCommunity = (address: string, limit = 8) => this.following.followCommunity(address, limit);
 
   close(): void {
+    this.closed = true;
     clearInterval(this.checks);
     this.disconnect();
     this.questions.stop();

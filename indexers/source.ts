@@ -10,12 +10,14 @@ import { importArxivAtom, importOpenAlex } from '../catalogue/importers/openalex
 import { importOpds } from '../catalogue/importers/opds.ts';
 import { title as cleanTitle } from '../catalogue/text.ts';
 import { btihIn, openTorrent } from '../src/lib/torrent.ts';
-import type { Bytes } from '../src/lib/torrent.ts';
+import { isFeed, readItems } from './feed.ts';
+import type { AskAround, Feed } from './feed.ts';
 import { booksIn } from './files.ts';
-import { sha256 } from './post.ts';
+import { readUpTo, sha256 } from './post.ts';
 
-// `torrent` names the file that the Mac app made for a folder of the reader's own books.
-export type Found = { books: Book[]; skipped: number; name: string; torrent?: string };
+// `torrent` names the file that the Mac app made for a folder of the reader's own books. A source from an RSS feed
+// keeps up with it, and `waiting` is how many of its torrents nobody could open yet.
+export type Found = { books: Book[]; skipped: number; name: string; torrent?: string; feed?: Feed; waiting?: number };
 type InspectedCollection =
   | { kind: 'collection'; baseUrl: string; collection: CollectionManifest }
   | { kind: 'manifest'; baseUrl: string; name: string; about: string; count: number; sha256: string };
@@ -24,10 +26,12 @@ export type Opened =
   | ({ kind: 'books' } & Found)
   // One book. Its title is for the reader to say.
   | { kind: 'file'; url: string; format: Format; name: string }
-  | { kind: 'error'; reason: 'address' | 'magnet' | 'nobody' | 'blocked' | 'missing' | 'empty' | 'size' };
+  | { kind: 'error'; reason: 'address' | 'magnet' | 'nobody' | 'feed' | 'blocked' | 'missing' | 'empty' | 'size' };
 
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_NAME = 60;
+// How long somebody looks at a progress bar before the app shows what it has from a feed. The rest follows later.
+const PATIENCE = 45_000;
 // As a person would write it. A name can have a % that means nothing else.
 const decoded = (path: string) => {
   try {
@@ -74,26 +78,6 @@ export async function booksInFile(path: string, data: Uint8Array<ArrayBuffer>, b
   }
 }
 
-// A site doesn’t always say how much it sends, so this counts. Beyond the limit there is no answer.
-export async function readUpTo(reply: Response, limit: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  const reader = reply.body?.getReader();
-  const pieces: Uint8Array<ArrayBuffer>[] = [];
-  let bytes = 0;
-  while (reader) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytes += value.length;
-    if (bytes > limit) {
-      await reader.cancel();
-      return undefined;
-    }
-    pieces.push(value);
-  }
-  return new Uint8Array(await new Blob(pieces).arrayBuffer());
-}
-
-// Asks the people who share a torrent which files are in it.
-export type AskAround = (btih: string) => Promise<Bytes>;
 async function openMagnet(link: string, ask?: AskAround): Promise<Opened> {
   const btih = btihIn(link);
   if (!btih) return { kind: 'error', reason: 'magnet' };
@@ -104,10 +88,10 @@ async function openMagnet(link: string, ask?: AskAround): Promise<Opened> {
   return found.books.length ? { kind: 'books', ...found } : { kind: 'error', reason: 'empty' };
 }
 export async function openLink(typed: string, fetcher: typeof fetch, ask?: AskAround): Promise<Opened> {
-  const text = typed.trim();
-  if (/^magnet:/i.test(text)) return openMagnet(text, ask);
+  const link = typed.trim();
+  if (/^magnet:/i.test(link)) return openMagnet(link, ask);
   // “example.org:8443” names a port and no scheme.
-  const address = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(text) ? text : 'https://' + text;
+  const address = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(link) ? link : 'https://' + link;
   if (!isOpenUrl(address) || !new URL(address).hostname.includes('.')) return { kind: 'error', reason: 'address' };
   const { pathname } = new URL(address);
   const path = decoded(pathname);
@@ -143,6 +127,13 @@ export async function openLink(typed: string, fetcher: typeof fetch, ask?: AskAr
   const data = await readUpTo(reply, MAX_BYTES).catch(() => 'cut' as const);
   if (!data) return { kind: 'error', reason: 'size' };
   if (data === 'cut') return { kind: 'error', reason: 'blocked' };
+  const text = new TextDecoder().decode(data);
+  if (isFeed(text)) {
+    const { name, books, skipped, seen, waiting } = await readItems(text, reply.url || address, { fetch: fetcher, ask }, new Set(), PATIENCE);
+    if (!books.length) return { kind: 'error', reason: waiting ? 'feed' : 'empty' };
+    const feed = { url: address, seen, at: Date.now() };
+    return { kind: 'books', books, skipped, name: name.slice(0, MAX_NAME).trim() || new URL(address).hostname, feed, waiting };
+  }
   const found = await booksInFile(pathname === '/' ? new URL(address).hostname + '.' : path, data, reply.url || address);
   return found.books.length ? { kind: 'books', ...found, name: found.name || new URL(address).hostname } : { kind: 'error', reason: 'empty' };
 }

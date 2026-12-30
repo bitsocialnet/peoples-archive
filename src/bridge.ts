@@ -146,6 +146,8 @@ export type ListInfo = {
   directUrl?: string;
   // Made here, from a file or a link. Nobody else has it.
   local?: true;
+  // The RSS feed that it keeps up with, and when the app last read that.
+  feed?: { url: string; at: number };
   from?: { community: string; title: string; author: string; post: string; timestamp: number; sha256: string; at: string[] };
 };
 // A list that comes with the app, and that the reader doesn't use.
