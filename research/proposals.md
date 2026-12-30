@@ -86,7 +86,7 @@ On December 27, 2026, on a copy of MintPass at `38181a4`, on chains that existed
 
 1. Complete legal review (`CPASS` proceeds go to Tom and Rinse's existing Safe).
 2. Confirm final `CPASS` pricing/plans and merge the entry into [`bitsocialnet/mintpass`](https://github.com/bitsocialnet/mintpass) (`deploy/config.ts`), but only after 5chan Pass and Seedit Gold are deployed: their runbook checks the checksum of that file.
-3. Deploy the MintPass contract (first on Sepolia, then mainnet) and set its deployed address & chain ID in `CURATOR_PASS` (`directories/shipped.ts`), which puts the pass on sale. Until then, testers can name any contract under **Forum → Curator Pass → Technical settings**.
+3. Deploy the MintPass contract (first on Sepolia, then mainnet) and set the mainnet address in `CURATOR_PASS` (`directories/shipped.ts`), which puts the pass on sale. The Sepolia contract doesn't go there: testers name its address, chain ID 11155111 and a Sepolia server (RPC) under **Forum → Curator Pass → Technical settings**.
 4. Buy one real pass on the deployed site and vote with it.
 
 One thing to know before choosing: a pass ties a public vote to a wallet address, and everything that wallet has done is public too. The app suggests using a separate wallet.

@@ -79,7 +79,14 @@ await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 
 // The wallet. It starts on another network, as many do.
-const wallet = { account: reader, connected: false, chain: 10, answer: 'yes' as 'yes' | 'no', paid: 0, signed: [] as { typed: TypedDataDefinition; signature: Hex }[] };
+const wallet = {
+  account: reader,
+  connected: false,
+  chain: 10,
+  answer: 'yes' as 'yes' | 'no' | 'later',
+  paid: 0,
+  signed: [] as { typed: TypedDataDefinition; signature: Hex }[],
+};
 async function answer(method: string, params: unknown[]): Promise<unknown> {
   if (method === 'eth_accounts') return wallet.connected ? [wallet.account.address] : [];
   if (method === 'eth_chainId') return '0x' + wallet.chain.toString(16);
@@ -93,6 +100,8 @@ async function answer(method: string, params: unknown[]): Promise<unknown> {
     return null;
   }
   assert.equal(wallet.chain, 1, method + ' on another network');
+  // The reader leaves the wallet's window open.
+  if (wallet.answer === 'later') return new Promise(() => {});
   if (method === 'eth_signTypedData_v4') {
     const typed = JSON.parse(params[1] as string) as TypedDataDefinition;
     const signature = await wallet.account.signTypedData(typed);
@@ -202,14 +211,28 @@ await says(`Its pass is good until ${day(first)}.`);
 await shot('bought');
 
 // Three more, with a payment that the network is slow to take. A reload doesn't offer to pay again.
+// Another tab that was open before the payment finds out when it is asked to pay too.
+const second = await context.newPage();
+await second.goto(site + '#forum/pass');
+await second.getByRole('button', { name: 'Donate $30 and add one year' }).waitFor();
 await control.setAutomine(false);
 await page.getByRole('radio', { name: /Three years/ }).check();
 await press('Donate $60 and add three years');
 await says('Your payment is on its way.');
 await shot('on-its-way');
+await second.getByRole('button', { name: 'Donate $30 and add one year' }).click();
+await second.getByText('Your payment hasn’t arrived yet.').waitFor();
+await second.close();
 await page.reload();
 await says('Your payment hasn’t arrived yet.');
 assert.equal(await page.locator('.pass-buy .primary').count(), 0);
+// Sped up in the wallet, it goes on under another name.
+const [{ hash: slow }] = Object.values((await control.getTxpoolContent()).pending).flatMap((sent) => Object.values(sent));
+const { nonce, to, input, value, maxFeePerGas } = await node.getTransaction({ hash: slow });
+const fee = maxFeePerGas! * 2n;
+await maker.sendTransaction({ nonce, to, data: input, value, gas: 300_000n, maxFeePerGas: fee, maxPriorityFeePerGas: fee });
+await press('Look again');
+await says('The network doesn’t know this payment.');
 await control.mine({ blocks: 1 });
 await control.setAutomine(true);
 await press('Look again');
@@ -231,20 +254,41 @@ assert.ok(JSON.stringify(typed.message).includes(key));
 await shot('voted');
 await page.locator('#modal button[aria-label="Close"]').click();
 
+// A payment that ends after the reader has gone on to another account leaves that one's own alone.
+const rich = privateKeyToAccount('0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a');
+const tell = (address: string) => page.evaluate((to) => (globalThis as unknown as { tellWallet: (accounts: string[]) => void }).tellWallet([to]), address);
+await control.setAutomine(false);
+await press('Donate $30 and add one year');
+await says('Your payment is on its way.');
+wallet.account = rich;
+wallet.answer = 'later';
+await tell(rich.address);
+await press('Donate $30 and get the pass');
+const asking = page.getByRole('button', { name: 'Confirm in your wallet…' });
+await asking.waitFor();
+await control.mine({ blocks: 1 });
+await control.setAutomine(true);
+await page.waitForFunction(() => !Object.keys(localStorage).some((key) => key.startsWith('pass-payment:')));
+assert.ok(await asking.isDisabled(), 'The end of one payment let the reader start another one twice');
+assert.equal(await page.locator('.pass-buy .verified-line').count(), 0);
+wallet.answer = 'yes';
+wallet.account = reader;
+await tell(reader.address);
+await says(reader.address);
+
 // Another account of the same wallet, without a pass and without money. The page hears of it only when it
 // asks, and pays nothing until the reader has seen it.
 wallet.account = poor;
 await press('Donate $30 and add one year');
 await says(/Your wallet uses another account now/);
 await says(poor.address);
-const tell = (address: string) => page.evaluate((to) => (globalThis as unknown as { tellWallet: (accounts: string[]) => void }).tellWallet([to]), address);
 await tell(reader.address);
 await says(reader.address);
 await tell(poor.address);
 await says(poor.address);
 await press('Donate $30 and get the pass');
 await says(/There isn’t enough ETH in this wallet/);
-assert.equal(wallet.paid, 2);
+assert.equal(wallet.paid, 3);
 await page.locator('.pass-page').getByRole('button', { name: 'Vote', exact: true }).first().click();
 await page.getByLabel('Its key').fill(key);
 await page.locator('#modal button.primary').click();

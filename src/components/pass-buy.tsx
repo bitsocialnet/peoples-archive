@@ -53,14 +53,17 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
   const [now] = useState(Date.now);
   const { chainId } = pass;
   const eth = walletHere();
-  // Answers about a wallet that the reader has switched away from don’t count any more.
   const current = useRef<Address>(undefined);
+  // Counts what the reader starts. Only the latest may change what the page says, because an earlier payment, or one
+  // of an account that the reader has switched away from, can end at any time.
+  const run = useRef(0);
 
   const load = () => void tools.readOffer(pass).then(setOffer, () => setOffer('failed'));
   const switchTo = async (address: Address | undefined) => {
     // Wallets also announce the account that they have just handed over.
     if (address && address === current.current) return;
     current.current = address;
+    const mine = ++run.current;
     setDoing('');
     setWallet(address);
     setUntil(undefined);
@@ -71,17 +74,18 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
     if (!address) return;
     // What the contract says can be read again later, so a failed answer only hides the line about it.
     void tools.readUntil(pass, address).then(
-      (seconds) => current.current === address && setUntil(seconds),
+      // It can arrive after a purchase, which only ever adds time.
+      (seconds) => current.current === address && setUntil((known = 0) => Math.max(known, seconds)),
       () => {},
     );
-    if (earlier) await settle(address, earlier, tools.look);
+    if (earlier) await settle(mine, address, earlier, tools.look);
   };
-  const settle = async (address: Address, payment: Sent, ask: Tools['look']) => {
+  const settle = async (mine: number, address: Address, payment: Sent, ask: Tools['look']) => {
     setDoing('waiting');
     const result = await ask(pass, address, payment);
     const isOver = result.is !== 'waiting' && result.is !== 'unknown';
-    if (isOver) tools.rememberSent(pass, address, undefined);
-    if (current.current !== address) return;
+    if (isOver) tools.forgetSent(pass, address, payment);
+    if (run.current !== mine) return;
     setDoing('');
     setOutcome(result);
     if (!isOver) return;
@@ -106,6 +110,7 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!eth || doing) return;
+    const mine = ++run.current;
     setProblem('');
     setOutcome(undefined);
     try {
@@ -114,22 +119,30 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
         await switchTo(await tools.connect(eth, true));
         return;
       }
+      // Another tab may have paid in the meantime.
+      const earlier = tools.sentBefore(pass, wallet);
+      if (earlier) {
+        setSent(earlier);
+        await settle(mine, wallet, earlier, tools.look);
+        return;
+      }
       setDoing('paying');
       const payment = await tools.buy(pass, eth, wallet, plan);
       tools.rememberSent(pass, wallet, payment);
-      if (current.current !== wallet) return;
+      if (run.current !== mine) return;
       setSent(payment);
-      await settle(wallet, payment, tools.wait);
+      await settle(mine, wallet, payment, tools.wait);
     } catch (error) {
       // The page moves on to the wallet's new account first, which also clears what it said about the old one.
-      if (tools.problemOf(error) === 'switched')
+      const isSwitched = tools.problemOf(error) === 'switched';
+      if (isSwitched)
         await tools
           .connect(eth, false)
           .then(switchTo)
           .catch(() => {});
-      failed(error);
+      if (isSwitched || run.current === mine) failed(error);
     } finally {
-      setDoing('');
+      if (run.current === mine) setDoing('');
     }
   };
 
@@ -162,7 +175,7 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
     <form className='pass-buy' onSubmit={(event) => void submit(event)}>
       {chainId !== 1 && (
         <p className='fit' data-kind='unknown'>
-          This is {pass.chainName}, a network for tests. A pass from here doesn’t count in the app that others use.
+          This pass is on {pass.chainName}, not on Ethereum. It doesn’t count in the app that others use.
         </p>
       )}
       {!isOurs && (
@@ -222,7 +235,7 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
           </p>
           {!doing && (
             <div className='inline-tools'>
-              <button type='button' className='secondary' onClick={() => wallet && void settle(wallet, sent, tools.look)}>
+              <button type='button' className='secondary' onClick={() => wallet && void settle(++run.current, wallet, sent, tools.look)}>
                 Look again
               </button>
               {outcome?.is === 'unknown' && (
@@ -230,7 +243,7 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
                   type='button'
                   className='quiet'
                   onClick={() => {
-                    if (wallet) tools.rememberSent(pass, wallet, undefined);
+                    if (wallet) tools.forgetSent(pass, wallet, sent);
                     setSent(undefined);
                     setOutcome(undefined);
                   }}
@@ -246,8 +259,8 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
         <p className='error' role='alert'>
           {problem ||
             (outcome?.is === 'cancelled'
-              ? 'You cancelled the payment in your wallet, so there is no pass.'
-              : 'The network refused the payment, so there is no pass. Only its fee is gone.')}
+              ? 'The payment was cancelled in your wallet, so no time was added.'
+              : 'The network refused the payment, so no time was added. Only its fee is gone.')}
         </p>
       )}
       <p className='hint'>

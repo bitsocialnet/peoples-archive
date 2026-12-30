@@ -283,9 +283,12 @@ export class DirectoryRegistry {
   // Without a contract, the pass is the one that comes with the app, on its own chain. A server for another chain can't read it.
   private usePass(contract: string, chainId: unknown, rpcUrl?: string): void {
     const chain = typeof chainId === 'number' && Number.isSafeInteger(chainId) && chainId > 0 ? chainId : this.pass.chainId;
+    const before = { chainId: this.passChainId, rpcUrl: this.passRpcUrl };
     this.passContract = contract || this.pass.contract;
     this.passChainId = this.isCustomPass ? chain : this.pass.chainId;
-    this.passRpcUrl = (chain === this.passChainId && rpcUrl) || this.pass.rpcUrl;
+    // Only the app's own chain has a server to go back to.
+    const usual = this.passChainId !== this.pass.chainId && this.passChainId === before.chainId ? before.rpcUrl : this.pass.rpcUrl;
+    this.passRpcUrl = (chain === this.passChainId && rpcUrl) || usual;
   }
 
   setPassConfig(config: { contract: string; chainId?: number; rpcUrl?: string }): boolean {

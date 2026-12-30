@@ -79,8 +79,8 @@ const abi = [
 export type Shop = { contract: string; chainId: number; rpcUrl: string };
 export type Plan = { id: number; seconds: number; usd: number; wei: bigint };
 export type Offer = { plans: Plan[]; payout: Address };
-// A payment that the wallet has sent. `before` is when the wallet's pass ended just before it, or 0.
-export type Sent = { hash: Hex; before: number };
+// A payment that the wallet has sent, and the last block before it.
+export type Sent = { hash: Hex; block: number };
 export type Outcome =
   | { is: 'bought'; until: number }
   // It may still arrive, so nobody should pay again.
@@ -116,6 +116,7 @@ export async function readOffer(shop: Shop): Promise<Offer> {
   const reader = readerOf(shop);
   const contract = contractOf(shop);
   const [plans, payout] = await Promise.all([reader.readContract({ ...contract, functionName: 'plans' }), reader.readContract({ ...contract, functionName: 'payout' })]);
+  if (!plans.length) throw Error('This contract sells nothing');
   const prices = await Promise.all(plans.map((_, id) => reader.readContract({ ...contract, functionName: 'quote', args: [BigInt(id)] })));
   return { payout, plans: plans.map(({ duration, priceUsdCents }, id) => ({ id, seconds: Number(duration), usd: Number(priceUsdCents) / 100, wei: prices[id] })) };
 }
@@ -158,7 +159,7 @@ export async function buy(shop: Shop, wallet: EIP1193Provider, holder: Address, 
   const reader = readerOf(shop);
   const contract = contractOf(shop);
   // The price on the page can be minutes old by now.
-  const [price, before] = await Promise.all([reader.readContract({ ...contract, functionName: 'quote', args: [BigInt(plan)] }), readUntil(shop, holder)]);
+  const [price, block] = await Promise.all([reader.readContract({ ...contract, functionName: 'quote', args: [BigInt(plan)] }), reader.getBlockNumber()]);
   const purchase = {
     ...contract,
     account: holder,
@@ -170,7 +171,7 @@ export async function buy(shop: Shop, wallet: EIP1193Provider, holder: Address, 
   // A payment that the contract would refuse still costs its fee, so it never gets to the wallet.
   await reader.simulateContract(purchase);
   try {
-    return { hash: await createWalletClient({ chain: chainOf(shop).chain, transport: custom(wallet) }).writeContract(purchase), before };
+    return { hash: await createWalletClient({ chain: chainOf(shop).chain, transport: custom(wallet) }).writeContract(purchase), block: Number(block) };
   } catch (error) {
     throw problemOf(error) === 'other' ? new Unsure(reasonOf(error)) : error;
   }
@@ -185,7 +186,7 @@ function outcomeOf({ status, logs }: TransactionReceipt, { contract }: Shop, hol
   return bought ? { is: 'bought', until: Number(bought.args.expiresAt) } : { is: 'cancelled' };
 }
 // What became of a payment, as far as anybody can say now.
-export async function look(shop: Shop, holder: Address, { hash, before }: Sent): Promise<Outcome> {
+export async function look(shop: Shop, holder: Address, { hash, block }: Sent): Promise<Outcome> {
   const reader = readerOf(shop);
   try {
     const { blockNumber } = await reader.getTransaction({ hash });
@@ -193,10 +194,26 @@ export async function look(shop: Shop, holder: Address, { hash, before }: Sent):
   } catch (error) {
     if (!(error instanceof TransactionNotFoundError)) return { is: 'waiting' };
   }
-  // Sped up in the wallet, it arrives under another name. A pass that ends later than before says that it did.
-  const until = await readUntil(shop, holder).catch(() => undefined);
-  if (until === undefined) return { is: 'waiting' };
-  return until > before ? { is: 'bought', until } : { is: 'unknown' };
+  // Sped up in the wallet, it arrives under another name, so look for a purchase that this wallet paid for since.
+  // Anybody can add time to a pass, so a later end alone says nothing. Servers refuse to search many blocks at
+  // once, and these are more than a day.
+  const from = BigInt(block) + 1n;
+  try {
+    const latest = await reader.getBlockNumber();
+    if (latest < from) return { is: 'unknown' };
+    const last = from + 9_998n;
+    const bought = await reader.getContractEvents({
+      ...contractOf(shop),
+      eventName: 'Purchased',
+      args: { payer: holder, to: holder },
+      fromBlock: from,
+      toBlock: latest < last ? latest : last,
+      strict: true,
+    });
+    return bought.length ? { is: 'bought', until: Number(bought[bought.length - 1].args.expiresAt) } : { is: 'unknown' };
+  } catch {
+    return { is: 'waiting' };
+  }
 }
 export async function wait(shop: Shop, holder: Address, sent: Sent, timeout = 180_000): Promise<Outcome> {
   try {
@@ -228,17 +245,20 @@ export const reasonOf = (error: unknown): string =>
 const keyOf = ({ chainId, contract }: Shop, holder: Address) => `pass-payment:${chainId}:${contract}:${holder}`.toLowerCase();
 export function sentBefore(shop: Shop, holder: Address): Sent | undefined {
   try {
-    const { hash, before } = JSON.parse(localStorage.getItem(keyOf(shop, holder)) ?? '{}') as Partial<Sent>;
-    return hash && /^0x[0-9a-f]{64}$/i.test(hash) && typeof before === 'number' ? { hash, before } : undefined;
+    const { hash, block } = JSON.parse(localStorage.getItem(keyOf(shop, holder)) ?? '{}') as Partial<Sent>;
+    return hash && /^0x[0-9a-f]{64}$/i.test(hash) && Number.isSafeInteger(block) ? { hash, block: block! } : undefined;
   } catch {
     return undefined;
   }
 }
-export function rememberSent(shop: Shop, holder: Address, sent: Sent | undefined): void {
+export function rememberSent(shop: Shop, holder: Address, sent: Sent): void {
   try {
-    if (sent) localStorage.setItem(keyOf(shop, holder), JSON.stringify(sent));
-    else localStorage.removeItem(keyOf(shop, holder));
+    localStorage.setItem(keyOf(shop, holder), JSON.stringify(sent));
   } catch {
     // Full or blocked. The page still knows, for as long as it is open.
   }
+}
+// Only this payment: a newer one may have taken its place.
+export function forgetSent(shop: Shop, holder: Address, { hash }: Sent): void {
+  if (sentBefore(shop, holder)?.hash === hash) localStorage.removeItem(keyOf(shop, holder));
 }
