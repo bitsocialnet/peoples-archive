@@ -89,7 +89,7 @@ export type Outcome =
   | { is: 'unknown' }
   | { is: 'cancelled' }
   | { is: 'failed' };
-export type Problem = 'declined' | 'funds' | 'limit' | 'price' | 'switched' | 'busy' | 'unsure' | 'other';
+export type Problem = 'declined' | 'funds' | 'limit' | 'price' | 'switched' | 'busy' | 'unsafe' | 'unsure' | 'other';
 
 const explorers: Record<number, string> = { 1: 'https://etherscan.io', 11155111: 'https://sepolia.etherscan.io' };
 export const explorerLink = (chainId: number, kind: 'tx' | 'address', value: string): string => (explorers[chainId] ? `${explorers[chainId]}/${kind}/${value}` : '');
@@ -230,6 +230,7 @@ export function problemOf(error: unknown): Problem {
   if (error instanceof Switched) return 'switched';
   if (error instanceof Unsure) return 'unsure';
   if (error instanceof Busy) return 'busy';
+  if (error instanceof Unsafe) return 'unsafe';
   for (let at = error as { code?: unknown; cause?: unknown } | undefined, depth = 0; at && depth < 8; at = at.cause as typeof at, depth++)
     if (at.code === 4001) return 'declined';
   if (!(error instanceof BaseError)) return 'other';
@@ -261,10 +262,12 @@ export function rememberSent(shop: Shop, holder: Address, sent: Sent): void {
   }
 }
 class Busy extends Error {}
+class Unsafe extends Error {}
 // The wallet is asked for one payment at a time, whichever tab asks. The browser lets go when a tab closes.
+// Browsers only do this for pages that nobody can change on the way, and no other page should take money.
 export async function inTurn<T>(shop: Shop, holder: Address, pay: () => Promise<T>): Promise<T> {
   const { locks } = navigator as { locks?: LockManager };
-  if (!locks) return pay();
+  if (!locks) throw new Unsafe();
   return (await locks.request(keyOf(shop, holder), { ifAvailable: true }, (lock) => {
     if (!lock) throw new Busy();
     return pay();

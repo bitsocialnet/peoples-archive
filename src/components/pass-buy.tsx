@@ -22,6 +22,7 @@ const problems: Record<ReturnType<Tools['problemOf']>, string> = {
   price: 'The price of ETH isn’t available right now, so nothing was paid. Try again later.',
   switched: 'Your wallet uses another account now. Check the address above, then try again. Nothing was paid.',
   busy: 'Your wallet is being asked for this payment already, here or in another tab. Answer it there first.',
+  unsafe: 'You can’t pay safely on this page. Open the app at an address that starts with https, in an up-to-date browser. Nothing was paid.',
   unsure: 'Your wallet didn’t say whether it paid. Look there before you try again.',
   other: 'That didn’t work, and nothing was paid.',
 };

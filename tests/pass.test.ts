@@ -152,6 +152,22 @@ test('the wallet is asked for one payment at a time', async () => {
   assert.equal(await inTurn(shop, holder, async () => 'later'), 'later');
 });
 
+test('a page where tabs can’t take turns never asks the wallet to pay', async () => {
+  const usual = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
+  let asked = 0;
+  // Browsers leave the locks out on http pages.
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+  try {
+    await assert.rejects(
+      inTurn(shop, holder, async () => asked++),
+      (error) => problemOf(error) === 'unsafe',
+    );
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', usual);
+  }
+  assert.equal(asked, 0);
+});
+
 test('a contract without anything to sell is an error, not an empty form', async () => {
   chain({});
   await assert.rejects(readOffer(shop), /sells nothing/);
