@@ -202,6 +202,22 @@ def params_for(folder, trackers, share=False):
     return params
 
 
+class LookAround:
+    """Finds people without a tracker. libtorrent looks once, as soon as it gets a torrent, but it has not joined the
+    network by then, and it only looks again after a quarter of an hour."""
+    def __init__(self, handle):
+        self.handle, self.wait = handle, 2
+        self.next = time.monotonic() + self.wait
+
+    def again(self, peers):
+        now = time.monotonic()
+        if now < self.next or (peers and self.wait > 30):
+            return
+        self.handle.force_dht_announce()
+        self.wait = min(self.wait * 2, 60)
+        self.next = now + self.wait
+
+
 def find_metadata(book, folder, archive, stop, public, trackers, peers=()):
     """The torrent's file list, from the archive or from a reader who has it."""
     saved = folder / "metadata.torrent"
@@ -228,6 +244,7 @@ def find_metadata(book, folder, archive, stop, public, trackers, peers=()):
     handle = ses.add_torrent(params)
     for peer in peers:
         handle.connect_peer(peer)
+    around = LookAround(handle)
     expires = time.monotonic() + PATIENCE
     problem = None
     try:
@@ -247,7 +264,9 @@ def find_metadata(book, folder, archive, stop, public, trackers, peers=()):
             if "error" in answer:
                 problem = answer.pop("error")
                 expires = min(expires, time.monotonic() + GRACE)
-            if handle.status().has_metadata:
+            status = handle.status()
+            around.again(status.num_peers)
+            if status.has_metadata:
                 info = handle.torrent_file()
                 raw = lt.bencode({b"info": lt.bdecode(info.info_section())})
                 info = parse(raw, book)
@@ -452,6 +471,7 @@ def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, tracke
     wanted = list(range(offset // info.piece_length(), (offset + size - 1) // info.piece_length() + 1))
     checking = (lt.torrent_status.checking_files, lt.torrent_status.checking_resume_data)
     filler = None
+    around = LookAround(handle)
     started = moved = shown = time.monotonic()
     done = -1
     try:
@@ -469,6 +489,7 @@ def fetch(book, kind, folder, stop, emit=emit, archive=None, public=True, tracke
                 moved = started = now
                 time.sleep(.05)
                 continue
+            around.again(status.num_peers)
             have = max(status.total_wanted_done, filler.bytes if filler else 0)
             if have != done:
                 done, moved = have, now
@@ -510,6 +531,7 @@ def share(book, files, folder, stop, emit=emit, public=True, trackers=TRACKERS):
     params.ti = info
     handle = ses.add_torrent(params)
     handle.prioritize_files([4 if i in chosen else 0 for i in range(info.num_files())])
+    around = LookAround(handle)
     ready = shown = 0
     try:
         while not stop.is_set():
@@ -520,6 +542,7 @@ def share(book, files, folder, stop, emit=emit, public=True, trackers=TRACKERS):
             if not ready and status.is_finished:
                 ready = ses.listen_port()
                 emit("seeding", port=ready)
+            around.again(status.num_peers)
             now = time.monotonic()
             if ready and now - shown > 1:
                 shown = now
