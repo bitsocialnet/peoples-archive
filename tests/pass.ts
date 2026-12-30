@@ -241,8 +241,12 @@ const [{ hash: slow }] = Object.values((await control.getTxpoolContent()).pendin
 const { nonce, to, input, value, maxFeePerGas } = await node.getTransaction({ hash: slow });
 const fee = maxFeePerGas! * 2n;
 await maker.sendTransaction({ nonce, to, data: input, value, gas: 300_000n, maxFeePerGas: fee, maxPriorityFeePerGas: fee });
+// A server that refuses to search for it leaves a way out.
+await page.route('**/*', (route) => (route.request().postData()?.includes('eth_getLogs') ? route.abort() : route.fallback()));
 await press('Look again');
 await says('The network doesn’t know this payment.');
+await page.getByRole('button', { name: 'Start again' }).waitFor();
+await page.unroute('**/*');
 await control.mine({ blocks: 1 });
 await control.setAutomine(true);
 await press('Look again');

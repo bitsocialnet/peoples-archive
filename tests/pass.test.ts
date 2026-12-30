@@ -204,8 +204,9 @@ test('a payment is bought, on its way, cancelled, refused or unknown', async () 
   const all = chain({ latest: 25_000 });
   assert.deepEqual(await look(shop, holder, sent), { is: 'unknown' });
   assert.deepEqual(all.at(-1), [20_003, 25_000]);
+  // A server that never searches must not keep the reader waiting for good.
   chain({ search: 'down' });
-  assert.deepEqual(await look(shop, holder, sent), { is: 'waiting' });
+  assert.deepEqual(await look(shop, holder, sent), { is: 'unknown' });
   // A server that is down doesn't make a payment unknown.
   chain({ sent: 'down', until: 100 });
   assert.deepEqual(await look(shop, holder, sent), { is: 'waiting' });

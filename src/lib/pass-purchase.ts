@@ -85,7 +85,7 @@ export type Outcome =
   | { is: 'bought'; until: number }
   // It may still arrive, so nobody should pay again.
   | { is: 'waiting' }
-  // The network doesn't know it: dropped, or replaced by another one in the wallet.
+  // The network doesn't know it: dropped, or replaced by another one in the wallet. Only the wallet can tell.
   | { is: 'unknown' }
   | { is: 'cancelled' }
   | { is: 'failed' };
@@ -211,10 +211,10 @@ export async function look(shop: Shop, holder: Address, { hash, block }: Sent): 
       });
       if (bought.length) return { is: 'bought', until: Number(bought[bought.length - 1].args.expiresAt) };
     }
-    return { is: 'unknown' };
   } catch {
-    return { is: 'waiting' };
+    // Some servers never search this far. Waiting for them would keep the reader here for good.
   }
+  return { is: 'unknown' };
 }
 export async function wait(shop: Shop, holder: Address, sent: Sent, timeout = 180_000): Promise<Outcome> {
   try {

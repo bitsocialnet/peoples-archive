@@ -230,7 +230,7 @@ function Counter({ tools, pass }: { tools: Tools; pass: Pass }) {
             {doing
               ? 'This usually takes less than a minute.'
               : outcome?.is === 'unknown'
-                ? 'It may still be on its way. Start again only if your wallet says that it was cancelled or never sent.'
+                ? 'Look in your wallet, because it may still be on its way. Start again only if it isn’t pending there.'
                 : 'It still can, so don’t pay again. Your wallet can say more.'}{' '}
             <Link to={tools.explorerLink(chainId, 'tx', sent.hash)}>{short(sent.hash)}</Link>
           </p>
