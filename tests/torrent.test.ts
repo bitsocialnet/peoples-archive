@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatNames as allFormats, isFormat } from '../catalogue/format.ts';
 import { looksRight, pickFormat, sizesIn } from '../src/lib/formats.ts';
-import { bare, fileOf, isShared, piecesOf, readTorrent } from '../src/lib/torrent.ts';
+import { bare, btihIn, fileOf, isShared, piecesOf, readTorrent } from '../src/lib/torrent.ts';
 import type { Bytes } from '../src/lib/torrent.ts';
 import { folder, item } from './fixture.ts';
 
@@ -25,6 +25,12 @@ test('refuses another torrent, a damaged one and one for another item', async ()
   await assert.rejects(readTorrent(new TextEncoder().encode('<html>'), book), /integrity/);
   await assert.rejects(readTorrent(bytes(raw), { ...book, id: 'another' }), /integrity/);
   await assert.rejects(readTorrent(new TextEncoder().encode('d4:infod5:filesld6:lengthi1e4:pathl2:..eee'), book), /integrity/);
+});
+test('finds the torrent ID in a magnet link, in either way of writing it', () => {
+  const id = '0123456789abcdef0123456789abcdef01234567';
+  assert.equal(btihIn(`magnet:?dn=A+book&xt=urn:btih:${id.toUpperCase()}&tr=udp://x`), id);
+  assert.equal(btihIn('magnet:?xt=urn:btih:AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH'), id);
+  for (const other of ['magnet:?dn=A', 'magnet:?xt=urn:btih:abc', 'magnet:?xt=urn:btmh:1220' + 'a'.repeat(64), 'hello']) assert.equal(btihIn(other), undefined);
 });
 test('knows which pieces also hold other files', async () => {
   const torrent = await readTorrent(bytes(raw), book);

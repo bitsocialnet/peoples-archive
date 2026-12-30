@@ -2744,6 +2744,59 @@ button.share:hover span {
     margin-top: 0;
   }
 }
+/* The reader’s own sources, and what others share */
+.collections-page > .forum-tabs {
+  margin: 0 0 22px;
+}
+/* What people share in communities */
+.shared {
+  .collection .tools {
+    margin: 0;
+  }
+  .collection .secondary {
+    margin: 0;
+  }
+  .added {
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+  }
+  .added .glyph {
+    width: 16px;
+    height: 16px;
+  }
+  > .hint {
+    margin-top: 22px;
+  }
+}
+/* The arrow and the number are one button */
+.upvote {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 28px;
+  padding: 2px 9px 2px 5px;
+  font: 600 14px/1.2 var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  .glyph {
+    width: 18px;
+    height: 18px;
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  &[aria-pressed='true'] {
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
 
 /* Profiles */
 .profile-page > header:not(.profile-head) {
@@ -4874,7 +4927,7 @@ fieldset.three:not(:has(> div)) {
 }
 .forum-competing,
 .forum-section-threads,
-.forum-shared-sources {
+.forum-community-view .shared {
   margin-top: 26px;
 }
 .topic-card.compact {
@@ -4902,34 +4955,6 @@ fieldset.three:not(:has(> div)) {
   .tools {
     gap: 6px 20px;
     margin-top: 4px;
-  }
-}
-.forum-shared-sources {
-  padding: 16px 18px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  ul {
-    display: grid;
-    gap: 10px;
-    margin-top: 8px;
-  }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 16px;
-    padding-top: 10px;
-    border-top: 1px solid var(--rule);
-  }
-  li:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-  small {
-    display: block;
-    color: var(--muted);
   }
 }
 .forum-latest-head {

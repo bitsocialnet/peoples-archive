@@ -199,9 +199,24 @@ with tempfile.TemporaryDirectory(prefix="pa-public-") as home:
     fails("integrity", home / "wrong", nemo, ok, "djvu", peers=peers, path="Comics/Little Nemo.djvu")
     fails("format", home / "absent", nemo, ok, "cbz", peers=peers, path="Comics/Other.cbz")
     fails("timeout", home / "alone", nemo, ok, "cbz", path=place)
+    # A magnet link has nothing but the ID. The file list comes from its owner.
+    link = {"id": comics_id, "btih": comics_id}
+    (home / "magnet").mkdir()
+    info, found = public.find_metadata(link, home / "magnet", None, Never(), False, [], peers)
+    assert found == "readers" and info.num_files() == 3
+    assert public.parse((home / "magnet" / "metadata.torrent").read_bytes(), link).name() == "Comics"
+    job = {"action": "look", "book": link, "files": {}, "trackers": ["wss://tracker.example"]}
+    assert public.check_job(job) == link
+    for wrong in (job | {"files": {"cbz": place}}, job | {"action": "fetch"}, job | {"book": {"id": comics_id, "btih": "x"}}):
+        try:
+            public.check_job(wrong)
+        except public.Failed:
+            continue
+        raise AssertionError("took a wrong job")
     assert ok.requests == asked
     seeding.seen = True
     owner.join(10)
+    print("Magnet link · the file list came from its owner")
     print("Somebody else's torrent · from its owner alone · archive never asked")
 
     # What each format starts with, and which of the archive's files is meant.

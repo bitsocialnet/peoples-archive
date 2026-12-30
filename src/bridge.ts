@@ -80,6 +80,8 @@ export type Message = {
   text: string;
   flair?: string;
   link?: string;
+  // In the thread of a post that shares a source.
+  source?: true;
   timestamp: number;
   // Written here, and what it still waits for.
   mine?: boolean;
@@ -150,6 +152,9 @@ export type ListInfo = {
 export type Suggestion = Pick<ListInfo, 'key' | 'name' | 'about' | 'count' | 'mixed'>;
 // A source that somebody shared in a community the reader follows, and that the reader hasn't seen before.
 export type NewSource = { key: string; name: string; about: string; count: number; author: string; timestamp: number; community: string; title: string };
+// A source in a community that the app has read, whether or not the reader follows it. `cid` is the post that shares it,
+// which people vote for and reply to. `voting` is whether the community takes votes.
+export type SharedSource = NewSource & { cid: string; alias: string; edited?: number; votes: number; voted: boolean; voting: boolean; replies: number };
 // All the lists that are on, taken together.
 export type CatalogueInfo = {
   count: number;
@@ -192,6 +197,7 @@ export type View = {
   catalogue: CatalogueInfo | null;
   suggestions: Suggestion[];
   news: NewSource[];
+  shared: SharedSource[];
   talk: Message[];
   // All forum topics and replies across followed communities (both general and file-linked).
   topics: Message[];
@@ -287,14 +293,18 @@ export type Identity = {
   saveEarlier: (key: string) => Promise<boolean>;
   dropEarlier: (key: string) => Promise<boolean>;
 };
-// Reading and writing about books. Only `say` and `takeBack` publish anything. When a community asks
+// Reading and writing about books. Only `say`, `takeBack` and `vote` publish anything. When a community asks
 // something first, `answer` goes on from there.
 export type Talking = {
   join: (community: string) => Promise<boolean>;
   leave: (community: string) => Promise<boolean>;
   listen: () => Promise<boolean>;
+  // Read these communities for what people share there, unless the app just did. Gives how many didn't answer.
+  discover: (communities: string[], again?: boolean) => Promise<number>;
   say: (draft: Draft) => Promise<Said>;
   takeBack: (cid: string) => Promise<Said>;
+  // For a source that somebody shared. Without `on`, it takes the reader's vote back.
+  vote: (cid: string, on: boolean) => Promise<Said>;
   answer: (answers: string[]) => Promise<Said>;
   giveUp: () => Promise<boolean>;
 };

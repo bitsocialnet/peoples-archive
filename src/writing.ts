@@ -21,7 +21,7 @@ const wentWrong = (said: { refused: string } | { reason: string }) =>
     ? `The community didn’t take it${said.refused ? `: “${said.refused}”` : '.'}`
     : (reasons[said.reason] ?? 'It wasn’t sent. Check your internet connection and try again.');
 
-type SendingContext = { surface: 'forum' | 'book' | 'share' | 'report'; kind: 'topic' | 'reply' | 'source' | 'report' };
+type SendingContext = { surface: 'forum' | 'book' | 'share' | 'report'; kind: 'topic' | 'reply' | 'source' | 'report' | 'vote' };
 let activeContext: SendingContext = { surface: 'forum', kind: 'topic' };
 
 async function follow(key: string, work: () => Promise<Said>, context: SendingContext = activeContext): Promise<void> {
@@ -59,6 +59,12 @@ export async function send(draft: Draft): Promise<void> {
   else await follow(draftKey(draft), () => bridge.say(draft), context);
 }
 export const takeBack = (cid: string): Promise<void> => follow(cid, () => bridge.takeBack(cid), { surface: app().route === 'forum' ? 'forum' : 'book', kind: 'reply' });
+export const voteKey = (cid: string): string => 'vote:' + cid;
+// Votes are signed too, so they need a name first.
+export async function vote(cid: string, on: boolean): Promise<void> {
+  if (!app().library?.me?.kept) commit({ dialog: { kind: 'me' } });
+  else await follow(voteKey(cid), () => bridge.vote(cid, on), { surface: 'share', kind: 'vote' });
+}
 export const reply = (answers: string[]): Promise<void> => follow(useWriting.getState().sending, () => bridge.answer(answers), activeContext);
 // Run any community publish action (continuing/publishing an indexer list or reporting a listing)
 // through the same challenge/answer dialog flow as messages.

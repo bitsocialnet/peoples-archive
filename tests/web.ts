@@ -215,6 +215,17 @@ async function formats() {
   writeFileSync(join(seed, 'metadata.torrent'), comics.torrent);
   const sharing = mac('share', nemo, 'comics', 'offline', ['cbz', 'pdf']);
   await sharing.until('seeding');
+  // Somebody who only has the magnet link learns from that worker which files are in it.
+  const { page: linked } = await reader('offline');
+  await linked.locator('#nav [data-value=sources]').click();
+  await linked.getByRole('button', { name: 'Add a source' }).click();
+  await linked.locator('#source-link').fill(`magnet:?xt=urn:btih:${nemo.btih}&dn=Comics&tr=udp%3A%2F%2Ftracker.example%3A1337`);
+  await linked.getByRole('button', { name: 'Look', exact: true }).click();
+  await linked.getByText('Asking the people who share it').waitFor();
+  await linked.locator('#modal .sample li', { hasText: 'Little Nemo' }).waitFor({ timeout: 45_000 });
+  await linked.screenshot({ path: join(screens, 'magnet.png') });
+  await linked.context().close();
+  console.log('Magnet link · its files came from the Mac app’s worker');
   await next.page.locator('#format').selectOption('epub');
   await next.page.locator('#count', { hasText: /^1 book$/ }).waitFor();
   await next.page.locator('#format').selectOption('');

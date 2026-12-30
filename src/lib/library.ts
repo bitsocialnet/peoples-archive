@@ -209,3 +209,6 @@ export function described(b: Book, size: (n: number) => string): string {
 }
 // Directories call a topic “/books/ - Books & Literature”. Readers only need its name.
 export const topicName = (title: string): string => title.replace(/^\/[^/]*\/\s*[-–:]?\s*/, '') || title;
+
+// Whether this post shares a source, and isn't a message.
+export const isShared = ({ shared, topics }: Library, cid: string): boolean => shared.some((s) => s.cid === cid) || topics.some((m) => m.cid === cid && !!m.source);

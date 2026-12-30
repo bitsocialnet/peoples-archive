@@ -57,11 +57,14 @@ Covers are links to archive.org's own pictures, like images on any website. None
 
 - **A link** to a list, a folder or a single file on any website.
 - **A file:** a `.torrent`, or a list as libraries publish it, such as OPDS, CSV or JSON. In the Mac app, also a folder of your own files.
+- **A magnet link.** The app asks the people who share it which files are in it. In a browser, only people whose program supports WebTorrent can answer.
 - **The address of a [Bitsocial](https://bitsocial.net) community,** to pick from the sources people share there.
 
 The files are in your search right away, each under its own kind. You need no name, no account and no permission, and nobody else sees what you add. You can turn off, reorder or remove every source, including the one that comes with the app.
 
 **New sources find you.** When somebody shares one in a community that you follow, it shows up under **Sources → New in your communities**, and you choose **Add** or **Hide**. The app never adds one by itself, so nobody can fill your search with spam.
+
+**Discover what others share.** **Sources → Discover** shows new and top sources from the communities in the Forum. Anyone with a name can vote for a good one, and write below any of them when something is wrong. An updated source keeps its votes and comments. The number comes from the community, so it is only as honest as whoever runs that community.
 
 **Share it with others** when you want to. That posts the source in a community under a name you make once. To do it from the command line, or for a very large list, follow the [guide for sharing a source](indexers/README.md).
 

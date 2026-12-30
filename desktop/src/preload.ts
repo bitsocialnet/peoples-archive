@@ -55,8 +55,10 @@ const talking: Talking = {
   join: (community) => call('join', community),
   leave: (community) => call('leave', community),
   listen: () => call('listen'),
+  discover: (communities, again) => call('discover', communities, again),
   say: (draft) => call('say', draft),
   takeBack: (cid) => call('take-back', cid),
+  vote: (cid, on) => call('vote', cid, on),
   answer: (answers) => call('answer', answers),
   giveUp: () => call('give-up'),
 };

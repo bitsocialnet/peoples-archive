@@ -4,7 +4,7 @@ import type { Asking, Community, Step } from '../indexers/network.ts';
 import type { Draft } from '../src/bridge.ts';
 import { bookAt, linkOf, subjectOf } from './about.ts';
 import { keyFile, newPrivateKey, publicKeyOf, readKeyFile } from './key.ts';
-import { messagesIn, topicsIn } from './messages.ts';
+import { messagesIn, sourceIn, topicsIn } from './messages.ts';
 import type { Comment } from './messages.ts';
 import { Talk } from './talk.ts';
 
@@ -99,6 +99,7 @@ function reader(steps: Step[], saved?: string) {
     standing: async () => 'removed',
     say: async (...post: unknown[]) => (calls.push(['say', ...post]), next()),
     takeBack: async (...post: unknown[]) => (calls.push(['takeBack', ...post]), next()),
+    vote: async (...post: unknown[]) => (calls.push(['vote', ...post]), next()),
     answer: async (answers: string[]) => (calls.push(['answer', answers]), next()),
     giveUp: async () => void calls.push(['giveUp']),
   } as unknown as Asking;
@@ -186,6 +187,35 @@ test('messages can be taken back, and those that a moderator removed go away', a
   assert.deepEqual(talk.view().talk, []);
   assert.equal(talk.leave('home'), true);
   assert.deepEqual(talk.view(), { rooms: [], talk: [], topics: [] });
+});
+
+test('people can write about a source, whose own post is not shown as it is', async () => {
+  const reply = comment('r1', { timestamp: 1100, content: 'The third map is a duplicate.' });
+  const post = comment('s1', { title: 'Maps: 3 files', content: '{"schema":"peoples-archive/index/2"}', replies: { pages: { new: { comments: [reply] } } } });
+  const thread = sourceIn(post, 'home', { name: 'Maps', about: 'Drawn by hand' }, 2000);
+  assert.deepEqual(thread.map((m) => [m.cid, m.title, m.text, m.source]), [['s1', 'Maps', 'Drawn by hand', true], ['r1', 'Maps', 'The third map is a duplicate.', true]]); // prettier-ignore
+  const { talk, calls } = reader([{ ...posted, cid: 'answer' }]);
+  talk.hear({ ...community(), topics: thread });
+  talk.join('home');
+  assert.ok('cid' in (await talk.say({ community: 'home', title: '', text: 'So is the first.', parent: 's1' })));
+  assert.deepEqual(calls[0][2], { text: 'So is the first.', parent: 's1', thread: 's1' });
+});
+
+test('a vote counts before the community has counted it, and can be taken back', async () => {
+  const done = { ...posted, cid: 's1' };
+  const { talk, calls, kept } = reader([done, { refused: 'No' }, done]);
+  assert.deepEqual(talk.votesFor('s1', 4), { voted: false, votes: 4 });
+  await talk.vote('home', 's1', true, 4);
+  assert.deepEqual(calls[0].slice(0, 4), ['vote', 'home', 's1', true]);
+  assert.deepEqual(talk.votesFor('s1', 4), { voted: true, votes: 5 });
+  // By now the community has counted it, and other people’s.
+  assert.deepEqual(talk.votesFor('s1', 9), { voted: true, votes: 9 });
+  assert.deepEqual(talk.votesFor('s1', 4, now + 3600), { voted: true, votes: 4 });
+  await talk.vote('home', 's1', false, 5);
+  assert.deepEqual(talk.votesFor('s1', 5).voted, true, 'it was refused');
+  await talk.vote('home', 's1', false, 5);
+  assert.deepEqual(talk.votesFor('s1', 5), { voted: false, votes: 4 });
+  assert.deepEqual(reader([], kept()).talk.votesFor('s1', 4), { voted: false, votes: 4 });
 });
 
 test('general forum topics support flairs, links, replies, and take-back without touching file-linked talk', async () => {

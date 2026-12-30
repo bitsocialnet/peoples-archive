@@ -3,7 +3,7 @@ import type { ComponentProps, FormEvent, MouseEvent, ReactNode } from 'react';
 import { go } from '../actions.ts';
 import { bytes, number } from '../lib/format.ts';
 import { formatNames } from '../lib/formats.ts';
-import { isBusy, isPublic, savedCopy } from '../lib/library.ts';
+import { isBusy, isPublic, isShared, savedCopy } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
 import { bridge, finish, formKey, useApp } from '../store.ts';
 import type { Dialog as Content } from '../store.ts';
@@ -246,7 +246,8 @@ function describe(content: Content, library: Library): { title: string; body: Re
   if (content.kind === 'drop-earlier') return { title: 'Delete this key?', body: <DropEarlier earlier={content.earlier} /> };
   if (content.kind === 'forget') return { title: 'Remove your key?', body: library.me && <Forget me={library.me} /> };
   if (content.kind === 'asked') return { title: 'One more step', body: <Questions key={JSON.stringify(content.asked)} asked={content.asked} /> };
-  if (content.kind === 'take-back') return { title: 'Delete your message?', body: <TakeBack cid={content.cid} /> };
+  if (content.kind === 'take-back')
+    return { title: isShared(library, content.cid) ? 'Take this source down?' : 'Delete your message?', body: <TakeBack cid={content.cid} /> };
   if (content.kind === 'drop') return { title: 'Remove this source?', body: <DropList list={content.list} /> };
   if (content.kind === 'share-collection')
     return { title: isAway(content.list) ? 'Bring this source back' : 'Share this source', body: <ShareCollection list={content.list} library={library} /> };

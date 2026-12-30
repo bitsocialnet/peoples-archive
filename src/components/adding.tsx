@@ -38,7 +38,8 @@ const problems: Record<
   timeout: 'This community didn’t answer. The person who runs it may be offline, so try again later.',
   worker: 'The app couldn’t connect. Check your internet connection and try again.',
   files: 'The app couldn’t open those. It has to read the files and, for a folder, save a small file next to it.',
-  magnet: 'Magnet links don’t say which files they hold. Get the .torrent file instead, and choose it here.',
+  magnet: 'The app can’t read that magnet link. Get the .torrent file instead, and choose it here.',
+  nobody: 'Nobody who has those files answered. Try again later, or get the .torrent file and choose it here.',
   blocked: 'That site can’t be read from here. It may be down, or not let apps read it. Open the link yourself, save the file, then choose it here.',
   missing: 'There is nothing at that link.',
   empty: 'Nothing was found there that the app can open. It can be a source, a .torrent file, or a link to one file.',
@@ -358,6 +359,7 @@ export function AddCollection({ address, library }: { address: string; library: 
   const [added, setAdded] = useState<Added>();
   const [problem, setProblem] = useState<keyof typeof problems | ''>('');
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const suggested = added ? [] : library.suggestions;
   useFinished({ kind: 'add-collection', address }, !!added);
@@ -375,6 +377,7 @@ export function AddCollection({ address, library }: { address: string; library: 
   const look = (typed: string) =>
     work(async () => {
       const community = communityIn(typed);
+      setAsking(/^magnet:/i.test(typed));
       if (!community) return bridge.open(typed);
       const found = await bridge.look(community);
       return 'reason' in found ? found : { kind: 'community', found };
@@ -450,8 +453,8 @@ export function AddCollection({ address, library }: { address: string; library: 
               spellCheck={false}
               autoCapitalize='none'
               autoComplete='off'
-              maxLength={600}
-              placeholder='A website, a file, or a community'
+              maxLength={8000}
+              placeholder='A website, a file, a magnet link, or a community'
               defaultValue={address}
             />
           </label>
@@ -495,6 +498,11 @@ export function AddCollection({ address, library }: { address: string; library: 
         </div>
       )}
       {busy && <progress aria-label='Looking' />}
+      {busy && asking && (
+        <p className='hint' role='status'>
+          {`Asking the people who share it which files are in it. This can take a minute.${mac ? '' : ' A browser reaches fewer of them than the Mac app.'}`}
+        </p>
+      )}
       {problem && <Problem>{problems[problem]}</Problem>}
       {!added && pending?.kind === 'community' && <Offers found={pending.found} library={library} onAdded={setAdded} />}
       {!added && pending && pending.kind !== 'community' && <Confirm found={pending} library={library} onAdded={setAdded} />}

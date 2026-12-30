@@ -17,7 +17,7 @@ import type { SavedFile } from '../bridge.ts';
 import { WEB_LIMIT, looksRight } from '../lib/formats.ts';
 import type { FileLists } from '../lib/formats.ts';
 import { addressServer } from '../lib/network.ts';
-import { bare, fileOf, isShared, pathIn, piecesOf, readTorrent, sha1 } from '../lib/torrent.ts';
+import { bare, fileOf, isShared, openTorrent, pathIn, piecesOf, readTorrent, sha1 } from '../lib/torrent.ts';
 import type { Bytes, Span, TorrentFile } from '../lib/torrent.ts';
 import { Exchange } from './exchange.ts';
 import type { Holder, Part, Range } from './exchange.ts';
@@ -25,6 +25,7 @@ import type { Holder, Part, Range } from './exchange.ts';
 const HEAD_START = 3000; // Readers get this long before the archive is asked.
 const GRACE = 25_000; // Without a new byte from readers, once the archive has failed.
 const PATIENCE = 30_000; // Without a new byte from the archive.
+const ASKING = 45_000; // For the file list of a magnet link.
 
 type Named = Pick<Book, 'id' | 'btih' | 'files'>;
 export type Report = (news: { event: string; bytes?: number; done?: number; total?: number; readers?: number; uploaded?: number }) => void;
@@ -266,6 +267,21 @@ export async function download(
   } finally {
     own.abort();
     client?.destroy();
+  }
+}
+
+// The file list of a torrent, from whoever has it. A page only reaches people whose program supports WebTorrent.
+export async function askAround(btih: string, trackers: string[]): Promise<Bytes> {
+  const client = await connect(trackers).catch(() => null);
+  if (!client) throw Error('browser');
+  try {
+    let broken = false;
+    const swarm = join(client, trackers, btih, new Map(), () => (broken = true));
+    const found = await until(() => broken || swarm.ready, ASKING, new AbortController().signal);
+    if (!found || broken || !swarm.torrentFile) throw Error('timeout');
+    return bare(await openTorrent(new Uint8Array(swarm.torrentFile)));
+  } finally {
+    client.destroy();
   }
 }
 

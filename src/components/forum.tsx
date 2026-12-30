@@ -13,6 +13,7 @@ import type { ForumTab, ForumView } from '../lib/address.ts';
 import { day, plural, short } from '../lib/format.ts';
 import { byline, publicRow, subjectId, topicName } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
+import { inOrder } from '../lib/shared.ts';
 import { bridge } from '../store.ts';
 import { draftKey, send, useWriting, write } from '../writing.ts';
 import { Act, Outside } from './act.tsx';
@@ -20,6 +21,7 @@ import { SlotCard, TechnicalSectionSettings, VoteButton, WinnerNotices } from '.
 import { Badge, Cover, Icon, SectionIcon } from './graphics.tsx';
 import { PassCard, PassPage } from './pass.tsx';
 import { summary, writer } from './results.tsx';
+import { SharedRow, useAdding } from './shared.tsx';
 import { Author, roomName } from './talk.tsx';
 
 type ThreadSummary = {
@@ -57,6 +59,8 @@ function groupThreads(messages: readonly Message[], rooms: readonly RoomInfo[], 
     const sorted = [...posts].sort((a, b) => a.timestamp - b.timestamp);
     const root = sorted.find((m) => m.cid === m.thread) ?? sorted[0];
     const last = sorted.at(-1) ?? root;
+    // A shared source is only a discussion once somebody has written about it.
+    if (root.source && sorted.length < 2) continue;
     const about = [...new Set(sorted.flatMap((m) => m.about))];
     summaries.push({
       cid: root.thread,
@@ -468,6 +472,7 @@ function ThreadList({
                   <button type='button' className='forum-thread-title' onClick={() => openForum({ tab: 'communities', community: thread.community, thread: thread.cid })}>
                     {thread.root.title || thread.book?.title || 'Untitled discussion'}
                   </button>
+                  {thread.root.source && <span className='forum-flair'>Source</span>}
                   {thread.root.flair && <span className='forum-flair'>{thread.root.flair}</span>}
                 </div>
                 {thread.root.text && <p className='forum-thread-excerpt'>{summary(thread.root)}</p>}
@@ -525,6 +530,8 @@ function ThreadView({
   const byCid = new Map(posts.map((p) => [p.cid, p]));
   const about = [...new Set(posts.flatMap((m) => m.about))];
   const linkedBook = knownBookFor(about, library);
+  const source = library.shared.find((s) => s.cid === threadCid);
+  const adding = useAdding(library);
 
   const replyParent = replyTarget ?? root;
   const replyDraftKey = replyParent ? draftKey({ community: resolvedKey, about: replyParent.about[0] ?? '', parent: replyParent.cid }) : '';
@@ -574,6 +581,7 @@ function ThreadView({
           <header className='forum-thread-header'>
             <div className='forum-thread-heading'>
               <h2>{root.title || linkedBook?.title || 'Discussion'}</h2>
+              {root.source && <span className='forum-flair'>Source</span>}
               {root.flair && <span className='forum-flair'>{root.flair}</span>}
             </div>
             <div className='tools'>
@@ -591,6 +599,16 @@ function ThreadView({
           </header>
 
           {linkedBook && <FileCard book={linkedBook} />}
+          {source && (
+            <div className='shared'>
+              <SharedRow source={source} library={library} adding={adding} showCommunity={false} isTopic />
+            </div>
+          )}
+          {adding.problem && (
+            <p className='error' role='alert'>
+              {adding.problem}
+            </p>
+          )}
 
           <ol className='forum-posts'>
             {posts.map((m, idx) => {
@@ -645,7 +663,9 @@ function ThreadView({
           ) : (
             <form className='compose forum-reply-form' onSubmit={(event) => void postReply(event)}>
               <div className='forum-reply-head'>
-                <label htmlFor='forum-reply-box'>{replyTarget && replyTarget.cid !== root.cid ? `Replying to ${writer(replyTarget)}` : 'Add a reply'}</label>
+                <label htmlFor='forum-reply-box'>
+                  {replyTarget && replyTarget.cid !== root.cid ? `Replying to ${writer(replyTarget)}` : root.source ? 'Write about this source' : 'Add a reply'}
+                </label>
                 {replyTarget && replyTarget.cid !== root.cid && (
                   <button type='button' className='link' onClick={() => setReplyTarget(null)}>
                     Reply to topic instead
@@ -658,7 +678,7 @@ function ThreadView({
                 maxLength={MAX_TEXT}
                 value={replyText}
                 disabled={sending}
-                placeholder='Write your reply…'
+                placeholder={root.source ? 'For example: what is good about it, or which file is wrong' : 'Write your reply…'}
                 onChange={({ target }) => write(replyDraftKey, target.value)}
               />
               <p className='hint'>
@@ -682,12 +702,15 @@ function ThreadView({
   );
 }
 
+// Of the sources that a community has, before the reader asks for all of them.
+const SHOWN = 5;
 // Live community view (`#forum/c/<address>` and `#forum/c/<address>/t/<cid>`).
 function CommunityView({ address, threadCid, library }: { address: string; threadCid?: string; library: Library }) {
   const [live, setLive] = useState<{ address: string; result: Looked | 'loading' } | null>(null);
   const [composing, setComposing] = useState(false);
+  const [all, setAll] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [addingKey, setAddingKey] = useState('');
+  const adding = useAdding(library);
 
   const localRoom = library.rooms.find((r) => r.key === address);
   const liveOffer = live?.address === address && typeof live.result === 'object' && 'key' in live.result ? live.result : undefined;
@@ -740,6 +763,10 @@ function CommunityView({ address, threadCid, library }: { address: string; threa
   const flairs = joinedRoom?.flairs ?? liveOffer?.flairs ?? [];
   const posts = joinedRoom ? library.topics.filter((m) => m.community === joinedRoom.key) : (liveOffer?.topics ?? []);
   const threads = groupThreads(posts, library.rooms, library, title);
+  const sources = inOrder(
+    library.shared.filter((s) => s.community === resolvedKey),
+    'top',
+  );
 
   const errorText: Record<string, string> = {
     address: 'That isn’t a community address. It ends in .bso, or starts with 12D3KooW.',
@@ -827,41 +854,22 @@ function CommunityView({ address, threadCid, library }: { address: string; threa
         </details>
       )}
 
-      {liveOffer && liveOffer.lists.length > 0 && (
-        <section className='forum-shared-sources'>
+      {sources.length > 0 && (
+        <section className='shared'>
           <h3>Sources shared in this community</h3>
-          <ul>
-            {liveOffer.lists.map((item) => {
-              const hasIt = library.lists.some((l) => l.key === item.key);
-              return (
-                <li key={item.key}>
-                  <div>
-                    <strong>{item.name}</strong>
-                    {item.about && <span className='hint'> — {item.about}</span>}
-                    <small>{`${plural(item.count, 'file')} · ${day(item.timestamp)}`}</small>
-                  </div>
-                  {hasIt ? (
-                    <span className='added'>
-                      <Icon name='check' />
-                      In Sources
-                    </span>
-                  ) : (
-                    <button
-                      type='button'
-                      className='secondary'
-                      disabled={addingKey === item.key}
-                      onClick={() => {
-                        setAddingKey(item.key);
-                        void bridge.add(item.key).finally(() => setAddingKey(''));
-                      }}
-                    >
-                      {addingKey === item.key ? 'Adding…' : 'Add to Sources'}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {adding.problem && (
+            <p className='error' role='alert'>
+              {adding.problem}
+            </p>
+          )}
+          {sources.slice(0, all ? undefined : SHOWN).map((source) => (
+            <SharedRow key={source.key} source={source} library={library} adding={adding} showCommunity={false} />
+          ))}
+          {!all && sources.length > SHOWN && (
+            <button type='button' className='quiet' onClick={() => setAll(true)}>
+              {`Show all ${sources.length}`}
+            </button>
+          )}
         </section>
       )}
 

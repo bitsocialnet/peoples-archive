@@ -9,7 +9,8 @@ import { importGutenbergCsv } from '../catalogue/importers/gutenberg.ts';
 import { importArxivAtom, importOpenAlex } from '../catalogue/importers/openalex.ts';
 import { importOpds } from '../catalogue/importers/opds.ts';
 import { title as cleanTitle } from '../catalogue/text.ts';
-import { openTorrent } from '../src/lib/torrent.ts';
+import { btihIn, openTorrent } from '../src/lib/torrent.ts';
+import type { Bytes } from '../src/lib/torrent.ts';
 import { booksIn } from './files.ts';
 import { sha256 } from './post.ts';
 
@@ -23,7 +24,7 @@ export type Opened =
   | ({ kind: 'books' } & Found)
   // One book. Its title is for the reader to say.
   | { kind: 'file'; url: string; format: Format; name: string }
-  | { kind: 'error'; reason: 'address' | 'magnet' | 'blocked' | 'missing' | 'empty' | 'size' };
+  | { kind: 'error'; reason: 'address' | 'magnet' | 'nobody' | 'blocked' | 'missing' | 'empty' | 'size' };
 
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_NAME = 60;
@@ -91,9 +92,20 @@ export async function readUpTo(reply: Response, limit: number): Promise<Uint8Arr
   return new Uint8Array(await new Blob(pieces).arrayBuffer());
 }
 
-export async function openLink(typed: string, fetcher: typeof fetch): Promise<Opened> {
+// Asks the people who share a torrent which files are in it.
+export type AskAround = (btih: string) => Promise<Bytes>;
+async function openMagnet(link: string, ask?: AskAround): Promise<Opened> {
+  const btih = btihIn(link);
+  if (!btih) return { kind: 'error', reason: 'magnet' };
+  const data = await ask?.(btih).catch(() => undefined);
+  const torrent = data && (await openTorrent(data).catch(() => undefined));
+  if (!data || torrent?.btih !== btih) return { kind: 'error', reason: 'nobody' };
+  const found = await booksInFile('', data);
+  return found.books.length ? { kind: 'books', ...found } : { kind: 'error', reason: 'empty' };
+}
+export async function openLink(typed: string, fetcher: typeof fetch, ask?: AskAround): Promise<Opened> {
   const text = typed.trim();
-  if (/^magnet:/i.test(text)) return { kind: 'error', reason: 'magnet' };
+  if (/^magnet:/i.test(text)) return openMagnet(text, ask);
   // “example.org:8443” names a port and no scheme.
   const address = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(text) ? text : 'https://' + text;
   if (!isOpenUrl(address) || !new URL(address).hostname.includes('.')) return { kind: 'error', reason: 'address' };

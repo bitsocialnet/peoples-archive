@@ -10,7 +10,8 @@ export type ForumView = { tab: 'sections'; section?: string } | { tab: 'latest' 
 export const defaultForum: ForumView = { tab: 'sections' };
 
 // Each kind of file has a page of its own. `browse` shows all of them. `person` is whose profile it is, if not the reader's.
-export type Place = { route: Route; kind: Kind | ''; forum?: ForumView; person?: string };
+// `discover` is the page with what others share, next to the reader's own sources.
+export type Place = { route: Route; kind: Kind | ''; forum?: ForumView; person?: string; discover?: boolean };
 
 const pages: [Route, string][] = [
   ['browse', '#browse'],
@@ -54,6 +55,7 @@ function forumAt(hash: string): ForumView {
 // Somebody’s profile: #profile/<address>. Links from before it had a page of its own still work.
 const personAt = (hash: string): string => /^#(?:profile|forum\/u|people)\/([A-Za-z0-9.-]{1,120})$/.exec(hash)?.[1] ?? '';
 
+const DISCOVER = '#sources/discover';
 export function placeAt(hash: string): Place {
   const person = personAt(hash);
   if (person || hash === '#forum/profile') return { route: 'profile', kind: '', ...(person && { person }) };
@@ -61,18 +63,19 @@ export function placeAt(hash: string): Place {
   if (kind) return { route: 'browse', kind };
   const route = pages.find(([, name]) => name === hash || hash.startsWith(name + '/'))?.[0] ?? 'home';
   if (route === 'forum') return { route: 'forum', kind: '', forum: forumAt(hash) };
-  return { route, kind: '' };
+  return { route, kind: '', ...(hash === DISCOVER && { discover: true }) };
 }
 
 // A community in a link to what it shares: #sources/<address> (and legacy #collections / #indexers)
-export const communityAt = (hash: string): string => /^#(?:sources|collections|indexers)\/([A-Za-z0-9.-]{1,120})$/.exec(hash)?.[1] ?? '';
+export const communityAt = (hash: string): string => (hash === DISCOVER ? '' : (/^#(?:sources|collections|indexers)\/([A-Za-z0-9.-]{1,120})$/.exec(hash)?.[1] ?? ''));
 export const linkToPerson = (key: string): string => location.href.split('#')[0] + '#profile/' + encodeURIComponent(key);
 export const linkTo = (community: string): string => location.href.split('#')[0] + '#sources/' + encodeURIComponent(community);
 export const linkToCommunity = (community: string): string => location.href.split('#')[0] + '#forum/c/' + encodeURIComponent(community);
 export const linkToThread = (community: string, cid: string): string =>
   location.href.split('#')[0] + '#forum/c/' + encodeURIComponent(community) + '/t/' + encodeURIComponent(cid);
 
-export function addressOf({ route, kind, forum, person }: Place): string {
+export function addressOf({ route, kind, forum, person, discover }: Place): string {
+  if (route === 'sources' && discover) return DISCOVER;
   if (route === 'browse' && kind) return '#' + kindNames[kind].page;
   if (route === 'forum' && forum) {
     if (forum.tab === 'sections') return forum.section ? '#forum/s/' + encodeURIComponent(forum.section) : '#forum';

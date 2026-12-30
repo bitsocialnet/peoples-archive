@@ -6,9 +6,9 @@ import { MAX_TEXT } from '../../talk/messages.ts';
 import type { Asked, Draft, Message, RoomInfo } from '../bridge.ts';
 import { day, plural, short } from '../lib/format.ts';
 import { nounOf } from '../lib/kinds.ts';
-import { byline, isPublic, kindAs, messagesOn, subjectId } from '../lib/library.ts';
+import { byline, isPublic, isShared, kindAs, messagesOn, subjectId } from '../lib/library.ts';
 import type { Book, Library } from '../lib/library.ts';
-import { bridge } from '../store.ts';
+import { bridge, useApp } from '../store.ts';
 import type { Shown } from '../store.ts';
 import { draftKey, reply, send, takeBack, useWriting, write } from '../writing.ts';
 import { Act } from './act.tsx';
@@ -228,11 +228,16 @@ export function Conversation({ book, shown }: { book: Book; shown: Shown }) {
 
 export function TakeBack({ cid }: { cid: string }) {
   const busy = useWriting((s) => s.sending === cid);
+  const isSource = useApp((s) => !!s.library && isShared(s.library, cid));
   return (
     <>
-      <p>This asks the community to take your message down. People who kept a copy may still have it.</p>
+      <p>
+        {isSource
+          ? 'This asks the community to take your source down, with its votes and comments. People who added it lose its files from their search.'
+          : 'This asks the community to take your message down. People who kept a copy may still have it.'}
+      </p>
       <button type='button' className='primary' disabled={busy} onClick={() => void takeBack(cid)}>
-        {busy ? 'Deleting…' : 'Delete message'}
+        {busy ? 'Deleting…' : isSource ? 'Take it down' : 'Delete message'}
       </button>
     </>
   );

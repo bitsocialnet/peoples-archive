@@ -133,6 +133,49 @@ async function pointedOut(page: Page, capture: (name: string) => Promise<unknown
   await page.locator('#nav em.new').waitFor();
 }
 
+// What everybody shares: votes and comments go with a source, also through its new versions.
+const row = (page: Page, name: string) => page.locator('.shared .collection', { hasText: name });
+const votes = (page: Page, name: string, n: number) => row(page, name).getByRole('button', { name: `Vote for ${name}, ${n} vote${n === 1 ? '' : 's'}` });
+const answer = async (page: Page) => {
+  await page.getByText('Who keeps the books?').waitFor({ timeout: 30_000 });
+  await page.locator('#modal input').fill('readers');
+  await press(page, 'Continue');
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+};
+async function lookAgain(page: Page, expected: Locator): Promise<void> {
+  for (let i = 0; i < 8 && !(await expected.isVisible()); i++) {
+    await press(page, 'Look again');
+    await expected.waitFor({ timeout: 4000 }).catch(() => {});
+  }
+  assert.ok(await expected.isVisible(), 'nothing changed');
+}
+async function voteAndDiscuss(page: Page, shot: (name: string) => Promise<unknown>): Promise<void> {
+  await press(page, 'Discover');
+  await votes(page, 'Early comics', 0).waitFor();
+  assert.match(await row(page, 'Early comics').innerText(), /Newspaper strips[\s\S]*1 file[\s\S]*Discuss[\s\S]*In Reading Room[\s\S]*In Sources/);
+  // The first vote needs a name.
+  await votes(page, 'Early comics', 0).click();
+  await press(page, 'Continue without email');
+  await page.locator('#modal input[name=name]').fill('Ada');
+  await Promise.all([page.waitForEvent('download'), press(page, 'Make my name and save the key')]);
+  await page
+    .locator('#modal')
+    .getByRole('button', { name: /^I’ve saved it/ })
+    .click();
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+  await votes(page, 'Early comics', 0).click();
+  await answer(page);
+  await votes(page, 'Early comics', 1).waitFor();
+  assert.equal(await votes(page, 'Early comics', 1).getAttribute('aria-pressed'), 'true');
+  await press(page, 'Discuss Early comics');
+  await page.locator('.forum-thread-view h2', { hasText: 'Early comics' }).waitFor();
+  await page.locator('#forum-reply-box').fill('Page 2 of the first one is missing.');
+  await press(page, 'Post reply');
+  await answer(page);
+  await page.locator('.forum-post', { hasText: 'Page 2 of the first one is missing.' }).waitFor();
+  await shot('discussion');
+}
+
 process.env.VITE_TRACKERS = '';
 process.env.VITE_STUN = '';
 const site = join(home, 'local/web-test');
@@ -182,12 +225,28 @@ try {
     );
     console.log('Mac app: the same');
 
-    // A second version replaces the first, and taking the post back removes it.
+    await voteAndDiscuss(page, shot);
+    console.log('Web app: voted for the list and wrote about it, answering the community’s question');
+
+    // A second version takes the place of the first in the same post, and taking the post back removes it.
     writeFileSync(join(books, 'George Herriman - Krazy Kat (1913).cbz'), 'nor this');
     assert.match(await tool(['make', list, '--name', 'Early comics', '--about', 'Newspaper strips', books]), /2 files listed/);
-    const second = await post(/Reading Room: Made for book lists\. Its only post is a book list\./);
+    assert.equal(await post(/Reading Room: Made for book lists\. Its only post is a book list\.[\s\S]*This is a new version of the list that you posted there\./), first);
+    await link('#sources');
     await Promise.all([update(mac), update(page)]);
     console.log('Both apps took the new version');
+
+    // The other app sees the vote and the comment, on the new version.
+    await press(mac, 'Discover');
+    await lookAgain(mac, votes(mac, 'Early comics', 1));
+    await lookAgain(mac, row(mac, 'Early comics').getByRole('button', { name: '1 comment on Early comics' }));
+    assert.match(await row(mac, 'Early comics').innerText(), /2 files[\s\S]*Updated/);
+    await capture('collections-discover');
+    await press(mac, '1 comment on Early comics');
+    await mac.locator('.forum-post', { hasText: 'Page 2 of the first one is missing.' }).getByText('Ada').waitFor();
+    await capture('collections-discussion');
+    await mac.locator('#nav [data-value=sources]').click();
+    console.log('The vote and the comment stayed with the list, and the Mac app shows them');
 
     await shareAnother('Old maps');
     await Promise.all([pointedOut(mac, (name) => capture('collections-' + name)), pointedOut(page, shot)]);
@@ -207,7 +266,35 @@ try {
     await page.waitForTimeout(6000);
     for (const app of [mac, page]) assert.equal(await app.locator('.fresh').count(), 0);
     console.log('Both apps pointed out what somebody else shared. One added it, and the other hid it');
-    await tool(['take-back', second, '--to', community], ['yes', 'readers']);
+
+    // The newest first, or the one with a vote. On a phone too.
+    await press(page, 'Discover');
+    const order = () => page.locator('.shared h3').allInnerTexts();
+    await row(page, 'Old maps').waitFor();
+    assert.deepEqual(await order(), ['Old maps', 'Early comics']);
+    await press(page, 'Top');
+    assert.deepEqual(await order(), ['Early comics', 'Old maps']);
+    await shot('discover');
+    await page.setViewportSize({ width: 360, height: 740 });
+    // The picture can be taken before the new size is drawn.
+    await page.waitForTimeout(700);
+    const { top, bottom } = await page.locator('#nav').evaluate((nav) => nav.getBoundingClientRect());
+    assert.ok(top > 600 && bottom <= 740, 'the menu is not at the bottom');
+    await shot('discover-phone');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'too wide for a phone');
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await votes(page, 'Early comics', 1).click();
+    await answer(page);
+    await votes(page, 'Early comics', 0).waitFor();
+    await link('#forum/latest');
+    await page.locator('.forum-thread-row', { hasText: 'Early comics' }).waitFor();
+    assert.equal(await page.locator('.forum-thread-row', { hasText: 'Old maps' }).count(), 0);
+    await link('#forum/c/' + community);
+    await row(page, 'Old maps').waitFor();
+    await shot('community');
+    await link('#sources');
+    await mac.locator('#nav [data-value=sources]').click();
+    console.log('Web app: sorted by date and by votes, took the vote back, and found the discussion in the Forum');
     await tool(['take-back', first, '--to', community], ['yes', 'readers']);
     await Promise.all([withdrawn(mac), withdrawn(page)]);
     console.log('Both apps dropped the list after its publisher took it back');

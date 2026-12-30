@@ -27,7 +27,7 @@ import { bookOnly, endingOf, isDirectBook, isFormat, validBook } from '../../cat
 import type { Book, Format } from '../../catalogue/format.ts';
 import type { SavedFile, SavedFiles } from '../../src/bridge.ts';
 import { MAX_TORRENT, readTorrent } from '../../src/lib/torrent.ts';
-import type { Torrent } from '../../src/lib/torrent.ts';
+import type { Bytes, Torrent } from '../../src/lib/torrent.ts';
 import { ensure, job, regular } from './library.ts';
 import type { Report } from './library.ts';
 
@@ -37,6 +37,7 @@ const formatsOf = (files: SavedFiles) => Object.keys(files).filter(isFormat);
 const folderOf = ({ id, btih, files }: Book) => (btih ? (files ? id : btih) : createHash('sha256').update(id).digest('hex').slice(0, 40));
 const listedPath = ({ files }: Book, format: Format) => files?.find((f) => f.format === format)?.path;
 const MAX_DIRECT_BYTES = 2 * 1024 ** 3;
+const ASKING = 90_000;
 // What the worker needs to find each format: the path in the list, if there is one.
 const wanted = (book: Book, formats: Format[]) => Object.fromEntries(formats.map((f) => [f, listedPath(book, f) ?? null]));
 // On a Mac this shares the data on disk until either copy changes.
@@ -110,6 +111,18 @@ export class Items {
     const saved = this.saved.get(id);
     if (!saved) throw Error('Unknown book');
     return readTorrent(new Uint8Array(regular(join(saved.folder, 'metadata.torrent'), MAX_TORRENT)), saved.book);
+  }
+
+  // The file list of a torrent that somebody has a magnet link to, from the people who share it.
+  async askAround(btih: string, trackers: string[]): Promise<Bytes> {
+    const stage = mkdtempSync(join(ensure(this.home), '.receive-'));
+    try {
+      const request = { action: 'look', book: { id: btih, btih }, files: {}, trackers };
+      await job(this.runtime, 'public.py', stage, request, { limit: ASKING, report: () => {}, signal: new AbortController().signal });
+      return new Uint8Array(regular(join(stage, 'metadata.torrent'), MAX_TORRENT));
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
   }
 
   async download(book: Book, lists: string[] | undefined, format: Format, trackers: string[], report: Report, signal: AbortSignal) {

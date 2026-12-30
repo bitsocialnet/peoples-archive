@@ -89,6 +89,11 @@ test('the newest post by the same author with the same name wins', () => {
   assert.deepEqual(lists.map((l) => l.cid), ['c2', 'c3', 'c4']); // prettier-ignore
 });
 
+test('a post that its author changed is newer than one from before that', () => {
+  const [first] = newest([{ ...posted('c1', post('Austen'), 1000), edited: 3000 }, posted('c2', post('Austen'), 2000)]);
+  assert.deepEqual([first.cid, first.timestamp], ['c1', 1000]);
+});
+
 test('lists can be added, ordered, turned off and removed, the built-in one too', async () => {
   const state = { now: community([posted('c1', post('Austen'))]), standing: 'posted' as const };
   const { following, saved } = reader(state);
@@ -139,10 +144,20 @@ test('follows new versions, and drops a list whose post was taken back', async (
   await following.check();
   const after = following.lists()[1].manifest;
   assert.notEqual(after, before);
+  // The same post, with something else in it.
+  const changed = { ...posted('c2', post('Austen'), 2000), edited: 3000 };
+  state.now = community([changed]);
+  await following.check();
+  const edited = following.lists()[1].manifest;
+  assert.notEqual(edited, after);
+  // A node that has not heard of the change answers with the older text.
+  state.now = community([posted('c2', post('Austen', [{ ...book, title: 'Persuasion' }]), 2000)]);
+  await following.check();
+  assert.equal(following.lists()[1].manifest, edited);
   // Buried under other posts, but still there.
   state.now = community([], { complete: false });
   await following.check();
-  assert.equal(following.lists()[1].manifest, after);
+  assert.equal(following.lists()[1].manifest, edited);
   state.standing = 'removed';
   await following.check();
   assert.deepEqual(keys(following), [BUILT_IN]);

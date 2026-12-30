@@ -91,6 +91,8 @@ export type App = {
   route: Route;
   kind: Kind | '';
   forum: ForumView;
+  // On the Sources page: what others share, and not the reader's own sources.
+  discover: boolean;
   // Whose profile is open. Empty is the reader's own.
   person: string;
   filter: string;
@@ -130,6 +132,7 @@ export const useApp = create<App>(() => ({
   route: initialPlace?.route ?? 'browse',
   kind: initialPlace?.kind ?? '',
   forum: initialPlace?.forum ?? defaultForum,
+  discover: initialPlace?.discover ?? false,
   person: initialPlace?.person ?? '',
   filter: '',
   choices: noChoices,

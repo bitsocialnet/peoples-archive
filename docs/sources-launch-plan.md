@@ -15,7 +15,7 @@ Tom's goal, before the app is announced: anyone can create, add, find and share 
 
 | Vote | Who can cast it | What it ranks | State |
 | --- | --- | --- | --- |
-| Source vote | Anyone with a name, if the community accepts it | Sources in a community | Not built |
+| Source vote | Anyone with a name, if the community accepts it | Sources, in a community and in **Discover** | Built |
 | Curator Pass vote | Pass holders | Communities in a Forum section | Built. Waits for the pass contract |
 
 ## Status
@@ -23,10 +23,10 @@ Tom's goal, before the app is announced: anyone can create, add, find and share 
 | Step | State |
 | --- | --- |
 | 1. New sources notice | Built on branch `feat/new-sources`, commit `bead78b` |
-| 2. Votes on sources | Not built |
-| 3. Discussion under each source | Not built |
-| 4. Discover page | Not built. Needs 2 and 3 |
-| 5. Magnet links in **Add a source** | Not built |
+| 2. Votes on sources | Built on the same branch |
+| 3. Discussion under each source | Built on the same branch |
+| 4. Discover page | Built on the same branch |
+| 5. Magnet links in **Add a source** | Built on the same branch |
 | 6. First public community, and launch | Waits on Tom |
 
 Check `git log` and open pull requests before starting. Work may have moved on since this was written.
@@ -39,41 +39,50 @@ Check `git log` and open pull requests before starting. Work may have moved on s
 - It checks at start, every three hours, and when Sources opens more than five minutes after the last look. The app has to be open.
 - It remembers which sources were seen, not their dates. A post that waited for a moderator therefore still counts as new.
 - **It never adds a source by itself.** Otherwise a spammer could put files in everyone's search.
-- It misses communities the reader doesn't follow, including ones that enter an added section later. Discover is meant to cover those.
+- It misses communities the reader doesn't follow, including ones that enter an added section later. Discover covers those.
 
 Tests: `indexers/news.test.ts`, and `tests/indexers.py` for both apps on a private network.
 
 ## 2. Votes on sources
 
-pkc-js already supports this: `createVote`, and `upvoteCount` on posts. The app uses neither yet.
+Every shared source has an arrow with a number. Pressing it votes, and pressing it again takes the vote back.
 
-- **Upvotes only.** Bad sources stay low because few people vote for them. This was proposed to Tom, who then said to build it.
-- **Votes must survive an update.** Today an update is a new post, which starts again at zero votes and replies. `newest()` in `indexers/following.ts` keeps the latest post for each author and name.
-- Suggested solution, not tested: update a source by editing its post with `createCommentEdit({ content })`, which keeps the post's address. Then `newest()` and `check()` must also notice changed content, not only a new address. Keep the first date for sorting, so that nobody can edit a source to make it look new. The command-line tool needs the same change.
-- `Network.send()` in `indexers/network.ts` expects a comment's details in the answer. A vote's answer has to be handled separately.
-- A vote may trigger the community's question, so it should use the same steps as a message (`Talk.send`).
-- Remember the reader's own vote on the device.
+- **Upvotes only.** Bad sources stay low because few people vote for them.
+- **Votes survive an update.** Sharing a source again under the same name and key edits its post, so the address, votes and comments stay. `newest()` and `check()` in `indexers/following.ts` compare when a post was last changed. The first date is kept for sorting, so nobody can edit a source to make it look new. The command-line tool does the same.
+- A vote uses the same steps as a message, so it can bring up the community's question. The first one asks for a name.
+- The reader's own votes are kept on the device (`talk/talk.ts`). A new vote counts at once, for up to ten minutes, until the community's own number includes it.
+- A community can turn votes off. Then the app shows no arrow.
 
-Limits to state honestly: a community's owner publishes its vote counts and could fake them, and one person can vote with several names unless the community's questions prevent it. Curator Pass votes on communities are the check on dishonest owners.
+Limits: a community's owner publishes its vote counts and could fake them, and one person can vote with several names unless the community's questions prevent it. Curator Pass votes on communities are the check on dishonest owners.
 
 ## 3. Discussion under each source
 
-People should be able to report bad files under the source itself, where others see it. Moderators can already remove a source's post.
+**Discuss** opens the source's own page in the Forum, with its card and what people wrote. Reports from **Report a problem** go there too. A source appears among a community's discussions once somebody has written about it. Moderators can remove the source's post, and the apps then stop showing it.
 
-- Today `community()` in `indexers/network.ts` skips posts that are sources, so their replies are dropped.
-- Suggested solution: pass on the replies with an opening message that has the source's name and description, never its raw content. The Forum's existing thread page can then show it. List it among a community's discussions once it has a reply.
+`sourceIn` in `talk/messages.ts` opens the thread with the source's name and description, never its raw content.
 
 ## 4. Discover page
 
-**New** and **Top** sources from every community listed in the Forum sections, plus those the reader follows, with **Add**, votes and discussion.
+**Sources → Discover** (`#sources/discover`) shows **New** and **Top** sources from every community listed in the Forum sections, plus those the reader follows, with **Add**, votes and discussion. The code is in `indexers/shared.ts`, `discover()` in `indexers/lists.ts` and `src/components/shared.tsx`.
 
-- Suggested place: a second tab on the Sources page. The phone menu has no room for another entry.
-- Read communities a few at a time, show results as they arrive, and skip those that don't answer.
+- It reads up to 24 communities, three at a time, and shows results as they arrive. It says how many didn't answer.
+- From each community it keeps the 40 newest sources and the 20 with the most votes, in memory only.
+- The same source in two communities is shown once.
 - All ten shipped sections are empty (`directories/shipped.ts`), so Discover stays empty until there is a public community.
 
 ## 5. Magnet links
 
-**Add a source** refuses magnet links and needs the `.torrent` file. Torrent users will expect them to work. The app first has to fetch the torrent's file list from other people, which can fail when nobody is sharing it. How to do that in each app has not been researched. Browsers only reach people whose program supports WebTorrent.
+**Add a source** takes a magnet link. The app asks the people who share it for the torrent's file list, checks that against the link, and then shows the files.
+
+- It only uses the app's own trackers, never the ones in the link. What it finds this way can also be downloaded later, and a link can't make the app contact an unknown server. The Mac app also uses the public BitTorrent network.
+- It fails when nobody shares the torrent, or, in a browser, when nobody who does supports WebTorrent. The app says so and suggests the `.torrent` file.
+- v2-only links are refused.
+
+Tests: `indexers/source.test.ts`, `tests/web.ts` and `desktop/tests/public.py` with local peers. On December 30, 2026 the public magnet link for Big Buck Bunny was also read by the Mac app's worker in 2 seconds and by Chrome in 20.
+
+## What was tested for steps 2 to 4
+
+`tests/indexers.py` runs both apps against a real community on a private network: a vote and a comment from the web app, an update that keeps both, the Mac app showing them, sorting by date and by votes, taking a vote back, and the discussion in the Forum. Nothing was tested with a community on the public network, or with many communities or voters.
 
 ## 6. What waits on Tom
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SCHEMA } from '../catalogue/format.ts';
-import { fileOf } from '../src/lib/torrent.ts';
+import { fileOf, openTorrent } from '../src/lib/torrent.ts';
 import type { Torrent } from '../src/lib/torrent.ts';
 import { textOf } from '../src/lib/formats.ts';
 import { torrentOf } from './make.ts';
@@ -77,12 +77,28 @@ test('a link that leads nowhere says why', async () => {
     const opened = await openLink(typed, fetcher);
     return opened.kind === 'error' && opened.reason;
   };
-  assert.equal(await reason('magnet:?xt=urn:btih:' + 'a'.repeat(40)), 'magnet');
+  assert.equal(await reason('magnet:?xt=urn:btmh:1220' + 'a'.repeat(64)), 'magnet');
+  assert.equal(await reason('magnet:?xt=urn:btih:' + 'a'.repeat(40)), 'nobody');
   assert.equal(await reason('hello'), 'address');
   assert.equal(await reason('http://books.example/feed.json'), 'address');
   assert.equal(await reason('https://books.example/feed.json'), 'missing');
   assert.equal(await reason('https://books.example/page.html', site({ 'https://books.example/page.html': '<p>Hello</p>' })), 'empty');
   assert.equal(await reason('https://books.example/feed.json', (() => Promise.reject(Error('CORS'))) as unknown as typeof fetch), 'blocked');
+});
+test('a magnet link gives what the people who share it say, if that is the right torrent', async () => {
+  async function* blocks() {
+    yield bytes('not really a comic');
+  }
+  const data = await torrentOf('Comics', [{ path: 'Winsor McCay - Little Nemo (1905).cbz', bytes: 18 }], blocks(), []);
+  const torrent = await openTorrent(new Uint8Array(data));
+  const asked: string[] = [];
+  const ask = async (btih: string) => (asked.push(btih), new Uint8Array(data));
+  const link = `magnet:?dn=Comics&xt=urn:btih:${torrent.btih.toUpperCase()}&tr=udp%3A%2F%2Ftracker.example%3A1337`;
+  const opened = await openLink(link, site({}), ask);
+  assert.ok(opened.kind === 'books');
+  assert.deepEqual([opened.name, opened.books.length, opened.books[0].btih, asked], ['Comics', 1, torrent.btih, [torrent.btih]]);
+  assert.deepEqual(await openLink('magnet:?xt=urn:btih:' + 'a'.repeat(40), site({}), ask), { kind: 'error', reason: 'nobody' });
+  assert.deepEqual(await openLink(link, site({}), () => Promise.reject(Error('timeout'))), { kind: 'error', reason: 'nobody' });
 });
 test('files are recognised by what is in them', async () => {
   const listed = await booksInFile('my_feed.json', bytes(feed));

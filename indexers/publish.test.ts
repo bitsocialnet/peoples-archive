@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { SCHEMA, SCHEMA_V4, readManifest } from '../catalogue/format.ts';
 import type { Book } from '../catalogue/format.ts';
 import { writeShardedCollection } from '../catalogue/shards.ts';
+import type { Message } from '../src/bridge.ts';
 import { Lists } from './lists.ts';
 import type { Community, Posted, Step } from './network.ts';
 import { POST, getManifest, getPart, readPost } from './post.ts';
@@ -78,31 +79,44 @@ test('Lists can mirror and continue an offline indexer from local cache and repo
   const communityKey = '12D3KooW' + 'A'.repeat(44);
   const posted: Posted = { cid: 'QmPost1', author: '12D3KooW' + 'B'.repeat(44), timestamp: 1700000000, content: postText };
   let offline = false;
-  const published: { community: string; title?: string; text: string }[] = [];
+  const published: { community: string; title?: string; text: string; parent?: string }[] = [];
+  const revised: { cid: string; text: string }[] = [];
+  const votes: [string, boolean][] = [];
+  let topics: Message[] = [];
+  let others: Posted[] = [];
   const cache = new Map<string, Uint8Array<ArrayBuffer>>();
 
   const lists = new Lists({
     search: () => {},
     openNetwork: () => ({
       ask: (async (method: string, ...args: unknown[]) => {
+        const done = (cid: string): Step => ({ cid, author: '12D3KooW' + 'C'.repeat(44), timestamp: 1700000500, waiting: false });
+        if (method === 'vote') {
+          votes.push([args[1] as string, args[2] as boolean]);
+          return done(args[1] as string);
+        }
+        if (method === 'revise') {
+          revised.push({ cid: args[1] as string, text: args[2] as string });
+          return done(args[1] as string);
+        }
         if (method === 'community') {
           if (offline) throw Error('timeout');
           const c: Community = {
             key: communityKey,
             title: 'Books Hub',
-            posts: [posted],
+            posts: [{ ...posted, votes: 4 }, ...others],
             complete: true,
             fit: { kind: 'made', why: '', notes: [], rules: [] },
             messages: [],
+            topics,
             writing: [],
           };
           return c;
         }
         if (method === 'say') {
-          const [to, post] = args as [string, { title?: string; text: string }];
-          published.push({ community: to, title: post.title, text: post.text });
-          const step: Step = { cid: 'QmNew' + published.length, author: '12D3KooW' + 'C'.repeat(44), timestamp: 1700000500, waiting: false };
-          return step;
+          const [to, post] = args as [string, { title?: string; text: string; parent?: string }];
+          published.push({ community: to, title: post.title, text: post.text, ...(post.parent && { parent: post.parent }) });
+          return done('QmNew' + published.length);
         }
         throw Error('unexpected ' + method);
       }) as never,
@@ -153,6 +167,27 @@ test('Lists can mirror and continue an offline indexer from local cache and repo
   assert.ok('cid' in report);
   assert.equal(published.length, 2);
   assert.ok(published[1].text.includes('Wrong publication year'));
+
+  // Once the app has seen the post, a report goes below it.
+  offline = false;
+  topics = [{ cid: 'QmPost1', thread: 'QmPost1', community: communityKey, about: [], author: posted.author, alias: '', title: 'First Editions', text: 'Early texts', source: true, timestamp: 1700000000 }]; // prettier-ignore
+  await lists.listen();
+  assert.ok('cid' in (await lists.reportListing({ listKey: key, bookId: torrentBook.id, title: torrentBook.title, reason: 'Broken file', details: '' })));
+  assert.deepEqual([published[2].parent, published[2].title], ['QmPost1', undefined]);
+  assert.match(published[2].text, /^Broken file: /);
+
+  // A vote for the source, which counts at once.
+  assert.deepEqual(await lists.vote('unknown', true), { reason: 'format' });
+  assert.ok('cid' in (await lists.vote('QmPost1', true)));
+  const seen = () => lists.view().shared.map(({ cid, votes, voted }) => [cid, votes, voted]);
+  assert.deepEqual([votes, seen()], [[['QmPost1', true]], [['QmPost1', 5, true]]]);
+
+  // Sharing one's own again changes the post that is there.
+  const mine: Posted = { ...posted, cid: 'QmMine', author: '12D3KooW' + 'C'.repeat(44) };
+  others = [mine];
+  assert.ok('cid' in (await lists.continueList({ key, community: communityKey, name: 'First Editions', about: 'With covers' })));
+  assert.equal(published.length, 3);
+  assert.deepEqual(revised.map(({ cid, text }) => [cid, readPost(text).about]), [['QmMine', 'With covers']]); // prettier-ignore
   lists.close();
 });
 

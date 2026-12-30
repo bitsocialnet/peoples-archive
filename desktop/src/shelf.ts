@@ -9,7 +9,7 @@ import { Questions } from '../../catalogue/thread.ts';
 import type { Answer, FromSearch } from '../../catalogue/thread.ts';
 import { DirectoryRegistry } from '../../directories/registry.ts';
 import { Lists } from '../../indexers/lists.ts';
-import type { NetworkThread } from '../../indexers/lists.ts';
+import type { Env, NetworkThread } from '../../indexers/lists.ts';
 import type { Asking } from '../../indexers/network.ts';
 import type { Connections } from '../../src/lib/network.ts';
 import type { Writer } from '../../talk/key.ts';
@@ -34,7 +34,7 @@ export class Shelf {
   private closing = false;
   private readonly paths: Paths;
 
-  constructor(paths: Paths, me: () => Writer | undefined, changed: () => void, extras: { fetch?: typeof fetch; pinIpfs?: (text: string) => Promise<string> } = {}) {
+  constructor(paths: Paths, me: () => Writer | undefined, changed: () => void, extras: Pick<Env, 'fetch' | 'pinIpfs' | 'askAround'> = {}) {
     this.paths = paths;
     const { catalogue } = paths;
     const manifest = catalogue && read(join(catalogue, 'manifest.json'));
@@ -84,6 +84,7 @@ export class Shelf {
       },
       fetch: extras.fetch,
       pinIpfs: extras.pinIpfs,
+      askAround: extras.askAround,
       changed,
     });
     this.directories = new DirectoryRegistry({

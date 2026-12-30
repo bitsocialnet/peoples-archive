@@ -35,7 +35,7 @@ const readable = (text: unknown, most: number) =>
         .trim()
         .slice(0, most)
     : '';
-const oneLine = (text: unknown, most: number) => readable(text, most).replace(/\s+/g, ' ');
+export const oneLine = (text: unknown, most: number) => readable(text, most).replace(/\s+/g, ' ');
 const isShown = (c: Comment) => !(c.removed || c.deleted || c.pendingApproval || c.spoiler || c.nsfw);
 // The app names a torrent on a line of its own, for lack of a page to link to.
 const withoutMagnet = (text: string) => text.replace(/(?:^|\n+)magnet:\?xt=urn:btih:\S+$/, '').trimEnd();
@@ -91,12 +91,17 @@ export function messagesIn(post: Comment, community: string, now = Date.now() / 
 }
 
 // Any non-indexer forum post and its replies, oldest first (both general discussions and item-linked threads).
-export function topicsIn(post: Comment, community: string, now = Date.now() / 1000): Message[] {
+export const topicsIn = (post: Comment, community: string, now?: number): Message[] => threadIn(post, community, now);
+// A post that shares a source, and what people say about it. The post itself is for the app to read.
+export const sourceIn = (post: Comment, community: string, { name, about }: { name: string; about: string }, now?: number): Message[] =>
+  threadIn({ ...post, title: name, content: about, link: undefined }, community, now, true);
+
+function threadIn(post: Comment, community: string, now = Date.now() / 1000, isSource = false): Message[] {
   if (!isShown(post)) return [];
   const title = oneLine(post.title, 300);
   const rootText = withoutMagnet(readable(post.content, MAX_TEXT));
   if (!title && !rootText) return [];
-  const subject = subjectOf(post);
+  const subject = isSource ? undefined : subjectOf(post);
   const flair = flairOf(post);
   const link = safeHttpsLink(post.link);
   const items: Message[] = [];
@@ -117,6 +122,7 @@ export function topicsIn(post: Comment, community: string, now = Date.now() / 10
         text,
         ...(depth === 0 && flair && { flair }),
         ...(depth === 0 && link && { link }),
+        ...(isSource && { source: true as const }),
         timestamp: comment.timestamp,
       });
     const pages = comment.replies?.pages ?? {};

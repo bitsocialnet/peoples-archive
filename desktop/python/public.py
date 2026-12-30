@@ -534,10 +534,10 @@ def share(book, files, folder, stop, emit=emit, public=True, trackers=TRACKERS):
 def check_job(job):
     book, files, trackers = job["book"], job.get("files"), job.get("trackers")
     if (set(job) != {"action", "book", "files", "trackers"} or set(book) != {"id", "btih"}
-            or job["action"] not in ("fetch", "share")
+            or job["action"] not in ("fetch", "share", "look")
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", book["id"]) or ".." in book["id"]
             or not re.fullmatch(r"[a-f0-9]{40}", book["btih"])
-            or not isinstance(files, dict) or not files or any(kind not in KINDS for kind in files)
+            or not isinstance(files, dict) or bool(files) == (job["action"] == "look") or any(kind not in KINDS for kind in files)
             or not all(isinstance(path, str) and len(path) <= 600 if is_other(book) else path is None for path in files.values())
             or (job["action"] == "fetch" and len(files) != 1)
             or not isinstance(trackers, list) or len(trackers) > 8
@@ -559,6 +559,10 @@ if __name__ == "__main__":
         if job["action"] == "fetch":
             [(kind, wanted)] = job["files"].items()
             fetch(target, kind, here, stopper, trackers=named, path=wanted)
+        elif job["action"] == "look":
+            # A magnet link only has the ID. This leaves the file list in metadata.torrent.
+            find_metadata(target, here, None, stopper, True, named)
+            emit("complete")
         else:
             share(target, job["files"], here, stopper, trackers=named)
     except Failed as error:

@@ -257,6 +257,7 @@ async function start() {
     {
       fetch: outsideFetch,
       pinIpfs: (text) => (archive.people ? archive.people.pinIpfs(text) : Promise.reject(Error('ipfs'))),
+      askAround: (btih): Promise<Uint8Array<ArrayBuffer>> => archive.items.askAround(btih, lists.connected.trackers),
     },
   ));
   // The interface can only open a page that a community has just asked for.
@@ -561,10 +562,19 @@ async function start() {
         return lists.leave(String(arg));
       case 'listen':
         return lists.listen();
+      case 'discover':
+        return Array.isArray(arg)
+          ? lists.discover(
+              arg.slice(0, 24).map((address) => String(address).slice(0, 300)),
+              key === true,
+            )
+          : 0;
       case 'say':
         return told(lists.talk.say(draftIn(arg)));
       case 'take-back':
         return told(lists.talk.takeBack(String(arg)));
+      case 'vote':
+        return told(lists.vote(String(arg), key === true));
       case 'answer':
         return told(lists.talk.answer(Array.isArray(arg) ? arg.slice(0, 20).map((v) => String(v).slice(0, 4000)) : []));
       case 'give-up':

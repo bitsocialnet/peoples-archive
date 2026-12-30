@@ -27,9 +27,9 @@ import type { Made } from './make.ts';
 import { verdicts } from './fit.ts';
 import type { Asked } from '../src/bridge.ts';
 import { newPrivateKey, publicKeyOf } from '../talk/key.ts';
-import { newest } from './following.ts';
+import { keyOf as sourceKey, newest } from './following.ts';
 import { Network, isKey, isName, keyOf } from './network.ts';
-import type { Step } from './network.ts';
+import type { Posted, Step } from './network.ts';
 import { agree, getManifest, getPack, getPart, isPlace, readPost, sha256 } from './post.ts';
 import { composePost, mirrorGuide, pinListToIpfs, rebuildFromParts } from './publish.ts';
 import type { BuiltList } from './publish.ts';
@@ -282,16 +282,18 @@ async function publisher(): Promise<{ to: string; key: Key }> {
   const key = await keyIn(resolve(values.key));
   return { to, key };
 }
-// Say what is different about this community. Whoever posts decides what to do about it.
-async function look(to: string): Promise<void> {
+// Say what is different about this community. Whoever posts decides what to do about it. Gives what is there already.
+async function look(to: string): Promise<Posted[]> {
   const network = new Network({ node: values.node, routers: defaults.routers });
   try {
-    const { title, fit } = await network.community(to);
+    const { title, fit, posts } = await network.community(to);
     say(`${title || to}: ${verdicts[fit.kind]}. ${fit.why}`);
     for (const note of fit.notes) say('  Note: ' + note);
     if (fit.rules.length) say('  Its rules:\n' + fit.rules.map((rule, i) => `    ${i + 1}. ${rule}`).join('\n'));
+    return posts;
   } catch {
     say('The community’s settings couldn’t be read, so the tool can’t say whether it takes book lists.');
+    return [];
   } finally {
     await network.close();
   }
@@ -362,9 +364,12 @@ async function post(folder: string, overrides?: { name?: string; about?: string;
   const { name, count: total } = readManifest(built.manifest);
   const { to, key } = await publisher();
   say(`Your indexer key is ${key.author}. Give it to people, so they can tell your lists from someone else’s.`);
-  await look(to);
+  const before = newest(await look(to)).find((list) => list.key === sourceKey(key.author, name));
+  if (before) say('This is a new version of the list that you posted there. It keeps the same post, with its votes and replies.');
   await sure(`Post “${name}” with ${count(total, 'book')} to ${values.to}? Everyone will be able to see it, and copies can stay around after you take it back.`);
-  const cid = await publish((network) => network.say(to, { title: `${name}: ${count(total, 'book')}`, text: content }, { ...key, name: '' }));
+  const cid = await publish((network) =>
+    before ? network.revise(to, before.cid, content, key) : network.say(to, { title: `${name}: ${count(total, 'book')}`, text: content }, { ...key, name: '' }),
+  );
   say(`Posted. Its address is ${cid}`);
   say(`People can add it in the app under Indexers, with this community: ${values.to}`);
 }

@@ -15,17 +15,19 @@ import { isProfile, toProfile } from '../profiles/profile.ts';
 import type { Profile } from '../profiles/profile.ts';
 import type { Asked, Message } from '../src/bridge.ts';
 import type { Writer } from '../talk/key.ts';
-import { MAX_LETTERS, MAX_MESSAGES, messagesIn, topicsIn } from '../talk/messages.ts';
+import { MAX_LETTERS, MAX_MESSAGES, messagesIn, oneLine, sourceIn, topicsIn } from '../talk/messages.ts';
 import type { Comment } from '../talk/messages.ts';
 import { isKey, isName } from './address.ts';
 import { fitOf, writingIn } from './fit.ts';
 import type { Fit, Settings } from './fit.ts';
-import { MAX_POST, POST, readPost } from './post.ts';
+import { POST, readPost } from './post.ts';
+import type { Post as Announced } from './post.ts';
 import { VotingNode } from './voting-node.ts';
 
 export { isKey, isName };
 
-export type Posted = { cid: string; author: string; timestamp: number; content: string };
+// `content` is what its author last made of it, at `edited`. A post keeps its votes and its replies through that.
+export type Posted = { cid: string; author: string; alias?: string; timestamp: number; content: string; edited?: number; votes?: number; replies?: number };
 // `writing` is what somebody should know before they write a message here.
 export type Community = {
   key: string;
@@ -33,6 +35,8 @@ export type Community = {
   description?: string;
   flairs?: string[];
   requireFlair?: boolean;
+  // Whether somebody can vote for a post here.
+  voting?: boolean;
   posts: Posted[];
   complete: boolean;
   fit: Fit;
@@ -47,7 +51,7 @@ export type Post = { title?: string; text: string; link?: string; flairs?: { tex
 export type Step = { asked: Asked[] } | { cid: string; author: string; timestamp: number; waiting: boolean } | { refused: string };
 
 type Client = Awaited<ReturnType<typeof PKC>>;
-type Publication = Awaited<ReturnType<Client['createComment']>> | Awaited<ReturnType<Client['createCommentEdit']>>;
+type Publication = Awaited<ReturnType<Client['createComment']>> | Awaited<ReturnType<Client['createCommentEdit']>> | Awaited<ReturnType<Client['createVote']>>;
 type Verdict = { challengeSuccess: boolean; reason?: string; challengeErrors?: Record<string, string> };
 type Events = {
   on: ((event: 'challenge', listener: (asked: { challenges: Record<string, { type: string; challenge: string }> }) => void) => unknown) &
@@ -67,11 +71,11 @@ const MAX_PAGES = 12;
 // A node first answers with the copy it has. A newer one takes about a second.
 const FRESH = 2500;
 const quiet = () => {};
-function isList(content: string): boolean {
+function listIn(content: string | undefined): Announced | undefined {
   try {
-    return !!readPost(content);
+    return content?.includes(`"${POST}"`) ? readPost(content) : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 const silent = Object.assign(quiet, { error: quiet, trace: quiet, child: (): unknown => silent }) as unknown as Parameters<BsoResolver['resolve']>[0]['log'];
@@ -188,23 +192,44 @@ export class Network {
       const found: Posted[] = [];
       const messages: Message[] = [];
       const topics: Message[] = [];
+      // What people say about the lists doesn't take the place of other discussions.
+      const sources: Message[] = [];
       let letters = 0;
       let topicLetters = 0;
+      let sourceLetters = 0;
       let seen = 0;
       let total = 0;
       for (; page && seen < MAX_PAGES; seen++) {
         for (const post of page.comments) {
-          const { cid, content, timestamp, author, removed, deleted } = post;
+          const { cid, content, timestamp, author, removed, deleted, edit, upvoteCount, replyCount } = post;
           if (removed || deleted) continue;
           total++;
-          const listCandidate = !!content && content.length <= MAX_POST && content.includes(`"${POST}"`);
-          if (listCandidate) found.push({ cid, author: author.publicKey, timestamp, content });
+          const list = listIn(content);
+          if (list && content) {
+            const edited = edit?.content ? edit.timestamp : undefined;
+            const alias = oneLine(author.displayName, 60);
+            found.push({
+              cid,
+              author: author.publicKey,
+              ...(alias && { alias }),
+              timestamp,
+              content,
+              votes: upvoteCount ?? 0,
+              replies: replyCount ?? 0,
+              ...(edited && { edited }),
+            });
+          }
           if (messages.length < MAX_MESSAGES && letters < MAX_LETTERS)
             for (const message of messagesIn(post as Comment, key)) {
               messages.push(message);
               letters += message.text.length + message.title.length;
             }
-          if ((!listCandidate || !isList(content)) && topics.length < MAX_MESSAGES && topicLetters < MAX_LETTERS)
+          if (list && sources.length < MAX_MESSAGES && sourceLetters < MAX_LETTERS)
+            for (const message of sourceIn(post as Comment, key, list)) {
+              sources.push(message);
+              sourceLetters += message.text.length + message.title.length;
+            }
+          if (!list && topics.length < MAX_MESSAGES && topicLetters < MAX_LETTERS)
             for (const topic of topicsIn(post as Comment, key)) {
               topics.push(topic);
               topicLetters += topic.text.length + topic.title.length;
@@ -212,10 +237,10 @@ export class Network {
         }
         page = page.nextCid ? await fetchPage(page.nextCid) : undefined;
       }
-      const fit = fitOf(community as Settings, total, found.filter((p) => isList(p.content)).length);
+      const fit = fitOf(community as Settings, total, found.length);
       const meta = community as {
         description?: string;
-        features?: { postFlairs?: boolean; requirePostFlairs?: boolean };
+        features?: { postFlairs?: boolean; requirePostFlairs?: boolean; noUpvotes?: boolean; noPostUpvotes?: boolean };
         flairs?: { post?: { text?: string }[] };
       };
       const flairs =
@@ -238,11 +263,12 @@ export class Network {
         description: typeof meta.description === 'string' ? meta.description.trim().slice(0, 600) : '',
         flairs,
         requireFlair: meta.features?.requirePostFlairs === true && flairs.length > 0,
+        voting: !meta.features?.noUpvotes && !meta.features?.noPostUpvotes,
         posts: found,
         complete: !page,
         fit,
         messages,
-        topics,
+        topics: [...topics, ...sources],
         writing: writingIn(community as Settings),
       };
     } finally {
@@ -266,8 +292,8 @@ export class Network {
     return (await within((await within(this.open())).fetchCid({ cid }))).content;
   }
 
-  // Each of these takes one step, and the next one is only taken after that.
-  private send(publication: Publication): Promise<Step> {
+  // Each of these takes one step, and the next one is only taken after that. `about` is the post that is voted for or changed.
+  private send(publication: Publication, about?: string): Promise<Step> {
     const events = publication as unknown as Events;
     let problem: Error | undefined;
     const sending: Sending = { publication, names: [], tell: quiet, fail: quiet };
@@ -287,7 +313,7 @@ export class Network {
         author,
         pendingApproval,
       } = publication as { cid?: string; timestamp: number; author: { publicKey: string }; pendingApproval?: boolean };
-      return sending.tell({ cid, timestamp, author: author.publicKey, waiting: pendingApproval === true });
+      return sending.tell({ cid: about ?? cid, timestamp, author: author.publicKey, waiting: pendingApproval === true });
     });
     // A refusal ends in the same state, a moment before or after the verdict that explains it.
     events.on('publishingstatechange', (state) => {
@@ -333,8 +359,17 @@ export class Network {
   }
   async takeBack(communityPublicKey: string, commentCid: string, by: Pick<Writer, 'privateKey'>): Promise<Step> {
     const client = await within(this.open());
-    const step = await this.send(await client.createCommentEdit({ signer: await this.signer(client, by), communityPublicKey, commentCid, deleted: true }));
-    return 'cid' in step ? { ...step, cid: commentCid } : step;
+    return this.send(await client.createCommentEdit({ signer: await this.signer(client, by), communityPublicKey, commentCid, deleted: true }), commentCid);
+  }
+  // Another text for a post of one's own. It keeps its address, its votes and its replies.
+  async revise(communityPublicKey: string, commentCid: string, content: string, by: Pick<Writer, 'privateKey'>): Promise<Step> {
+    const client = await within(this.open());
+    return this.send(await client.createCommentEdit({ signer: await this.signer(client, by), communityPublicKey, commentCid, content }), commentCid);
+  }
+  // A vote for a post, or taking that vote back.
+  async vote(communityPublicKey: string, commentCid: string, on: boolean, by: Pick<Writer, 'privateKey'>): Promise<Step> {
+    const client = await within(this.open());
+    return this.send(await client.createVote({ signer: await this.signer(client, by), communityPublicKey, commentCid, vote: on ? 1 : 0 }), commentCid);
   }
   answer(answers: string[]): Promise<Step> {
     const { publication, names = [] } = this.sending ?? {};
@@ -394,6 +429,8 @@ export const asking = [
   'text',
   'say',
   'takeBack',
+  'revise',
+  'vote',
   'answer',
   'giveUp',
   'resolve',

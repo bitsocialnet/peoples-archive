@@ -1,9 +1,8 @@
 // The sources that the reader searches: what each one is, and what can be done with it.
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { MirrorOutcome, NewSource } from '../bridge.ts';
+import type { MirrorOutcome } from '../bridge.ts';
 import { linkTo } from '../lib/address.ts';
-import { trackArchiveAction } from '../lib/analytics/index.ts';
 import { day, number, plural, short } from '../lib/format.ts';
 import { kinds } from '../../catalogue/format.ts';
 import { count as countOf } from '../lib/kinds.ts';
@@ -14,6 +13,7 @@ import type { Shown } from '../store.ts';
 import { Act } from './act.tsx';
 import { Badge, Dot, Icon } from './graphics.tsx';
 import type { IconName } from './graphics.tsx';
+import { Discover, useAdding } from './shared.tsx';
 import { isAway } from './sharing.tsx';
 
 export const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -173,6 +173,12 @@ function Manage({ list, at, of, onFacts, onSaid }: { list: List; at: number; of:
             Copy link
           </Item>
         )}
+        {from && (
+          <Act className='quiet' on='forum-thread' value={`${from.community}/${from.post}`}>
+            <Icon name='talk' />
+            Discuss it
+          </Act>
+        )}
         <Item icon='info' onClick={onFacts}>
           Technical details
         </Item>
@@ -277,29 +283,14 @@ const FromTrial = ({ indexer: i, selected }: { indexer: Trial; selected: boolean
 );
 
 // What others shared since the reader last looked. The app never adds one by itself.
-const MAX_SOURCES = 64;
 const SHOWN = 5;
 // It looks by itself every few hours, and also when somebody opens this page after a while.
 const AGE = 5 * 60_000;
 let looked = Date.now();
-function Fresh({ library: { news, lists } }: { library: Library }) {
+function Fresh({ library }: { library: Library }) {
+  const { news } = library;
   const [all, setAll] = useState(false);
-  const [adding, setAdding] = useState('');
-  const [problem, setProblem] = useState('');
-  const isFull = lists.length >= MAX_SOURCES;
-  const add = async ({ key, name }: NewSource) => {
-    setAdding(key);
-    setProblem('');
-    const added = await bridge.add(key).catch(() => false);
-    setAdding('');
-    if (added) trackArchiveAction('source_added', { origin: 'community' });
-    else
-      setProblem(
-        isFull
-          ? `You have ${MAX_SOURCES} sources, which is the most the app can hold. Remove one first.`
-          : `“${name}” can’t be reached right now. Its community may be offline, so try again later.`,
-      );
-  };
+  const { adding, problem, add } = useAdding(library);
   if (!news.length) return null;
   return (
     <section className='lately fresh'>
@@ -397,7 +388,7 @@ function Sections({ library: { directories } }: { library: Library }) {
 
 export function Sources({ shown: { library, selection } }: { shown: Shown }) {
   const mac = useApp((s) => s.mac);
-  const { lists } = library;
+  const discover = useApp((s) => s.discover);
   useEffect(() => {
     if (Date.now() - looked < AGE) return;
     looked = Date.now();
@@ -408,7 +399,11 @@ export function Sources({ shown: { library, selection } }: { shown: Shown }) {
       <header>
         <h1>Sources</h1>
         <p>
-          {library.indexes.length ? 'Everything you search comes from one of these signed sources. Add more from anywhere.' : 'Add a source to have something to search.'}
+          {discover
+            ? 'What people share in the communities of the Forum. Vote for the good ones, and say so when something is wrong with one.'
+            : library.indexes.length
+              ? 'Everything you search comes from one of these signed sources. Add more from anywhere.'
+              : 'Add a source to have something to search.'}
         </p>
         <div className='tools'>
           <Act className='primary' on='add-collection'>
@@ -419,7 +414,7 @@ export function Sources({ shown: { library, selection } }: { shown: Shown }) {
             <Icon name='talk' />
             Browse /sources/ in Forum
           </Act>
-          {library.rooms.length > 0 && (
+          {!discover && library.rooms.length > 0 && (
             <Act className='quiet' on='check-lists'>
               <Icon name='refresh' />
               Check for new sources
@@ -427,6 +422,22 @@ export function Sources({ shown: { library, selection } }: { shown: Shown }) {
           )}
         </div>
       </header>
+      <nav className='forum-tabs' aria-label='Sources'>
+        <Act className='forum-tab' on='route' value='sources' aria-current={discover ? undefined : 'page'}>
+          Your sources
+        </Act>
+        <Act className='forum-tab' on='discover' aria-current={discover ? 'page' : undefined}>
+          Discover
+        </Act>
+      </nav>
+      {discover ? <Discover library={library} /> : <Mine library={library} selection={selection} mac={mac} />}
+    </div>
+  );
+}
+function Mine({ library, selection, mac }: { library: Library; selection: string; mac: boolean }) {
+  const { lists } = library;
+  return (
+    <>
       <Fresh library={library} />
       {library.indexes.map((i) =>
         isList(i) ? (
@@ -446,6 +457,6 @@ export function Sources({ shown: { library, selection } }: { shown: Shown }) {
           </Act>
         </section>
       )}
-    </div>
+    </>
   );
 }

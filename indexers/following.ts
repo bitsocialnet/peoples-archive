@@ -17,14 +17,14 @@ import type { Post } from './post.ts';
 const MAX_LISTS = 64;
 const LOCAL = 'local:';
 
-type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string };
+type Source = { community: string; title: string; author: string; cid: string; timestamp: number; content: string; edited?: number };
 type Direct = { url: string; sha256: string };
 // `local` is a list that the reader made from a file or a link. Its parts are only on this device.
 type Entry = { key: string; on: boolean; source?: Source; direct?: Direct; local?: true; manifest?: string; gone?: boolean };
 type Included = { manifest: string; base: string };
 export type Problem = '' | 'network' | 'integrity' | 'format' | 'gone';
-// What the interface shows about a list that was found in a community.
-type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean };
+// What the interface shows about a list that was found in a community. `cid` is the post that shares it.
+type Found = { key: string; name: string; about: string; created: string; count: number; author: string; timestamp: number; known: boolean; cid: string };
 // `messages` is how many people wrote about a file there; `topics` holds all forum posts & replies.
 export type Offer = {
   key: string;
@@ -63,6 +63,8 @@ type Env = {
 type Candidate = Posted & { post: Post; key: string };
 
 export const keyOf = (author: string, name: string): string => author + '/' + name;
+// When its author last said what is in it.
+const lastSaid = ({ timestamp, edited }: Pick<Posted, 'timestamp' | 'edited'>): number => Math.max(timestamp, edited ?? 0);
 // The newest post for each author and name. Anything that is not a list is left out.
 export function newest(posts: readonly Posted[], now = Date.now() / 1000): Candidate[] {
   const lists = new Map<string, Candidate>();
@@ -71,7 +73,8 @@ export function newest(posts: readonly Posted[], now = Date.now() / 1000): Candi
       const post = readPost(posted.content);
       const key = keyOf(posted.author, post.name);
       const last = lists.get(key);
-      if (posted.timestamp > now + 300 || (last && (last.timestamp > posted.timestamp || (last.timestamp === posted.timestamp && last.cid > posted.cid)))) continue;
+      const at = lastSaid(posted);
+      if (at > now + 300 || (last && (lastSaid(last) > at || (lastSaid(last) === at && last.cid > posted.cid)))) continue;
       lists.set(key, { ...posted, post, key });
     } catch {}
   }
@@ -265,7 +268,7 @@ export class Following {
       fit: community.fit,
       messages: community.messages.length,
       topics: community.topics ?? community.messages,
-      lists: candidates.map(({ key, author, timestamp, post: { name, about, created, count } }) => ({
+      lists: candidates.map(({ key, cid, author, timestamp, post: { name, about, created, count } }) => ({
         key,
         name,
         about,
@@ -274,6 +277,7 @@ export class Following {
         author,
         timestamp,
         known: !!this.entry(key),
+        cid,
       })),
     };
   }
@@ -294,8 +298,8 @@ export class Following {
     void this.prepare(key);
     return true;
   }
-  private sourceOf({ author, cid, timestamp, content }: Candidate, { key, title }: Community): Source {
-    return { community: key, title, author, cid, timestamp, content };
+  private sourceOf({ author, cid, timestamp, content, edited }: Candidate, { key, title }: Community): Source {
+    return { community: key, title, author, cid, timestamp, content, ...(edited && { edited }) };
   }
   // Fetch the list that a new post names. Until it is here and checked, the previous one stays.
   private async prepare(key: string, source = this.entry(key)?.source): Promise<void> {
@@ -379,7 +383,9 @@ export class Following {
         const posts = new Map(newest(community?.posts ?? []).map((c) => [c.key, c]));
         for (const { key, source, manifest, gone } of here) {
           const now = posts.get(key);
-          if (community && now && now.cid !== source?.cid && now.timestamp >= (source?.timestamp ?? 0)) await this.prepare(key, this.sourceOf(now, community));
+          const isOther = now && source && (now.cid !== source.cid || now.content !== source.content);
+          // A node can answer with an older copy, from before the last change.
+          if (community && isOther && lastSaid(now) >= lastSaid(source)) await this.prepare(key, this.sourceOf(now, community));
           else if (now || !source) {
             if (!manifest || gone || this.problems.has(key)) await this.prepare(key);
           } else {

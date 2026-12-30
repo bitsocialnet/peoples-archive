@@ -99,7 +99,7 @@ You don't need a community for this. Serve a sharded `collection.json` (built wi
 
 ## 4. Change it
 
-- **Update:** make the list again with the same name, and post it again. Readers' apps replace the old one.
+- **Update:** make the list again with the same name, and post it again. The post stays the same one, with its votes and comments, and readers' apps replace the old list.
 - **Withdraw one file:** leave it out, and add `--withdraw` with its torrent ID. Lists with withdrawn files need a website.
 - **Take the list back:** `corepack yarn indexer take-back <post> --to <community>`. Everybody's apps stop showing its files when they next check. Copies of a public post can stay around.
 

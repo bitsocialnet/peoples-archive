@@ -21,7 +21,7 @@ export type AnalyticsPage = {
 export type PostingFailureEvent = 'post_challenge_failed' | 'post_publish_failed' | 'post_cancelled';
 export type PostingFailureProps = {
   surface: 'forum' | 'book' | 'share' | 'report';
-  kind: 'topic' | 'reply' | 'source' | 'report';
+  kind: 'topic' | 'reply' | 'source' | 'report' | 'vote';
   reason: string;
 };
 

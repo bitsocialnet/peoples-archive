@@ -113,6 +113,19 @@ export async function readTorrent(raw: Bytes, { id, btih, files }: Named): Promi
   return torrent;
 }
 
+// The v1 ID in a magnet link, in either way of writing it. That is all such a link says for certain.
+export function btihIn(link: string): string | undefined {
+  const named = URL.canParse(link) ? new URL(link).searchParams.getAll('xt') : [];
+  for (const topic of named) {
+    const [, id] = /^urn:btih:([a-f0-9]{40}|[a-z2-7]{32})$/i.exec(topic) ?? [];
+    if (id?.length === 40) return id.toLowerCase();
+    if (!id) continue;
+    const bits = [...id.toUpperCase()].map((letter) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('');
+    return toHex(Uint8Array.from({ length: 20 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2)));
+  }
+  return undefined;
+}
+
 // The archive also makes small pictures of every item.
 const isThumbnail = (path: string) => /__ia_thumb\.jpg$|_itemimage\.\w+$|_spectrogram\.png$|_thumb\.jpg$|\.thumbs\//.test(path);
 // Gutenberg's books at archive.org keep Gutenberg's own names: 1342-0.txt is in

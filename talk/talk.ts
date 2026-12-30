@@ -21,7 +21,9 @@ type Heard = {
   messages: Message[];
   topics?: Message[];
 };
-type Saved = { rooms: Room[]; heard: Record<string, Heard>; mine: Message[] };
+// What the reader voted for, by the post's address. `by` is their key, and `before` how many votes there were.
+type Vote = { by: string; on: boolean; at: number; before: number };
+type Saved = { rooms: Room[]; heard: Record<string, Heard>; mine: Message[]; votes: Record<string, Vote> };
 type Env = {
   // The communities that the reader's sources come from.
   listed: () => Room[];
@@ -34,11 +36,14 @@ type Env = {
 type Sending = { tell: (said: Said) => void; answered?: (answers?: string[]) => void };
 const MAX_ROOMS = 24;
 const MAX_MINE = 200;
+const MAX_VOTES = 2000;
 // A community publishes what it accepted within about a minute.
 const SETTLED = 120;
+// And its copy of the count can be older than that where the reader gets it from.
+const COUNTED = 600;
 // Some communities check people on a page of their own, which needs to know who is asking.
 const forWhom = ({ type, text }: Asked, { key }: Writer): Asked => ({ type, text: type.startsWith('url/') ? text.replaceAll('{userAddress}', key) : text });
-const nothing = (): Saved => ({ rooms: [], heard: {}, mine: [] });
+const nothing = (): Saved => ({ rooms: [], heard: {}, mine: [], votes: {} });
 
 function cleanHttpsLink(raw?: string): string | undefined {
   const trimmed = (raw ?? '').trim().slice(0, 500);
@@ -52,6 +57,8 @@ export class Talk {
   private sending: Sending | undefined;
   // Communities that were looked at. Only these can be added.
   private readonly seen = new Map<string, Heard>();
+  // Posts that the reader took back since the app was opened. A node can still answer with an older copy.
+  readonly takenBack = new Set<string>();
   private readonly env: Env;
   constructor(env: Env) {
     this.env = env;
@@ -280,6 +287,7 @@ export class Talk {
       by,
       (network) => network.takeBack(community, cid, by),
       () => {
+        this.takenBack.add(cid);
         const heard = this.saved.heard[community];
         this.commit({
           mine: this.saved.mine.filter((m) => m.cid !== cid),
@@ -297,14 +305,35 @@ export class Talk {
       },
     );
   }
+  // Whether the reader voted for a post, and how many did. A new vote counts before the community has counted it.
+  votesFor(cid: string, counted: number, now = Date.now() / 1000): { voted: boolean; votes: number } {
+    const vote = this.saved.votes[cid];
+    if (!vote || vote.by !== this.env.me()?.key) return { voted: false, votes: counted };
+    if (now - vote.at > COUNTED) return { voted: vote.on, votes: counted };
+    return { voted: vote.on, votes: vote.on ? Math.max(counted, vote.before + 1) : Math.min(counted, Math.max(0, vote.before - 1)) };
+  }
+  vote(community: string, cid: string, on: boolean, before: number): Promise<Said> {
+    const by = this.env.me();
+    if (!by) return Promise.resolve({ reason: 'format' });
+    return this.send(
+      by,
+      (network) => network.vote(community, cid, on, by),
+      () => {
+        const { [cid]: _, ...others } = this.saved.votes;
+        const vote: Vote = { by: by.key, on, at: Math.floor(Date.now() / 1000), before };
+        this.commit({ votes: Object.fromEntries([...Object.entries(others), [cid, vote] as const].slice(-MAX_VOTES)) });
+      },
+    );
+  }
   // Publish an arbitrary signed post (used for source announcements, takeovers, and listing reports)
   // through the same challenge/answer pipeline as messages.
-  publishRaw(community: string, post: { title: string; text: string }, onDone?: (step: Extract<Step, { cid: string }>) => void): Promise<Said> {
+  // With `instead`, it takes the place of what that post of the reader's said before.
+  publishRaw(community: string, post: { title: string; text: string }, onDone?: (step: Extract<Step, { cid: string }>) => void, instead?: string): Promise<Said> {
     const by = this.env.me();
     if (!by || !community.trim() || !post.text.trim()) return Promise.resolve({ reason: 'format' });
     return this.send(
       by,
-      (network) => network.say(community, { title: post.title.slice(0, 300), text: post.text }, by),
+      (network) => (instead ? network.revise(community, instead, post.text, by) : network.say(community, { title: post.title.slice(0, 300), text: post.text }, by)),
       (step) => onDone?.(step),
     );
   }

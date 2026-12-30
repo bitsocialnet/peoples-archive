@@ -23,7 +23,7 @@ import { contents, entries, forget, keep, parts, setting } from './saved.ts';
 import type { Entry } from './saved.ts';
 import { extras, included, isKept, keepApp, packSite, remember } from './site.ts';
 import { booksChanged, changeMe, openTabs, saveSetting } from './tabs.ts';
-import { download, share } from './transfer.ts';
+import { askAround, download, share } from './transfer.ts';
 import type { Contents, Report } from './transfer.ts';
 
 const reasons = ['timeout', 'integrity', 'changed', 'gone', 'network', 'format', 'size', 'disk', 'browser'];
@@ -96,6 +96,7 @@ export async function openLibrary(): Promise<Bridge> {
     kept: parts,
     read: async (base, pack) => new Uint8Array(await cached(base + pack.sha256 + '.covers', pack)),
     readPart: async (base, part) => new Uint8Array(await cached(base + part.sha256 + '.part', part)),
+    askAround: (btih) => askAround(btih, lists.connected.trackers),
     changed: update,
   });
   const directories = new DirectoryRegistry({
@@ -344,8 +345,10 @@ export async function openLibrary(): Promise<Bridge> {
     join: (community) => Promise.resolve(lists.talk.join(community)),
     leave: lists.leave,
     listen: lists.listen,
+    discover: lists.discover,
     say: (draft) => lists.talk.say(draft),
     takeBack: (cid) => lists.talk.takeBack(cid),
+    vote: (cid, on) => lists.vote(cid, on),
     answer: (answers) => lists.talk.answer(answers),
     giveUp: () => Promise.resolve(lists.talk.giveUp()),
     search: async (query) => {

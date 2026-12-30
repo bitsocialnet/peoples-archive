@@ -31,8 +31,8 @@ export function toTop(): void {
   for (const id of ['results', 'detail', 'view']) $(id)?.scrollTo(0, 0);
 }
 export function go(route: Route, change: Partial<App> = {}): void {
-  const { kind = '', person = '', forum = route === 'forum' ? defaultForum : app().forum } = change;
-  const place = addressOf({ route, kind, person, ...(route === 'forum' && { forum }) });
+  const { kind = '', person = '', discover = false, forum = route === 'forum' ? defaultForum : app().forum } = change;
+  const place = addressOf({ route, kind, person, discover, ...(route === 'forum' && { forum }) });
   const isElsewhere = place !== addressOf(app());
   if (!app().mac && addressOf(placeAt(location.hash)) !== place) history.pushState(null, '', place);
   toTop();
@@ -41,6 +41,7 @@ export function go(route: Route, change: Partial<App> = {}): void {
     kind: '',
     ...(route === 'forum' && { forum }),
     person: '',
+    discover: false,
     filter: '',
     selection: '',
     source: '',
@@ -270,6 +271,7 @@ const actions = {
     go('browse', { query, filter, choices });
   },
   connect: () => commit({ settings: false, dialog: { kind: 'connection' } }),
+  discover: () => go('sources', { discover: true }),
   // The reader's collections.
   'add-collection': (address) => commit({ dialog: { kind: 'add-collection', address } }),
   'share-collection': (key) => {
@@ -437,8 +439,8 @@ export function listen(): void {
   document.addEventListener('keydown', onKey);
   if (!app().mac) {
     window.addEventListener('popstate', () => {
-      const { route, kind, forum, person } = placeAt(location.hash);
-      go(route, { kind, person, ...(forum && { forum }) });
+      const { route, kind, forum, person, discover } = placeAt(location.hash);
+      go(route, { kind, person, discover, ...(forum && { forum }) });
     });
     // A link to a source opens the dialog. Nobody is contacted before the reader agrees.
     const address = communityAt(location.hash);

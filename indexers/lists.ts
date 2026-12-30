@@ -9,7 +9,22 @@ import { facetNames } from '../catalogue/store.ts';
 import type { FacetName } from '../catalogue/store.ts';
 import { Questions } from '../catalogue/thread.ts';
 import type { FromSearch, Searching, ToSearch } from '../catalogue/thread.ts';
-import type { CatalogueInfo, Facets, Indexing, ListInfo, ListStatus, Looked, Message, NewSource, PublicBook, RoomInfo, Said, Seen, Suggestion } from '../src/bridge.ts';
+import type {
+  CatalogueInfo,
+  Facets,
+  Indexing,
+  ListInfo,
+  ListStatus,
+  Looked,
+  Message,
+  NewSource,
+  PublicBook,
+  RoomInfo,
+  Said,
+  Seen,
+  SharedSource,
+  Suggestion,
+} from '../src/bridge.ts';
 import { defaults, readConnections } from '../src/lib/network.ts';
 import type { Connections } from '../src/lib/network.ts';
 import { toPublicBook } from '../src/lib/public-book.ts';
@@ -18,21 +33,22 @@ import type { Writer } from '../talk/key.ts';
 import { Talk } from '../talk/talk.ts';
 import type { CriteriaDocument, VoteEntry } from '../directories/voting.ts';
 import { isKey, isName } from './address.ts';
-import { Following } from './following.ts';
+import { Following, keyOf, newest } from './following.ts';
 import type { Asking } from './network.ts';
 import { News } from './news.ts';
 import { isPlace, sha256 } from './post.ts';
 import { buildList, composePost, mirrorFiles, pinListToIpfs, rebuildFromParts, unpackPart } from './publish.ts';
 import type { BuiltList } from './publish.ts';
 import { openLink, readUpTo } from './source.ts';
-import type { Opened } from './source.ts';
+import type { AskAround, Opened } from './source.ts';
+import { Shared } from './shared.ts';
 
 // One Bitsocial thread, for as long as the connections stay the same.
 export type NetworkThread = { ask: Questions<Asking>['ask']; close: () => void };
 type Bytes = Uint8Array<ArrayBuffer>;
 // What is saved, each under a name of its own.
 export type Kept = 'lists' | 'connections' | 'talk' | 'news';
-type Env = {
+export type Env = {
   builtIn?: { manifest: string; base: string };
   // Lists that come with the app and wait until the reader adds them.
   extras?: ReadonlyMap<string, { manifest: string; base: string }>;
@@ -52,6 +68,8 @@ type Env = {
   readPart?: (base: string, part: Part) => Promise<Bytes>;
   // Optional IPFS pinning hook (Mac app's Kubo node) for publishing large lists without a web server.
   pinIpfs?: (text: string) => Promise<string>;
+  // For magnet links.
+  askAround?: AskAround;
   // Optional isolated fetch (used by Electron main process for HTTPS shard/collection fetches).
   fetch?: typeof fetch;
 };
@@ -75,11 +93,19 @@ const IDLE = 60_000;
 const AGAIN = 3 * 60 * 60_000;
 
 // Saving a copy of a list as files is up to each app. This only makes them, with `mirror`.
+// A magnet link can name many trackers.
+const MAX_LINK = 8000;
+// What Discover reads at a time, and how long that is good for.
+const MAX_LOOKS = 24;
+const RECENT = 5 * 60_000;
 export class Lists implements Omit<Indexing, 'mirrorList'> {
   readonly questions: Questions<Searching>;
   readonly following: Following;
   readonly talk: Talk;
   readonly news: News;
+  private readonly shared = new Shared();
+  // When the app last read a community, and whether it answered.
+  private readonly looks = new Map<string, { at: number; answered: boolean }>();
   connected: Connections;
   private readonly env: Env;
   private readonly loaded = new Map<string, Loaded>();
@@ -178,6 +204,9 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         community: async (address) => {
           const community = await thread.ask('community', address);
           this.news.hear(community);
+          this.shared.hear(community);
+          this.looks.set(community.key, { at: Date.now(), answered: true });
+          this.env.changed();
           return community;
         },
         profile: (address) => thread.ask('profile', address),
@@ -186,6 +215,8 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         text: (cid) => thread.ask('text', cid),
         say: (...post) => thread.ask('say', ...post),
         takeBack: (...post) => thread.ask('takeBack', ...post),
+        revise: (...post) => thread.ask('revise', ...post),
+        vote: (...post) => thread.ask('vote', ...post),
         answer: (answers) => thread.ask('answer', answers),
         giveUp: () => thread.ask('giveUp'),
         resolve: (address) => thread.ask('resolve', address),
@@ -311,6 +342,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     catalogue: CatalogueInfo | null;
     suggestions: Suggestion[];
     news: NewSource[];
+    shared: SharedSource[];
     talk: Message[];
     topics: Message[];
     talked: PublicBook[];
@@ -377,6 +409,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
         mixed: schema === SCHEMA_V4,
       })),
       news: this.news.view(),
+      shared: this.shared.view().flatMap((source) => (this.talk.takenBack.has(source.cid) ? [] : { ...source, ...this.talk.votesFor(source.cid, source.votes) })),
       ...this.talk.view(),
       talked: this.talked,
     };
@@ -401,12 +434,33 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   // The reader's own profile, on the node at this address.
   away = (...errand: Parameters<Asking['away']>): Promise<Answered> => this.use((network) => network.away(...errand));
   add = async (key: string): Promise<boolean> => {
-    // One that was pointed out before the app was last opened. Its community has to be read again first.
-    const community = this.news.communityOf(key);
+    // One that was pointed out, perhaps before the app was last opened. Its community has to be read again first.
+    const community = this.shared.communityOf(key) ?? this.news.communityOf(key);
     if (community && !this.following.isOffered(key)) await this.following.look(community).catch(() => {});
     const added = this.following.add(key);
     if (added && this.news.hide([key])) this.env.changed();
     return added;
+  };
+  // Only for something that the app has seen, with the count that the community gave.
+  vote = (cid: string, on: boolean): Promise<Said> => {
+    const source = this.shared.view().find((s) => s.cid === cid);
+    return source ? this.talk.vote(source.community, cid, on, this.talk.votesFor(cid, source.votes).votes) : Promise.resolve({ reason: 'format' });
+  };
+  discover = async (communities: string[], again = false): Promise<number> => {
+    const wanted = [...new Set(communities)].slice(0, MAX_LOOKS);
+    const since = Date.now() - RECENT;
+    const next = wanted.filter((address) => again || (this.looks.get(address)?.at ?? 0) < since);
+    const read = async () => {
+      for (let address = next.shift(); address; address = next.shift()) {
+        const answered = await this.use((network) => network.community(address!)).then(
+          () => true,
+          () => false,
+        );
+        this.looks.set(address, { at: Date.now(), answered });
+      }
+    };
+    await Promise.all([read(), read(), read()]);
+    return wanted.filter((address) => !this.looks.get(address)?.answered).length;
   };
   hideNews = (keys: string[]): Promise<boolean> => {
     const hidden = this.news.hide(keys);
@@ -615,9 +669,12 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
     // Keep our own published parts cached immediately so re-following works offline.
     for (const p of ready.parts) await this.env.kept?.put(p.sha256, p.data).catch(() => {});
     const title = `${manifest.name}: ${manifest.count.toLocaleString('en')} ${manifest.schema === SCHEMA_V4 ? 'file' : 'book'}${manifest.count === 1 ? '' : 's'}`;
-    const said = await this.talk.publishRaw(communityKey, { title, text: content }, () => {
-      void this.listen();
-    });
+    // A newer version goes into the post that is there, so it keeps its votes and what people wrote about it.
+    const author = this.env.me()?.key ?? '';
+    const before = await this.use((network) => network.community(communityKey))
+      .then(({ posts }) => newest(posts).find((source) => source.key === keyOf(author, manifest.name)))
+      .catch(() => undefined);
+    const said = await this.talk.publishRaw(communityKey, { title, text: content }, () => void this.listen(), before?.cid);
     return { ...said, ...(ipfsCid && { ipfsCid }) };
   }
 
@@ -671,13 +728,19 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   // Books by their ID, from whichever list has them.
   find = async (ids: readonly string[]): Promise<PublicBook[]> => (await this.questions.ask('find', ids)).map(toPublicBook);
 
-  // Report a book listing to the community that hosts the indexer announcement.
+  // Tell the community where a source was shared that something is wrong with a file in it.
   async reportListing(request: ReportListingRequest): Promise<Said> {
     const source = this.following.sourceOfEntry(request.listKey);
     if (!source) return { reason: 'built-in' };
     const reason = request.reason.trim().slice(0, 120);
     const details = request.details.trim().slice(0, 2000);
     if (!reason) return { reason: 'format' };
+    // Below the source itself, where everybody who thinks about adding it can read it.
+    const { community, cid } = source;
+    if (this.talk.view().topics.some((m) => m.cid === cid && m.community === community)) {
+      const text = [`${reason}: ${request.title} (${request.bookId})`, ...(details ? ['', details] : [])].join('\n');
+      return this.talk.say({ community, title: '', text, parent: cid });
+    }
     const lines = [
       `Listing report: ${reason}`,
       `Book: ${request.title} (${request.bookId})`,
@@ -697,7 +760,7 @@ export class Lists implements Omit<Indexing, 'mirrorList'> {
   votePublish = (criteria: CriteriaDocument, rpcUrl: string, payload: { voter: string; votes: VoteEntry[]; blockNumber: number; signature: string }) =>
     this.use((network) => network.votePublish(criteria, rpcUrl, payload));
 
-  open = (address: string): Promise<Opened> => openLink(address.slice(0, 2000), this.env.fetch ?? globalThis.fetch.bind(globalThis));
+  open = (address: string): Promise<Opened> => openLink(address.slice(0, MAX_LINK), this.env.fetch ?? globalThis.fetch.bind(globalThis), this.env.askAround);
 
   // A collection at an address, which is checked there and read from there.
   async addDirectShard(shardUrl: string, expectedSha256?: string): Promise<Added> {
