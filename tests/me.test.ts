@@ -394,6 +394,14 @@ test('a refused move is over once the reader chooses something else', async () =
   const agnes = await start('agnes');
   assert.deepEqual(await agnes.signUp(), { ok: true });
   await until(() => agnes.now.view().me?.profile?.where === 'account');
+  // They ask their node, which is still full, and then only edit the profile. That failed, and says nothing about moving.
+  assert.equal(await agnes.now.actions.move('node'), false);
+  atAccount = 'gone';
+  assert.equal(await agnes.now.actions.edit({ name: 'Agnes', about: 'Reads maps.', picture: '' }), false);
+  assert.equal(agnes.now.view().me?.hosting, 'failed');
+  atAccount = 'on';
+  assert.ok(await agnes.now.actions.retry());
+  assert.equal(agnes.now.view().me?.profile?.where, 'account');
 
   // They pick the account instead, which doesn’t answer at first.
   const clara = await start('clara');

@@ -189,8 +189,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     const { own } = now;
     if (!own || hosting === 'busy') return false;
     const at = where ?? own.profile?.where ?? 'account';
-    // They chose another place, so what a node refused before no longer matters.
-    if (errand === 'move' && (asked?.errand !== errand || asked.where !== at)) asked = undefined;
+    // Anything else ends what a node refused before.
+    if (asked?.errand !== errand || asked.where !== at) asked = undefined;
     const address = addressOf(own, at);
     hosting = address ? 'busy' : 'failed';
     changed();
@@ -231,8 +231,6 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     if (!own?.kept || own.hidden || own.unnamed || homeOwn()) return false;
     // The same again if a node was full, but nothing moves before the reader says so.
     if (asked?.key === own.key && !own.profile) return asked.errand !== 'move' && ask(asked.errand, asked.where);
-    // With a profile, opening the page shows that one again, and they can still move it.
-    asked = undefined;
     if (!own.account && own.profile?.where !== 'node') return false;
     return ask(own.fresh ? 'new' : 'open');
   };
