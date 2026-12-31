@@ -145,8 +145,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   let now = read(saved);
   let hosting: Me['hosting'];
   let full: Me['full'];
-  // What that node was asked, and for which key.
-  let asked: { errand: Errand; key: string } | undefined;
+  // What that node was asked, and for which key. `about` is what the reader typed, which is saved nowhere else.
+  let asked: { errand: Errand; key: string; about?: About } | undefined;
   // An account that was opened here, while its owner decides about the key that it would replace.
   let opened: (Account & { token: string; privateKey: string; key: string }) | undefined;
 
@@ -202,7 +202,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     if (typeof answer === 'object' && 'retryAt' in answer) {
       hosting = 'full';
       full = { where: at, retryAt: answer.retryAt };
-      asked = { errand, key: own.key };
+      asked = { errand, key: own.key, about };
       changed();
       return false;
     }
@@ -399,7 +399,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     // Moving takes a profile over from another node, so only a move that was refused is one again.
     retry: async () => {
       if (hosting !== 'full' || !full || asked?.key !== now.own?.key) return false;
-      return asked?.errand === 'move' ? actions.move(full.where) : ask(asked?.errand ?? 'open', full.where);
+      return asked?.errand === 'move' ? actions.move(full.where) : ask(asked?.errand ?? 'open', full.where, asked?.about);
     },
     edit: async (typed) => {
       const about = readAbout(typed);
@@ -412,7 +412,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
         if (!(await ask('edit', where, about))) return false;
         // That node had lost it.
         if (!now.own?.profile && !(await ask('open', where, about))) return false;
-      }
+      } else if (asked?.about) asked = { ...asked, about };
       const done = await setThis((all) => ({ ...without(all, 'unnamed'), name: about.name }));
       if (own.unnamed) void refresh();
       return done;

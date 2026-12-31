@@ -309,6 +309,28 @@ test('trying again asks the node that was full for the same thing', async () => 
   assert.deepEqual([now.view().me?.profile?.where, [...nodes.keys()]], ['node', [own]]);
   assert.ok(await now.actions.refresh(), 'it is no longer hidden');
 });
+test('trying again after an edit keeps what the reader typed', async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
+  const nodes = new Map<string, Profile>();
+  let isFull = false;
+  // The node has lost the profile, and makes no new one today.
+  const { tab, away } = browser(nodes, { away: (...given) => (isFull ? Promise.resolve(given[2] === 'edit' ? 'none' : { retryAt }) : away(...given)) });
+  const now = tab();
+  await now.actions.signUp({ name: 'Nora', email: 'nora@example.com', password, host: plain.host });
+  await until(() => !!now.view().me?.profile);
+  for (const again of [false, true]) {
+    nodes.clear();
+    isFull = true;
+    assert.equal(await now.actions.edit({ name: 'Nora B.', about: 'Reads letters.', picture: '' }), false);
+    assert.equal(now.view().me?.hosting, 'full');
+    // They may type something else before they try again.
+    if (again) assert.ok(await now.actions.edit({ name: 'Nora C.', about: 'Reads maps.', picture: '' }));
+    isFull = false;
+    assert.ok(await now.actions.retry());
+    const { name, profile } = now.view().me!;
+    assert.deepEqual([name, profile?.page.name, profile?.page.about], again ? ['Nora C.', 'Nora C.', 'Reads maps.'] : ['Nora B.', 'Nora B.', 'Reads letters.']);
+  }
+});
 test('trying again after a sign-up doesn’t take a profile over', async () => {
   const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
   let isFull = true;
