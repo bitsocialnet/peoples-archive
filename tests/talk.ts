@@ -6,7 +6,10 @@
 // A community that asks a question first, somebody else who reads it, the web app
 // in Chrome without a node of its own, and the packaged Mac app with the same key.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import * as playwright from 'playwright-core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
@@ -333,6 +336,17 @@ try {
 
     // Somebody without an account follows the guide to a node of their own.
     const small = await program.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    // How many more times somebody gets through to that node.
+    let left = Infinity;
+    const { hostname, port } = new URL(rpc);
+    const way = createServer((socket) => {
+      socket.on('error', () => {});
+      if (left-- <= 0) return void socket.destroy();
+      const node = connect(Number(port), hostname).on('error', () => socket.destroy());
+      socket.pipe(node).pipe(socket);
+    }).listen(0, hostname);
+    await once(way, 'listening');
+    const nodeAddress = rpc.replace(/:\d+\//, `:${(way.address() as AddressInfo).port}/`);
     const ida = await visitor(small, address);
     const guided = async () => {
       const guide = ida.locator('#modal .own-node');
@@ -357,19 +371,42 @@ try {
       await tries(rpc.replace(/\/[^/]*$/, '/wrong'), /that you copied the whole address/);
       await tries('ws://localhost:9/key', /Your node didn’t answer/);
       await shot('own-node-problem', ida);
-      await guide.locator('input[name=own-node]').fill(rpc);
+      // It answers once, and is gone when the profile should go there.
+      left = 1;
+      await tries(nodeAddress, /the profile couldn’t be put there/);
+      await press(ida, 'Close');
+      await ida.getByText('Your node didn’t answer, so your profile may not be there yet.').waitFor();
+      left = Infinity;
+      await press(ida, 'Try again');
+      await guide.locator('input[name=own-node]').fill(nodeAddress);
       await press(ida, 'Make my profile there');
       await ida.locator('#modal').waitFor({ state: 'hidden', timeout: 60_000 });
       await ida.getByText('Your own Bitsocial node keeps it online.').waitFor();
       await ida.getByText(/^Joined /).waitFor();
       await shot('own-node-done', ida);
-      step('Made a profile on a node of their own with the guide, after three wrong addresses');
+      step('Made a profile on a node of their own with the guide, after three wrong addresses and one that was gone');
+
+      await press(ida, 'Delete it');
+      await ida.locator('#modal').getByRole('button', { name: 'Delete' }).click();
+      await ida.locator('#modal').waitFor({ state: 'hidden', timeout: 60_000 });
+      left = 0;
+      await press(ida, 'Make one');
+      await press(ida, 'On your own Bitsocial node');
+      await ida.getByText('Your node didn’t answer, so your profile may not be there yet.').waitFor({ timeout: 60_000 });
+      await ida.getByText('so nothing has moved').waitFor();
+      await shot('own-node-gone', ida);
+      left = Infinity;
+      await press(ida, 'Try again');
+      await ida.getByText('Your own Bitsocial node keeps it online.').waitFor({ timeout: 60_000 });
+      await ida.getByText('so nothing has moved').waitFor({ state: 'hidden' });
+      step('Their node was gone for a moment, and trying again made the profile there');
     };
     await guided().catch(async (error: unknown) => {
       await shot('failed-own-node', ida);
       throw error;
     });
     await small.close();
+    way.close();
 
     // The Mac app takes the key as its profile, and writes under the same name.
     const profile = join(temp, 'mac');
