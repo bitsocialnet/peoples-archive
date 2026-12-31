@@ -409,6 +409,23 @@ test('a move that a node didn’t answer is tried again as that move', async () 
   assert.ok(await retry());
   assert.deepEqual(shows(), [undefined, undefined, 'account']);
 });
+test('a move to a node that wasn’t kept asks for its address again', async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
+  // The guide keeps the address of a node only if the move worked.
+  for (const kept of ['', 'ws://127.0.0.1:11/older'])
+    for (const answer of [() => Promise.resolve({ retryAt }), () => Promise.reject<never>(Error('service'))]) {
+      let saved = 'ws://127.0.0.1:10/key';
+      const { tab, away, asked } = browser(new Map(), { node: () => saved, away: (...given) => (given[0] === 'ws://127.0.0.1:10/key' ? answer() : away(...given)) });
+      const now = tab();
+      await now.actions.create('Rosa');
+      await now.actions.confirm();
+      assert.equal(await now.actions.move('node'), false);
+      saved = kept;
+      assert.equal(await now.actions.retry(), 'address');
+      assert.equal(asked.length, 0);
+      assert.equal(now.view().me?.profile, undefined, 'it went nowhere else');
+    }
+});
 test('a refused move is over once the reader chooses something else', async () => {
   const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
   const own = 'ws://127.0.0.1:10/key';

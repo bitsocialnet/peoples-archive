@@ -288,11 +288,13 @@ function Place({ me }: { me: Me }) {
     node: node || where === 'node' ? 'Your own Bitsocial node keeps it online.' : 'A computer of your own keeps it online, without anybody else.',
     mac: 'It runs on this Mac, and is online while the Mac is. People who load it see your IP address.',
   };
-  // The guide asks for the address of the node, and moves it there.
-  const move = (place: Where, work: () => Promise<boolean>): void => {
-    if (place === 'node' && !node) commit({ dialog: { kind: 'own-node' } });
-    else void run(work).then((done) => done && setOpen(false));
-  };
+  // `address` is when the guide has to ask for the address of the node. It moves the profile there itself.
+  const move = (work: () => Promise<boolean | 'address'>): void =>
+    void run(async () => {
+      const done = await work();
+      if (done === 'address') commit({ dialog: { kind: 'own-node' } });
+      return !!done;
+    }).then((done) => done && setOpen(false));
   const state =
     hosting === 'busy'
       ? 'Loading it…'
@@ -325,7 +327,7 @@ function Place({ me }: { me: Me }) {
             </Act>
           )}
           {(hosting === 'failed' || full) && (
-            <button type='button' className='link' onClick={() => move(full?.where ?? asked ?? 'account', bridge.me.retry)}>
+            <button type='button' className='link' onClick={() => move(bridge.me.retry)}>
               Try again
             </button>
           )}
@@ -351,7 +353,7 @@ function Place({ me }: { me: Me }) {
                 type='button'
                 className='secondary'
                 disabled={busy || hosting === 'busy' || (place === 'account' && !account)}
-                onClick={() => move(place, () => bridge.me.move(place))}
+                onClick={() => move(() => (place === 'node' && !node ? Promise.resolve('address') : bridge.me.move(place)))}
               >
                 {places[place]}
               </button>

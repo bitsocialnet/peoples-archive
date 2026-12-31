@@ -148,7 +148,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   // Where the last thing that was asked would have put the profile, if that was a move.
   let moving: Me['moving'];
   // What to ask again: what a full node refused, or a move that a node didn’t answer.
-  let asked: { errand: Errand; where: 'account' | 'node'; key: string } | undefined;
+  let asked: { errand: Errand; where: 'account' | 'node'; address: string; key: string } | undefined;
   // What the reader typed for a profile that its node had lost, until a node has it.
   let draft: { key: string; about: About } | undefined;
   // An account that was opened here, while its owner decides about the key that it would replace.
@@ -203,14 +203,14 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       answer = await away(address, own.privateKey, errand, about ?? pageOf(own));
     } catch (error) {
       hosting = error instanceof Error && error.message === 'refused' ? 'refused' : 'failed';
-      asked = hosting === 'refused' ? undefined : errand === 'move' ? { errand, where: at, key: own.key } : asked;
+      asked = hosting === 'refused' ? undefined : errand === 'move' ? { errand, where: at, address, key: own.key } : asked;
       changed();
       return false;
     }
     if (typeof answer === 'object' && 'retryAt' in answer) {
       hosting = 'full';
       full = { where: at, retryAt: answer.retryAt };
-      asked = { errand, where: at, key: own.key };
+      asked = { errand, where: at, address, key: own.key };
       changed();
       return false;
     }
@@ -412,7 +412,11 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
 
     refresh,
     // Moving takes a profile over from another node, so only a move that didn’t go through is one again.
-    retry: async () => (asked?.errand === 'move' && asked.key === now.own?.key ? actions.move(asked.where) : refresh()),
+    retry: async () => {
+      if (asked?.errand !== 'move' || asked.key !== now.own?.key) return refresh();
+      // The guide keeps the address of a node only if the move worked. Another node isn’t the one they picked.
+      return asked.where === 'node' && asked.address !== node() ? 'address' : actions.move(asked.where);
+    },
     edit: async (typed) => {
       const about = readAbout(typed);
       const { own } = now;

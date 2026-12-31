@@ -289,8 +289,8 @@ export type Identity = {
   logOut: (keep: boolean) => Promise<boolean>;
   // Loads the reader's profile again, and makes one for a new account.
   refresh: () => Promise<boolean>;
-  // The same, or the move that didn’t go through.
-  retry: () => Promise<boolean>;
+  // The same, or the move that didn’t go through. `address` is when that was to a node whose address wasn’t kept.
+  retry: () => Promise<boolean | 'address'>;
   edit: (about: About) => Promise<boolean>;
   post: (text: string) => Promise<boolean>;
   erase: (cid: string) => Promise<boolean>;

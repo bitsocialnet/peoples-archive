@@ -336,14 +336,15 @@ try {
 
     // Somebody without an account follows the guide to a node of their own.
     const small = await program.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
-    let isGone = false;
-    // The way to that node, which can be cut off.
+    // How many more times somebody gets through to that node.
+    let left = Infinity;
+    const { hostname, port } = new URL(rpc);
     const way = createServer((socket) => {
       socket.on('error', () => {});
-      if (isGone) return void socket.destroy();
-      const node = connect(Number(new URL(rpc).port), 'localhost').on('error', () => socket.destroy());
+      if (left-- <= 0) return void socket.destroy();
+      const node = connect(Number(port), hostname).on('error', () => socket.destroy());
       socket.pipe(node).pipe(socket);
-    }).listen(0, 'localhost');
+    }).listen(0, hostname);
     await once(way, 'listening');
     const nodeAddress = rpc.replace(/:\d+\//, `:${(way.address() as AddressInfo).port}/`);
     const ida = await visitor(small, address);
@@ -370,24 +371,31 @@ try {
       await tries(rpc.replace(/\/[^/]*$/, '/wrong'), /that you copied the whole address/);
       await tries('ws://localhost:9/key', /Your node didn’t answer/);
       await shot('own-node-problem', ida);
+      // It answers once, and is gone when the profile should go there.
+      left = 1;
+      await tries(nodeAddress, /the profile couldn’t be put there/);
+      await press(ida, 'Close');
+      await ida.getByText('Your node didn’t answer, so your profile may not be there yet.').waitFor();
+      left = Infinity;
+      await press(ida, 'Try again');
       await guide.locator('input[name=own-node]').fill(nodeAddress);
       await press(ida, 'Make my profile there');
       await ida.locator('#modal').waitFor({ state: 'hidden', timeout: 60_000 });
       await ida.getByText('Your own Bitsocial node keeps it online.').waitFor();
       await ida.getByText(/^Joined /).waitFor();
       await shot('own-node-done', ida);
-      step('Made a profile on a node of their own with the guide, after three wrong addresses');
+      step('Made a profile on a node of their own with the guide, after three wrong addresses and one that was gone');
 
       await press(ida, 'Delete it');
       await ida.locator('#modal').getByRole('button', { name: 'Delete' }).click();
       await ida.locator('#modal').waitFor({ state: 'hidden', timeout: 60_000 });
-      isGone = true;
-      // The places to choose from are still open.
+      left = 0;
+      await press(ida, 'Make one');
       await press(ida, 'On your own Bitsocial node');
       await ida.getByText('Your node didn’t answer, so your profile may not be there yet.').waitFor({ timeout: 60_000 });
       await ida.getByText('so nothing has moved').waitFor();
       await shot('own-node-gone', ida);
-      isGone = false;
+      left = Infinity;
       await press(ida, 'Try again');
       await ida.getByText('Your own Bitsocial node keeps it online.').waitFor({ timeout: 60_000 });
       await ida.getByText('so nothing has moved').waitFor({ state: 'hidden' });
