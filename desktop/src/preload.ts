@@ -82,6 +82,7 @@ const me: Identity = {
   cancel: () => call('me', 'cancel'),
   logOut: (keep) => call('me', 'logOut', keep),
   refresh: () => call('me', 'refresh'),
+  retry: () => call('me', 'retry'),
   edit: (about) => call('me', 'edit', about),
   post: (text) => call('me', 'post', text),
   erase: (cid) => call('me', 'erase', cid),

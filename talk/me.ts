@@ -10,6 +10,7 @@ import type { Answered, Errand } from '../profiles/away.ts';
 import { MAX_NOTE, readAbout } from '../profiles/profile.ts';
 import type { About, Profile } from '../profiles/profile.ts';
 import type { Earlier, Identity, Me, Told, Where } from '../src/bridge.ts';
+import { isTime } from '../src/lib/format.ts';
 import { isNode } from '../src/lib/network.ts';
 import { isPrivateKey, keyFile, newPrivateKey, publicKeyOf, readKeyFile } from './key.ts';
 import type { Writer } from './key.ts';
@@ -127,7 +128,7 @@ async function told(work: () => Promise<void>): Promise<Told> {
     return { ok: true };
   } catch (error) {
     const retryAt = error instanceof Error && 'retryAt' in error ? error.retryAt : undefined;
-    return { problem: await problemOf(error), ...(typeof retryAt === 'number' && { retryAt }) };
+    return { problem: await problemOf(error), ...(isTime(retryAt) && { retryAt }) };
   }
 }
 const problemOf = async (error: unknown): Promise<string> => (error instanceof Problem ? error.message : (await client()).getForgeAccountErrorCode(error));
@@ -144,6 +145,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   let now = read(saved);
   let hosting: Me['hosting'];
   let full: Me['full'];
+  // What that node was asked, and for which key.
+  let asked: { errand: Errand; key: string } | undefined;
   // An account that was opened here, while its owner decides about the key that it would replace.
   let opened: (Account & { token: string; privateKey: string; key: string }) | undefined;
 
@@ -199,6 +202,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     if (typeof answer === 'object' && 'retryAt' in answer) {
       hosting = 'full';
       full = { where: at, retryAt: answer.retryAt };
+      asked = { errand, key: own.key };
       changed();
       return false;
     }
@@ -392,6 +396,11 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     },
 
     refresh,
+    // Moving takes a profile over from another node, so only a move that was refused is one again.
+    retry: async () => {
+      if (hosting !== 'full' || !full || asked?.key !== now.own?.key) return false;
+      return asked?.errand === 'move' ? actions.move(full.where) : ask(asked?.errand ?? 'open', full.where);
+    },
     edit: async (typed) => {
       const about = readAbout(typed);
       const { own } = now;

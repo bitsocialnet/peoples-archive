@@ -235,6 +235,8 @@ test('a service that takes no sign-up from this connection says why, and when it
     [503, { error: 'connection_check_unavailable' }, `${plain.host} can’t check your connection right now. Try again in a few minutes.`],
     [429, { error: 'address_limit', retryAt }, `${limit}after ${day(retryAt)}.`],
     [429, { error: 'address_limit' }, `${limit}later.`],
+    // One second more than a date can hold.
+    [429, { error: 'address_limit', retryAt: 8_640_000_000_001 }, `${limit}later.`],
   ] as const) {
     plain.service.refusal = { status, body };
     const told = await now.actions.signUp({ name: 'Mary', email: 'mary@example.com', password, host: plain.host });
@@ -266,8 +268,57 @@ test('a node that has given out its profiles for today says when to try again', 
 test('only the daily limit counts as one', () => {
   const refused = (data: unknown) => Object.assign(Error('Conflict'), { code: -32004, data });
   assert.equal(fullUntil(refused({ limit: 'newFreeCommunitiesPerDay', retryAt: 1799989200 })), 1799989200);
-  for (const error of [refused({ limit: 'maxHostedCommunities' }), refused({ limit: 'newFreeCommunitiesPerDay' }), refused(undefined), Error('service'), undefined])
+  for (const error of [
+    refused({ limit: 'maxHostedCommunities' }),
+    refused({ limit: 'newFreeCommunitiesPerDay' }),
+    refused({ limit: 'newFreeCommunitiesPerDay', retryAt: 8_640_000_000_001 }),
+    refused(undefined),
+    Error('service'),
+    undefined,
+  ])
     assert.equal(fullUntil(error), undefined);
+});
+test('trying again asks the node that was full for the same thing', async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
+  const own = 'ws://127.0.0.1:10';
+  let isFull = true;
+  const nodes = new Map<string, Profile>();
+  const { tab, away, asked } = browser(nodes, {
+    node: () => own + '/key',
+    away: (...errand) => (isFull ? Promise.resolve({ retryAt }) : away(...errand)),
+  });
+  const now = tab();
+  // Without an account, the node that they picked is the only one there is.
+  await now.actions.create('Olga');
+  await now.actions.confirm();
+  assert.equal(await now.actions.move('node'), false);
+  assert.equal(await now.actions.retry(), false);
+  assert.deepEqual(now.view().me?.full, { where: 'node', retryAt });
+  isFull = false;
+  assert.ok(await now.actions.retry());
+  assert.deepEqual([now.view().me?.hosting, now.view().me?.profile?.where, asked.at(-1)?.errand], [undefined, 'node', 'move']);
+  assert.equal(await now.actions.retry(), false, 'nothing is left to try');
+
+  // With one, it still isn't the account that they picked. This also ends a profile that was taken down.
+  assert.ok(await now.actions.unpublish());
+  assert.deepEqual(await now.actions.signUp({ name: 'Olga', email: 'olga@example.com', password, host: plain.host }), { ok: true });
+  isFull = true;
+  assert.equal(await now.actions.move('node'), false);
+  isFull = false;
+  assert.ok(await now.actions.retry());
+  assert.deepEqual([now.view().me?.profile?.where, [...nodes.keys()]], ['node', [own]]);
+  assert.ok(await now.actions.refresh(), 'it is no longer hidden');
+});
+test('trying again after a sign-up doesn’t take a profile over', async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
+  let isFull = true;
+  const { tab, away, asked } = browser(new Map(), { away: (...errand) => (isFull ? Promise.resolve({ retryAt }) : away(...errand)) });
+  const now = tab();
+  await now.actions.signUp({ name: 'Ines', email: 'ines@example.com', password, host: plain.host });
+  await until(() => now.view().me?.hosting === 'full');
+  isFull = false;
+  assert.ok(await now.actions.retry());
+  assert.deepEqual([now.view().me?.profile?.where, asked.map(({ errand }) => errand)], ['account', ['new']]);
 });
 test('a second step, and a service that isn’t there', async () => {
   const { tab } = browser();
