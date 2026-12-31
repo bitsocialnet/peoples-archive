@@ -145,7 +145,9 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   let now = read(saved);
   let hosting: Me['hosting'];
   let full: Me['full'];
-  // What a node that was full was asked, until a node answers it.
+  // Where the last thing that was asked would have put the profile, if that was a move.
+  let moving: Me['moving'];
+  // What to ask again: what a full node refused, or a move that a node didn’t answer.
   let asked: { errand: Errand; where: 'account' | 'node'; key: string } | undefined;
   // What the reader typed for a profile that its node had lost, until a node has it.
   let draft: { key: string; about: About } | undefined;
@@ -189,7 +191,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     const { own } = now;
     if (!own || hosting === 'busy') return false;
     const at = where ?? own.profile?.where ?? 'account';
-    // Anything else ends what a node refused before.
+    moving = errand === 'move' ? at : undefined;
+    // Anything else ends what there was to ask again.
     if (asked?.errand !== errand || asked.where !== at) asked = undefined;
     const address = addressOf(own, at);
     hosting = address ? 'busy' : 'failed';
@@ -200,7 +203,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       answer = await away(address, own.privateKey, errand, about ?? pageOf(own));
     } catch (error) {
       hosting = error instanceof Error && error.message === 'refused' ? 'refused' : 'failed';
-      if (hosting === 'refused') asked = undefined;
+      asked = hosting === 'refused' ? undefined : errand === 'move' ? { errand, where: at, key: own.key } : asked;
       changed();
       return false;
     }
@@ -229,7 +232,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   const refresh = async (): Promise<boolean> => {
     const { own } = now;
     if (!own?.kept || own.hidden || own.unnamed || homeOwn()) return false;
-    // The same again if a node was full, but nothing moves before the reader says so.
+    // The same again if there is something to ask, but nothing moves before the reader says so.
     if (asked?.key === own.key && !own.profile) return asked.errand !== 'move' && ask(asked.errand, asked.where);
     if (!own.account && own.profile?.where !== 'node') return false;
     return ask(own.fresh ? 'new' : 'open');
@@ -408,7 +411,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     },
 
     refresh,
-    // Moving takes a profile over from another node, so only a move that was refused is one again.
+    // Moving takes a profile over from another node, so only a move that didn’t go through is one again.
     retry: async () => (asked?.errand === 'move' && asked.key === now.own?.key ? actions.move(asked.where) : refresh()),
     edit: async (typed) => {
       const about = readAbout(typed);
@@ -507,6 +510,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
           ...(shown && { profile: shown }),
           ...(hosting && { hosting }),
           ...(hosting === 'full' && { full }),
+          ...((hosting === 'failed' || hosting === 'refused') && moving && { moving }),
         },
         earlier: others,
         service,

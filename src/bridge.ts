@@ -121,6 +121,8 @@ export type Me = {
   // makes no more free profiles for now, and then `full` says which one, and until when.
   hosting?: 'busy' | 'failed' | 'elsewhere' | 'refused' | 'full';
   full?: { where: 'account' | 'node'; retryAt: number };
+  // Where the profile was going, if a move `failed` or was `refused`.
+  moving?: 'account' | 'node';
 };
 // Keys that were used here before another one replaced them.
 export type Earlier = { key: string; name: string };
@@ -287,7 +289,7 @@ export type Identity = {
   logOut: (keep: boolean) => Promise<boolean>;
   // Loads the reader's profile again, and makes one for a new account.
   refresh: () => Promise<boolean>;
-  // The same, or the move that a `full` node refused.
+  // The same, or the move that didn’t go through.
   retry: () => Promise<boolean>;
   edit: (about: About) => Promise<boolean>;
   post: (text: string) => Promise<boolean>;

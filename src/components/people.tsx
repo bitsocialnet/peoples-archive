@@ -275,16 +275,23 @@ function Place({ me }: { me: Me }) {
   const [node, setNode] = useState('');
   const dialog = useApp((s) => s.dialog);
   const { busy, failed, run } = useWork();
-  const { profile, account, hosting, full } = me;
+  const { profile, account, hosting, full, moving } = me;
   useEffect(() => {
     void bridge.connections().then((connections) => setNode(connections.node));
   }, [dialog]);
   const where = profile?.where;
+  // Which one didn’t answer, or didn’t take the key.
+  const asked = moving ?? where;
   const offered = (['account', 'node', ...(mac ? ['mac' as const] : [])] as const).filter((place) => place !== where);
   const about: Record<Where, string> = {
     account: account ? `${account.host} keeps it online day and night.` : 'Sign up first. Your account keeps it online day and night.',
     node: node || where === 'node' ? 'Your own Bitsocial node keeps it online.' : 'A computer of your own keeps it online, without anybody else.',
     mac: 'It runs on this Mac, and is online while the Mac is. People who load it see your IP address.',
+  };
+  // The guide asks for the address of the node, and moves it there.
+  const move = (place: Where, work: () => Promise<boolean>): void => {
+    if (place === 'node' && !node) commit({ dialog: { kind: 'own-node' } });
+    else void run(work).then((done) => done && setOpen(false));
   };
   const state =
     hosting === 'busy'
@@ -292,9 +299,9 @@ function Place({ me }: { me: Me }) {
       : hosting === 'elsewhere'
         ? 'Another computer has your profile, and only one can. Choose where it should be.'
         : hosting === 'failed'
-          ? `${where === 'node' ? 'Your node' : (account?.host ?? 'The service')} didn’t answer, so this may not be the newest version.`
+          ? `${asked === 'node' ? 'Your node' : (account?.host ?? 'The service')} didn’t answer, so ${moving ? 'your profile may not be there yet' : 'this may not be the newest version'}.`
           : hosting === 'refused'
-            ? where === 'node' || !account
+            ? asked === 'node' || !account
               ? 'Your node doesn’t take the key in its address anymore. Check it under Connections.'
               : `${account.host} ended your session here. Log in again to change your profile.`
             : full
@@ -307,22 +314,22 @@ function Place({ me }: { me: Me }) {
       title={where || (hosting && !full) ? 'Your public profile' : 'No public profile'}
       tools={
         <>
-          {hosting === 'refused' && account && where !== 'node' && (
+          {hosting === 'refused' && account && asked !== 'node' && (
             <Act className='link' on='account' value='login'>
               Log in again
             </Act>
           )}
-          {(hosting === 'refused' || hosting === 'failed') && where === 'node' && (
+          {(hosting === 'refused' || hosting === 'failed') && asked === 'node' && (
             <Act className='link' on='connections'>
               Connections
             </Act>
           )}
           {(hosting === 'failed' || full) && (
-            <button type='button' className='link' onClick={() => void bridge.me.retry()}>
+            <button type='button' className='link' onClick={() => move(full?.where ?? asked ?? 'account', bridge.me.retry)}>
               Try again
             </button>
           )}
-          {hosting !== 'busy' && (where || hosting !== 'refused') && (
+          {hosting !== 'busy' && (where || moving || hosting !== 'refused') && (
             <button type='button' className='link' aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? 'Close' : where || hosting === 'elsewhere' ? 'Move it' : 'Make one'}
             </button>
@@ -344,11 +351,7 @@ function Place({ me }: { me: Me }) {
                 type='button'
                 className='secondary'
                 disabled={busy || hosting === 'busy' || (place === 'account' && !account)}
-                onClick={() => {
-                  // The guide asks for the address of the node, and moves it there.
-                  if (place === 'node' && !node) commit({ dialog: { kind: 'own-node' } });
-                  else void run(() => bridge.me.move(place)).then((done) => done && setOpen(false));
-                }}
+                onClick={() => move(place, () => bridge.me.move(place))}
               >
                 {places[place]}
               </button>
@@ -365,7 +368,7 @@ function Place({ me }: { me: Me }) {
         </ul>
       )}
       {open && where && <p className='hint'>Your name, picture and words move along. Your notes stay behind.</p>}
-      {failed && <Failure>That didn’t work, so nothing has moved. Try again later.</Failure>}
+      {open && failed && <Failure>That didn’t work, so nothing has moved. Try again later.</Failure>}
     </Row>
   );
 }

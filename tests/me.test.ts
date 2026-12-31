@@ -369,6 +369,46 @@ test('a refused move can still be tried again when the node was gone for a momen
   assert.ok(await now.actions.retry());
   assert.deepEqual([now.view().me?.profile?.where, asked[0].errand], ['node', 'move']);
 });
+test('a move that a node didn’t answer is tried again as that move', async () => {
+  let isGone = false;
+  let takesKey = true;
+  const own = 'ws://127.0.0.1:10/key';
+  const { tab, away, asked } = browser(new Map(), {
+    node: () => own,
+    away: (...given) => (given[0] !== own || !isGone ? away(...given) : Promise.reject(Error(takesKey ? 'service' : 'refused'))),
+  });
+  const now = tab();
+  const { move, retry, refresh } = now.actions;
+  const shows = () => [now.view().me?.hosting, now.view().me?.moving, now.view().me?.profile?.where];
+  await now.actions.signUp({ name: 'Greta', email: 'greta@example.com', password, host: plain.host });
+  await until(() => !!now.view().me?.profile);
+
+  isGone = true;
+  assert.equal(await move('node'), false);
+  assert.deepEqual(shows(), ['failed', 'node', 'account'], 'it names the node that didn’t answer');
+  assert.equal(await retry(), false);
+  assert.deepEqual(shows(), ['failed', 'node', 'account']);
+  isGone = false;
+  assert.ok(await retry());
+  assert.deepEqual(shows(), [undefined, undefined, 'node']);
+  await until(() => asked.at(-1)?.errand === 'delete');
+
+  // Opening the page shows the profile where it is, and moves nothing.
+  assert.ok(await move('account'));
+  isGone = true;
+  assert.equal(await move('node'), false);
+  isGone = false;
+  assert.ok(await refresh());
+  assert.ok(await retry());
+  assert.deepEqual(shows(), [undefined, undefined, 'account']);
+
+  // Trying again can’t help when the node doesn’t take the key.
+  [isGone, takesKey] = [true, false];
+  assert.equal(await move('node'), false);
+  assert.deepEqual(shows(), ['refused', 'node', 'account']);
+  assert.ok(await retry());
+  assert.deepEqual(shows(), [undefined, undefined, 'account']);
+});
 test('a refused move is over once the reader chooses something else', async () => {
   const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
   const own = 'ws://127.0.0.1:10/key';
