@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Answered, Errand } from '../profiles/away.ts';
+import { fullUntil } from '../profiles/profile.ts';
 import type { About, Profile } from '../profiles/profile.ts';
+import { day } from '../src/lib/format.ts';
+import { wentWrong } from '../src/lib/went-wrong.ts';
 import { openMe } from '../talk/me.ts';
 import type { Env, Home } from '../talk/me.ts';
 import { accountServer, CODE } from './accounts.ts';
@@ -216,6 +219,48 @@ test('an answer that never arrives doesn’t lose the key', async () => {
   const { privateKey } = saved()!;
   assert.deepEqual(await now.actions.logIn({ email: 'rosa@example.com', password, host: plain.host }), { ok: true });
   assert.equal(saved()?.privateKey, privateKey);
+});
+test('a service that takes no sign-up from this connection says why, and when it will', async (t) => {
+  t.after(() => delete plain.service.refusal);
+  const { tab, saved } = browser();
+  const now = tab();
+  const retryAt = Date.UTC(2027, 0, 15) / 1000;
+  const limit = 'This connection has reached its limit of new accounts. Log in to an account you have, or try again ';
+  for (const [status, body, said] of [
+    [
+      403,
+      { error: 'connection_restricted', connectionType: 'vpn' },
+      'New accounts can’t be made over a VPN, proxy, iCloud Private Relay or datacenter connection. Turn it off and try again. After that you can log in from any connection.',
+    ],
+    [503, { error: 'connection_check_unavailable' }, `${plain.host} can’t check your connection right now. Try again in a few minutes.`],
+    [429, { error: 'address_limit', retryAt }, `${limit}after ${day(retryAt)}.`],
+    [429, { error: 'address_limit' }, `${limit}later.`],
+  ] as const) {
+    plain.service.refusal = { status, body };
+    const told = await now.actions.signUp({ name: 'Mary', email: 'mary@example.com', password, host: plain.host });
+    assert.ok('problem' in told);
+    assert.equal(wentWrong(told.problem, plain.host, false, told.retryAt), said);
+    assert.equal(saved(), null, 'nobody has the key that was made for it');
+  }
+});
+test('a node that has given out its profiles for today says when to try again', async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
+  let isFull = true;
+  const { tab, away, asked } = browser(new Map(), { away: (...errand) => (isFull ? Promise.resolve({ retryAt }) : away(...errand)) });
+  const now = tab();
+  assert.deepEqual(await now.actions.signUp({ name: 'Vera', email: 'vera@example.com', password, host: plain.host }), { ok: true });
+  await until(() => now.view().me?.hosting === 'full');
+  assert.deepEqual([now.view().me?.retryAt, now.view().me?.profile, now.writer()?.name], [retryAt, undefined, 'Vera']);
+  isFull = false;
+  assert.ok(await now.actions.refresh());
+  assert.deepEqual([now.view().me?.hosting, now.view().me?.retryAt, now.view().me?.profile?.page.name], [undefined, undefined, 'Vera']);
+  assert.equal(asked[0].errand, 'new', 'it is still the first profile of this key');
+});
+test('only the daily limit counts as one', () => {
+  const refused = (data: unknown) => Object.assign(Error('Conflict'), { code: -32004, data });
+  assert.equal(fullUntil(refused({ limit: 'newFreeCommunitiesPerDay', retryAt: 1799989200 })), 1799989200);
+  for (const error of [refused({ limit: 'maxHostedCommunities' }), refused({ limit: 'newFreeCommunitiesPerDay' }), refused(undefined), Error('service'), undefined])
+    assert.equal(fullUntil(error), undefined);
 });
 test('a second step, and a service that isn’t there', async () => {
   const { tab } = browser();

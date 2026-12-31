@@ -6,7 +6,7 @@ import type { Note, Profile } from '../../profiles/profile.ts';
 import type { Me, Message, Option, People as Asking, PeopleInfo, Seen, Usage, Where } from '../bridge.ts';
 import { go } from '../actions.ts';
 import { linkToPerson } from '../lib/address.ts';
-import { bytes, day, lastSeen, plural, short } from '../lib/format.ts';
+import { bytes, day, lastSeen, moment, plural, short } from '../lib/format.ts';
 import type { Library } from '../lib/library.ts';
 import { bridge, commit, useApp } from '../store.ts';
 import { Act, Outside } from './act.tsx';
@@ -275,7 +275,7 @@ function Place({ me }: { me: Me }) {
   const [node, setNode] = useState('');
   const dialog = useApp((s) => s.dialog);
   const { busy, failed, run } = useWork();
-  const { profile, account, hosting } = me;
+  const { profile, account, hosting, retryAt = 0 } = me;
   useEffect(() => {
     void bridge.connections().then((connections) => setNode(connections.node));
   }, [dialog]);
@@ -297,12 +297,14 @@ function Place({ me }: { me: Me }) {
             ? where === 'node' || !account
               ? 'Your node doesn’t take the key in its address anymore. Check it under Connections.'
               : `${account.host} ended your session here. Log in again to change your profile.`
-            : where
-              ? about[where]
-              : 'You have no public profile yet. People see your name next to what you write.';
+            : hosting === 'full'
+              ? `${account?.host ?? 'The service'} has reached its daily limit of new free profiles. Try again after ${moment(retryAt)}.`
+              : where
+                ? about[where]
+                : 'You have no public profile yet. People see your name next to what you write.';
   return (
     <Row
-      title={where || hosting ? 'Your public profile' : 'No public profile'}
+      title={where || (hosting && hosting !== 'full') ? 'Your public profile' : 'No public profile'}
       tools={
         <>
           {hosting === 'refused' && account && where !== 'node' && (
@@ -315,7 +317,7 @@ function Place({ me }: { me: Me }) {
               Connections
             </Act>
           )}
-          {hosting === 'failed' && (
+          {(hosting === 'failed' || (hosting === 'full' && !where)) && (
             <button type='button' className='link' onClick={() => void bridge.me.refresh()}>
               Try again
             </button>

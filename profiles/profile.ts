@@ -51,6 +51,11 @@ export const readAbout = (v: unknown): About => {
   const { name, about, picture } = (v ?? {}) as Record<string, unknown>;
   return { name: text(typeof name === 'string' ? name.replace(/\s+/g, ' ') : '', MAX_NAME), about: text(about, MAX_ABOUT), picture: pictureIn(picture) };
 };
+// A node may make a limited number of free profiles a day. This is when it makes more, in seconds, if that is what went wrong.
+export function fullUntil(error: unknown): number | undefined {
+  const { limit, retryAt } = (error as { data?: Record<string, unknown> } | undefined)?.data ?? {};
+  return limit === 'newFreeCommunitiesPerDay' && typeof retryAt === 'number' ? retryAt : undefined;
+}
 // How a node keeps one. Without `open`, it listens to nobody: then its owner can only post through that node itself.
 export const said = ({ name, about, picture }: About) => ({
   title: name,

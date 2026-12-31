@@ -117,8 +117,10 @@ export type Me = {
   account?: { email: string; host: string; settings?: string };
   profile?: { where: Where; page: Profile };
   // What is going on with that profile. `elsewhere` is when another node has it,
-  // and `refused` when the node no longer takes the reader's session or key.
-  hosting?: 'busy' | 'failed' | 'elsewhere' | 'refused';
+  // and `refused` when the node no longer takes the reader's session or key. `full` is when the node
+  // makes no more free profiles for now, until `retryAt`.
+  hosting?: 'busy' | 'failed' | 'elsewhere' | 'refused' | 'full';
+  retryAt?: number;
 };
 // Keys that were used here before another one replaced them.
 export type Earlier = { key: string; name: string };
@@ -260,7 +262,8 @@ export type People = {
   usage: () => Promise<Usage | false>;
 };
 // What went wrong with an account, in one of the words of BSIP-26 or of talk/me.ts.
-export type Told = { ok: true } | { problem: string };
+// `retryAt` is when to try again, in seconds, if the service said so.
+export type Told = { ok: true } | { problem: string; retryAt?: number };
 type SignIn = { email: string; password: string; host: string };
 // The reader's name, key, account and profile.
 export type Identity = {

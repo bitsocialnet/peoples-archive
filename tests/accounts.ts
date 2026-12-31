@@ -32,6 +32,8 @@ export class AccountService {
   readonly heard: string[] = [];
   // Works, but the answer to the next request never arrives.
   isLosing = false;
+  // Refuses the next sign-ups with this.
+  refusal?: Answer;
   private readonly challenges = new Set<string>();
   readonly #options: Options;
   constructor(options: Options) {
@@ -68,7 +70,7 @@ export class AccountService {
       this.challenges.add(challenge);
       return { status: 200, body: { challenge, expiresAt: Date.now() + 60_000 } };
     }
-    if (path === '/account/signup') return this.signUp(given);
+    if (path === '/account/signup') return this.refusal ?? this.signUp(given);
     const account = this.accounts.get(given.email);
     if (!account || account.authSecret !== given.authSecret) return refuse('invalid_login', 401);
     if (path === '/account/verify') {

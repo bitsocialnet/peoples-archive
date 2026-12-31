@@ -126,7 +126,8 @@ async function told(work: () => Promise<void>): Promise<Told> {
     await work();
     return { ok: true };
   } catch (error) {
-    return { problem: await problemOf(error) };
+    const retryAt = error instanceof Error && 'retryAt' in error ? error.retryAt : undefined;
+    return { problem: await problemOf(error), ...(typeof retryAt === 'number' && { retryAt }) };
   }
 }
 const problemOf = async (error: unknown): Promise<string> => (error instanceof Problem ? error.message : (await client()).getForgeAccountErrorCode(error));
@@ -142,6 +143,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
 } {
   let now = read(saved);
   let hosting: Me['hosting'];
+  // Only while it is `full`.
+  let fullUntil = 0;
   // An account that was opened here, while its owner decides about the key that it would replace.
   let opened: (Account & { token: string; privateKey: string; key: string }) | undefined;
 
@@ -191,6 +194,12 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       answer = await away(address, own.privateKey, errand, about ?? pageOf(own));
     } catch (error) {
       hosting = error instanceof Error && error.message === 'refused' ? 'refused' : 'failed';
+      changed();
+      return false;
+    }
+    if (typeof answer === 'object' && 'retryAt' in answer) {
+      hosting = 'full';
+      fullUntil = answer.retryAt;
       changed();
       return false;
     }
@@ -474,6 +483,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
           ...((account || step === 'code') && { account: { email, host: at, ...(settings && { settings }) } }),
           ...(shown && { profile: shown }),
           ...(hosting && { hosting }),
+          ...(hosting === 'full' && { retryAt: fullUntil }),
         },
         earlier: others,
         service,

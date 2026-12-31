@@ -6,6 +6,7 @@ import { MAX_NAME } from '../../profiles/profile.ts';
 import type { Draft, Earlier, Me, Told } from '../bridge.ts';
 import type { Library } from '../lib/library.ts';
 import { checkPerson } from '../lib/person-check.ts';
+import { place, wentWrong } from '../lib/went-wrong.ts';
 import { app, bridge, commit, finish as finishForm, useApp } from '../store.ts';
 import type { AccountStep } from '../store.ts';
 import { send } from '../writing.ts';
@@ -29,34 +30,6 @@ const titles: Record<Shown, string> = {
 };
 export const accountTitle = (step: AccountStep | undefined, me: Me | null): string => titles[stepOf(step, me)];
 
-const place = (mac: boolean) => (mac ? 'on this Mac' : 'in this browser');
-const wentWrong = (problem: string, host: string, mac: boolean): string => {
-  const known: Record<string, string> = {
-    name: 'Type a name first.',
-    invalid_email: 'That isn’t an email address.',
-    invalid_password: 'The password needs at least 8 characters.',
-    email_taken: 'That email already has an account. Log in instead.',
-    key_taken: 'Your key already has an account. Log in instead.',
-    invalid_login: 'That email and password don’t go together.',
-    no_account: 'There is no account with that email.',
-    unlock_failed: 'That password doesn’t open your key.',
-    invalid_code: 'That code isn’t right, or it is too old.',
-    invalid_mfa: 'That code isn’t right, or it is too old.',
-    antispam_failed: 'The check that you are a person didn’t work. Try again, or turn off anything that blocks Cloudflare.',
-    unsupported_antispam: `${host} asks for a check that this app doesn’t know.`,
-    check_elsewhere: `${host} checks that you are a person, which only works in a browser. Sign up in the web app, then log in here.`,
-    account_disabled: `${host} has closed this account. With the key you saved, you can still write here.`,
-    rate_limited: 'Too many tries. Wait a few minutes.',
-    connection_restricted: `${host} doesn’t take sign-ups from this connection. A VPN can cause that.`,
-    address_limit: `${host} doesn’t take more sign-ups from this connection.`,
-    invalid_service: `${host} isn’t an account service.`,
-    not_saved: `Your key couldn’t be saved ${place(mac)}, so no account was made.${mac ? '' : ' The browser may be out of space, or this may be a private window.'}`,
-    key_changed: 'Your key changed in another window. Try again.',
-    hosted_here: 'This Mac has the profile of the key you use now. Move that profile first, or delete it, on your profile page.',
-    insecure_page: 'This page isn’t encrypted, so an account can’t work here. Open the app at an address that starts with https.',
-  };
-  return known[problem] ?? `${host} didn’t answer as expected. Try again later, or continue without email.`;
-};
 const Problem = ({ children }: { children: ReactNode }) =>
   children && (
     <p className='error' role='alert'>
@@ -167,7 +140,7 @@ export function Account({ library: { me, service }, draft, step }: { library: Li
     if (typeof told === 'object' && 'problem' in told) {
       if (told.problem === 'email_unverified') return isOpen && show();
       if (told.problem === 'mfa_required') return isOpen && show('second');
-      return setProblem(wentWrong(told.problem, at, mac));
+      return setProblem(wentWrong(told.problem, at, mac, told.retryAt));
     }
     if (!isOpen) return finishForm({ kind: 'me' });
     if (typeof told === 'object' && 'replaces' in told) return show('other');
