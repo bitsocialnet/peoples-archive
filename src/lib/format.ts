@@ -6,6 +6,10 @@ export const people = (n: number): string => number(n) + (n === 1 ? ' person' : 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 export const brief = (n: number): string => compact.format(n);
 export const day = (seconds: number): string => new Date(seconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// A service can send any number, and one that is too high is not a date.
+export const isTime = (v: unknown): v is number => typeof v === 'number' && v > 0 && !Number.isNaN(new Date(v * 1000).getTime());
+// The same with the time, for something that can happen later today.
+export const moment = (seconds: number): string => day(seconds) + ', ' + new Date(seconds * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 // A node signs a new version of a profile every few minutes. Nothing here needs to be more exact than an hour.
 export function lastSeen(seconds: number, now = Date.now() / 1000): string {
   const hours = Math.floor((now - seconds) / 3600);

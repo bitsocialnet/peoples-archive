@@ -10,6 +10,7 @@ import type { Answered, Errand } from '../profiles/away.ts';
 import { MAX_NOTE, readAbout } from '../profiles/profile.ts';
 import type { About, Profile } from '../profiles/profile.ts';
 import type { Earlier, Identity, Me, Told, Where } from '../src/bridge.ts';
+import { isTime } from '../src/lib/format.ts';
 import { isNode } from '../src/lib/network.ts';
 import { isPrivateKey, keyFile, newPrivateKey, publicKeyOf, readKeyFile } from './key.ts';
 import type { Writer } from './key.ts';
@@ -126,7 +127,8 @@ async function told(work: () => Promise<void>): Promise<Told> {
     await work();
     return { ok: true };
   } catch (error) {
-    return { problem: await problemOf(error) };
+    const retryAt = error instanceof Error && 'retryAt' in error ? error.retryAt : undefined;
+    return { problem: await problemOf(error), ...(isTime(retryAt) && { retryAt }) };
   }
 }
 const problemOf = async (error: unknown): Promise<string> => (error instanceof Problem ? error.message : (await client()).getForgeAccountErrorCode(error));
@@ -142,6 +144,11 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
 } {
   let now = read(saved);
   let hosting: Me['hosting'];
+  let full: Me['full'];
+  // What a node that was full was asked, until a node answers it.
+  let asked: { errand: Errand; where: 'account' | 'node'; key: string } | undefined;
+  // What the reader typed for a profile that its node had lost, until a node has it.
+  let draft: { key: string; about: About } | undefined;
   // An account that was opened here, while its owner decides about the key that it would replace.
   let opened: (Account & { token: string; privateKey: string; key: string }) | undefined;
 
@@ -175,13 +182,15 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   const { own: homeOwn } = home ?? { own: () => null };
 
   // The profile, where it is now. The Mac app looks after its own.
-  const pageOf = ({ name, profile }: Own): About => readAbout({ ...(homeOwn()?.page ?? profile?.page), name });
+  const pageOf = ({ name, key, profile }: Own): About => readAbout({ ...(homeOwn()?.page ?? profile?.page ?? (draft?.key === key ? draft.about : undefined)), name });
   const addressOf = ({ account }: Own, where: Where): string =>
     where === 'node' ? node() : account?.service.node ? `${account.service.node.replace(/\/$/, '')}/${account.token}` : '';
   const ask = async (errand: Errand, where?: 'account' | 'node', about?: About): Promise<boolean> => {
     const { own } = now;
     if (!own || hosting === 'busy') return false;
     const at = where ?? own.profile?.where ?? 'account';
+    // Anything else ends what a node refused before.
+    if (asked?.errand !== errand || asked.where !== at) asked = undefined;
     const address = addressOf(own, at);
     hosting = address ? 'busy' : 'failed';
     changed();
@@ -191,11 +200,21 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       answer = await away(address, own.privateKey, errand, about ?? pageOf(own));
     } catch (error) {
       hosting = error instanceof Error && error.message === 'refused' ? 'refused' : 'failed';
+      if (hosting === 'refused') asked = undefined;
+      changed();
+      return false;
+    }
+    if (typeof answer === 'object' && 'retryAt' in answer) {
+      hosting = 'full';
+      full = { where: at, retryAt: answer.retryAt };
+      asked = { errand, where: at, key: own.key };
       changed();
       return false;
     }
     hosting = answer === 'elsewhere' ? answer : undefined;
+    asked = undefined;
     const page = typeof answer === 'object' ? answer : undefined;
+    if (page) draft = undefined;
     return (
       (await setThis(
         (all) => ({
@@ -209,11 +228,15 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
   // Another node may have it already, and a new account gets one.
   const refresh = async (): Promise<boolean> => {
     const { own } = now;
-    if (!own?.kept || own.hidden || own.unnamed || homeOwn() || (!own.account && own.profile?.where !== 'node')) return false;
+    if (!own?.kept || own.hidden || own.unnamed || homeOwn()) return false;
+    // The same again if a node was full, but nothing moves before the reader says so.
+    if (asked?.key === own.key && !own.profile) return asked.errand !== 'move' && ask(asked.errand, asked.where);
+    if (!own.account && own.profile?.where !== 'node') return false;
     return ask(own.fresh ? 'new' : 'open');
   };
 
   const open = async (key: string, account: Account, token: string): Promise<void> => {
+    asked = undefined;
     const done = await setThis((all) => ({ ...without(all, 'pending'), kept: true, account: { ...account, token } }), key);
     if (done) return;
     await end({ ...account, token });
@@ -378,12 +401,15 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       const done = await setThis((all) => (keep ? without(all, 'account', ...(all.profile?.where === 'node' ? [] : (['profile'] as const))) : null));
       if (done) {
         hosting = undefined;
+        asked = undefined;
         await end(own.account);
       }
       return done;
     },
 
     refresh,
+    // Moving takes a profile over from another node, so only a move that was refused is one again.
+    retry: async () => (asked?.errand === 'move' && asked.key === now.own?.key ? actions.move(asked.where) : refresh()),
     edit: async (typed) => {
       const about = readAbout(typed);
       const { own } = now;
@@ -394,7 +420,11 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
         const { where } = own.profile;
         if (!(await ask('edit', where, about))) return false;
         // That node had lost it.
-        if (!now.own?.profile && !(await ask('open', where, about))) return false;
+        if (!now.own?.profile) {
+          draft = { key: own.key, about };
+          await setThis((all) => ({ ...all, name: about.name }), own.key);
+          if (!(await ask('open', where))) return false;
+        }
       }
       const done = await setThis((all) => ({ ...without(all, 'unnamed'), name: about.name }));
       if (own.unnamed) void refresh();
@@ -433,6 +463,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
         if (atHome) await home.remove();
         if (!(await home.create(about, to === 'node'))) return false;
         hosting = undefined;
+        asked = undefined;
+        draft = undefined;
         await setThis((all) => without(all, 'profile', 'hidden', 'fresh'));
       } else {
         if (to === 'mac' || !(await ask('move', to, about))) return false;
@@ -474,6 +506,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
           ...((account || step === 'code') && { account: { email, host: at, ...(settings && { settings }) } }),
           ...(shown && { profile: shown }),
           ...(hosting && { hosting }),
+          ...(hosting === 'full' && { full }),
         },
         earlier: others,
         service,

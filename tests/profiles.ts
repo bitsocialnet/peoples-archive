@@ -94,14 +94,14 @@ try {
   const ask = (errand: Parameters<typeof askAway>[2], about = emmy) => askAway(rpc, account.privateKey, errand, about);
   assert.equal(await ask('read'), 'none');
   const begun = await ask('new');
-  assert.ok(typeof begun === 'object');
+  assert.ok(typeof begun === 'object' && 'key' in begun);
   assert.deepEqual([begun.key, begun.name, begun.about], [account.author, 'Emmy', 'Algebra']);
   assert.ok(begun.since > 0);
   assert.equal((await follower.host.look(account.author)).name, 'Emmy');
   const changed = await ask('edit', { ...emmy, name: 'Emmy N.', picture: 'https://example.com/emmy.png' });
-  assert.ok(typeof changed === 'object' && changed.name === 'Emmy N.' && changed.since === begun.since);
+  assert.ok(typeof changed === 'object' && 'key' in changed && changed.name === 'Emmy N.' && changed.since === begun.since);
   const read = await ask('read');
-  assert.ok(typeof read === 'object' && read.picture === 'https://example.com/emmy.png');
+  assert.ok(typeof read === 'object' && 'key' in read && read.picture === 'https://example.com/emmy.png');
   assert.equal(await ask('delete'), 'none');
   assert.equal(await ask('read'), 'none');
   await assert.rejects(askAway(rpc.replace(/\/[^/]*$/, '/wrong'), account.privateKey, 'read', emmy), /^Error: refused$/);

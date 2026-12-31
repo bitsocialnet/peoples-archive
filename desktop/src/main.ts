@@ -83,6 +83,7 @@ async function askMe(me: Identity, action: unknown, first: unknown): Promise<unk
     case 'accept':
     case 'cancel':
     case 'refresh':
+    case 'retry':
     case 'unpublish':
       return me[action]();
     case 'create':

@@ -4,14 +4,14 @@
 // key stays on their device. It signs one record, which says that this node has the profile.
 // Whoever has the owner's key can sign a newer one, so the profile can always move.
 import PKC, { createAnchorIpnsRecord } from '@pkcprotocol/pkc-js';
-import { isProfile, rules, said, toProfile } from './profile.ts';
+import { fullUntil, isProfile, rules, said, toProfile } from './profile.ts';
 import type { About, Community, Profile } from './profile.ts';
 
 // `new` is for a key that was only just made, which can't have a profile yet. `open` makes one only if there
 // is none anywhere, and `move` also if there is. The others only do something if that node has it.
 export type Errand = 'read' | 'new' | 'open' | 'move' | 'edit' | 'delete';
-// `elsewhere` is when another node has the profile.
-export type Answered = Profile | 'none' | 'elsewhere';
+// `elsewhere` is when another node has the profile. With `retryAt`, the node makes no more free ones before then.
+export type Answered = Profile | 'none' | 'elsewhere' | { retryAt: number };
 
 type Client = Awaited<ReturnType<typeof PKC>>;
 type Hosted = Community & {
@@ -86,7 +86,7 @@ async function run(client: Client, privateKey: string, errand: Errand, about: Ab
   return toProfile(community);
 }
 
-// `address` has a key in it that opens the node, so only one word about what went wrong leaves this function:
+// `address` has a key in it that opens the node, so only one word about what went wrong, or a time, leaves this function:
 // `refused` is when the node doesn't take that key, or no longer does.
 export async function askAway(address: string, privateKey: string, errand: Errand, about: About): Promise<Answered> {
   let client: Client | undefined;
@@ -118,7 +118,9 @@ export async function askAway(address: string, privateKey: string, errand: Erran
       setTimeout(() => node?.state !== 'connected' && end('timeout'), REACH),
     );
     return await Promise.race([run(client, privateKey, errand, about, () => isLate), late]);
-  } catch {
+  } catch (error) {
+    const retryAt = fullUntil(error);
+    if (retryAt) return { retryAt };
     throw Error(isRefused ? 'refused' : 'service');
   } finally {
     timers.forEach(clearTimeout);
