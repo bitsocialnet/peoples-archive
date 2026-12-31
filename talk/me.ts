@@ -189,6 +189,8 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     const { own } = now;
     if (!own || hosting === 'busy') return false;
     const at = where ?? own.profile?.where ?? 'account';
+    // They chose another place, so what a node refused before no longer matters.
+    if (errand === 'move' && (asked?.errand !== errand || asked.where !== at)) asked = undefined;
     const address = addressOf(own, at);
     hosting = address ? 'busy' : 'failed';
     changed();
@@ -198,6 +200,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
       answer = await away(address, own.privateKey, errand, about ?? pageOf(own));
     } catch (error) {
       hosting = error instanceof Error && error.message === 'refused' ? 'refused' : 'failed';
+      if (hosting === 'refused') asked = undefined;
       changed();
       return false;
     }
@@ -228,12 +231,14 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
     if (!own?.kept || own.hidden || own.unnamed || homeOwn()) return false;
     // The same again if a node was full, but nothing moves before the reader says so.
     if (asked?.key === own.key && !own.profile) return asked.errand !== 'move' && ask(asked.errand, asked.where);
+    // With a profile, opening the page shows that one again, and they can still move it.
     asked = undefined;
     if (!own.account && own.profile?.where !== 'node') return false;
     return ask(own.fresh ? 'new' : 'open');
   };
 
   const open = async (key: string, account: Account, token: string): Promise<void> => {
+    asked = undefined;
     const done = await setThis((all) => ({ ...without(all, 'pending'), kept: true, account: { ...account, token } }), key);
     if (done) return;
     await end({ ...account, token });
@@ -460,6 +465,7 @@ export function openMe({ saved, change, changed, saveAs, standard, node, away, s
         if (atHome) await home.remove();
         if (!(await home.create(about, to === 'node'))) return false;
         hosting = undefined;
+        asked = undefined;
         draft = undefined;
         await setThis((all) => without(all, 'profile', 'hidden', 'fresh'));
       } else {

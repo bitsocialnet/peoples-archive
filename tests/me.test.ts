@@ -369,6 +369,56 @@ test('a refused move can still be tried again when the node was gone for a momen
   assert.ok(await now.actions.retry());
   assert.deepEqual([now.view().me?.profile?.where, asked[0].errand], ['node', 'move']);
 });
+test('a refused move is over once the reader chooses something else', async () => {
+  const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
+  const own = 'ws://127.0.0.1:10/key';
+  let atAccount: 'gone' | 'on' = 'on';
+  let takesKey = true;
+  // Their own node is full for the day.
+  const start = async (name: string) => {
+    const { tab, away, asked } = browser(new Map(), {
+      node: () => own,
+      away: (...given) => {
+        if (given[0] === own) return takesKey ? Promise.resolve({ retryAt }) : Promise.reject(Error('refused'));
+        return atAccount === 'on' ? away(...given) : Promise.reject(Error('service'));
+      },
+    });
+    const now = tab();
+    await now.actions.create(name);
+    await now.actions.confirm();
+    assert.equal(await now.actions.move('node'), false);
+    assert.equal(now.view().me?.hosting, 'full');
+    return { now, asked, signUp: () => now.actions.signUp({ name, email: `${name}@example.com`, password, host: plain.host }) };
+  };
+  // An account comes with a profile.
+  const agnes = await start('agnes');
+  assert.deepEqual(await agnes.signUp(), { ok: true });
+  await until(() => agnes.now.view().me?.profile?.where === 'account');
+
+  // They pick the account instead, which doesn’t answer at first.
+  const clara = await start('clara');
+  atAccount = 'gone';
+  await clara.signUp();
+  await until(() => clara.now.view().me?.hosting === 'failed');
+  assert.equal(await clara.now.actions.move('node'), false);
+  assert.equal(await clara.now.actions.move('account'), false);
+  atAccount = 'on';
+  assert.ok(await clara.now.actions.retry());
+  assert.equal(clara.now.view().me?.profile?.where, 'account');
+
+  // Their node no longer takes the key, so trying it again can’t help.
+  const edith = await start('edith');
+  atAccount = 'gone';
+  await edith.signUp();
+  await until(() => edith.now.view().me?.hosting === 'failed');
+  assert.equal(await edith.now.actions.move('node'), false);
+  takesKey = false;
+  assert.equal(await edith.now.actions.retry(), false);
+  assert.equal(edith.now.view().me?.hosting, 'refused');
+  atAccount = 'on';
+  assert.ok(await edith.now.actions.refresh());
+  assert.equal(edith.now.view().me?.profile?.where, 'account');
+});
 test('trying again after a sign-up doesn’t take a profile over', async () => {
   const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
   let isFull = true;
