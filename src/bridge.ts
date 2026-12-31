@@ -287,7 +287,7 @@ export type Identity = {
   logOut: (keep: boolean) => Promise<boolean>;
   // Loads the reader's profile again, and makes one for a new account.
   refresh: () => Promise<boolean>;
-  // Asks the node that was `full` for the same thing again.
+  // The same, or the move that a `full` node refused.
   retry: () => Promise<boolean>;
   edit: (about: About) => Promise<boolean>;
   post: (text: string) => Promise<boolean>;

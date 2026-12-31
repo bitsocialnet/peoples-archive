@@ -317,8 +317,8 @@ function Place({ me }: { me: Me }) {
               Connections
             </Act>
           )}
-          {(hosting === 'failed' || (full && !where)) && (
-            <button type='button' className='link' onClick={() => void (full ? bridge.me.retry() : bridge.me.refresh())}>
+          {(hosting === 'failed' || full) && (
+            <button type='button' className='link' onClick={() => void bridge.me.retry()}>
               Try again
             </button>
           )}
