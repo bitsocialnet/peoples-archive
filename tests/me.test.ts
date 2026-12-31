@@ -246,15 +246,22 @@ test('a service that takes no sign-up from this connection says why, and when it
 test('a node that has given out its profiles for today says when to try again', async () => {
   const retryAt = Date.UTC(2027, 0, 15, 5) / 1000;
   let isFull = true;
-  const { tab, away, asked } = browser(new Map(), { away: (...errand) => (isFull ? Promise.resolve({ retryAt }) : away(...errand)) });
+  const { tab, away, asked } = browser(new Map(), {
+    node: () => 'ws://localhost:9138/key',
+    away: (...errand) => (isFull ? Promise.resolve({ retryAt }) : away(...errand)),
+  });
   const now = tab();
   assert.deepEqual(await now.actions.signUp({ name: 'Vera', email: 'vera@example.com', password, host: plain.host }), { ok: true });
   await until(() => now.view().me?.hosting === 'full');
-  assert.deepEqual([now.view().me?.retryAt, now.view().me?.profile, now.writer()?.name], [retryAt, undefined, 'Vera']);
+  assert.deepEqual([now.view().me?.full, now.view().me?.profile, now.writer()?.name], [{ where: 'account', retryAt }, undefined, 'Vera']);
   isFull = false;
   assert.ok(await now.actions.refresh());
-  assert.deepEqual([now.view().me?.hosting, now.view().me?.retryAt, now.view().me?.profile?.page.name], [undefined, undefined, 'Vera']);
+  assert.deepEqual([now.view().me?.hosting, now.view().me?.full, now.view().me?.profile?.page.name], [undefined, undefined, 'Vera']);
   assert.equal(asked[0].errand, 'new', 'it is still the first profile of this key');
+  // The reader's own node can have such a limit too, and then it isn't the account that refused.
+  isFull = true;
+  assert.equal(await now.actions.move('node'), false);
+  assert.deepEqual([now.view().me?.full, now.view().me?.profile?.where], [{ where: 'node', retryAt }, 'account']);
 });
 test('only the daily limit counts as one', () => {
   const refused = (data: unknown) => Object.assign(Error('Conflict'), { code: -32004, data });

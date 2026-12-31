@@ -117,10 +117,10 @@ export type Me = {
   account?: { email: string; host: string; settings?: string };
   profile?: { where: Where; page: Profile };
   // What is going on with that profile. `elsewhere` is when another node has it,
-  // and `refused` when the node no longer takes the reader's session or key. `full` is when the node
-  // makes no more free profiles for now, until `retryAt`.
+  // and `refused` when the node no longer takes the reader's session or key. `full` is when a node
+  // makes no more free profiles for now, and then `full` says which one, and until when.
   hosting?: 'busy' | 'failed' | 'elsewhere' | 'refused' | 'full';
-  retryAt?: number;
+  full?: { where: 'account' | 'node'; retryAt: number };
 };
 // Keys that were used here before another one replaced them.
 export type Earlier = { key: string; name: string };

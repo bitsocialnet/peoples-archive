@@ -275,7 +275,7 @@ function Place({ me }: { me: Me }) {
   const [node, setNode] = useState('');
   const dialog = useApp((s) => s.dialog);
   const { busy, failed, run } = useWork();
-  const { profile, account, hosting, retryAt = 0 } = me;
+  const { profile, account, hosting, full } = me;
   useEffect(() => {
     void bridge.connections().then((connections) => setNode(connections.node));
   }, [dialog]);
@@ -297,14 +297,14 @@ function Place({ me }: { me: Me }) {
             ? where === 'node' || !account
               ? 'Your node doesn’t take the key in its address anymore. Check it under Connections.'
               : `${account.host} ended your session here. Log in again to change your profile.`
-            : hosting === 'full'
-              ? `${account?.host ?? 'The service'} has reached its daily limit of new free profiles. Try again after ${moment(retryAt)}.`
+            : full
+              ? `${full.where === 'node' ? 'Your node' : (account?.host ?? 'The service')} has reached its daily limit of new free profiles. Try again after ${moment(full.retryAt)}.`
               : where
                 ? about[where]
                 : 'You have no public profile yet. People see your name next to what you write.';
   return (
     <Row
-      title={where || (hosting && hosting !== 'full') ? 'Your public profile' : 'No public profile'}
+      title={where || (hosting && !full) ? 'Your public profile' : 'No public profile'}
       tools={
         <>
           {hosting === 'refused' && account && where !== 'node' && (
@@ -317,7 +317,7 @@ function Place({ me }: { me: Me }) {
               Connections
             </Act>
           )}
-          {(hosting === 'failed' || (hosting === 'full' && !where)) && (
+          {(hosting === 'failed' || (full && !where)) && (
             <button type='button' className='link' onClick={() => void bridge.me.refresh()}>
               Try again
             </button>
